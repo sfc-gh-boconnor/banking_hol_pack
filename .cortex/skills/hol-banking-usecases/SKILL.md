@@ -11,7 +11,7 @@ Finds what banks are dealing with now, then builds new use cases from what the l
 
 1. Run from the repo root (Cortex Code Desktop: this skill needs web search).
 2. Read these so you only propose what the lab can do:
-   - `lab-companion/lib/content.generated.json`: every module's `code`, `title`, `question` and `build` list.
+   - `content/lab-content.json`: every module's `code`, `title`, `question` and `build` list.
    - `lab-companion/lib/use-cases.json`: the existing use cases (don't duplicate one). The `UseCase` type is in `lab-companion/lib/content.ts`.
    - `lab-companion/lib/regulations.ts`: the `Regulation` type, existing entries and the "verifiedOn" rule.
    - `lab-companion/lib/data-map.ts`: the tables and what they hold.
@@ -82,7 +82,7 @@ Writing style for all of it: UK spelling, plain words, short sentences, no em da
 
 ### 5. Check
 
-1. Every module code exists in `content.generated.json`, and every `demo` pair exists in `lib/demo-stops.ts`.
+1. Every module code exists in `content/lab-content.json`, and every `demo` pair exists in `lib/demo-stops.ts`.
 2. No `id` repeats an existing use case or regulation.
 3. Every claim in a brief or regulation entry has a fetched source.
 4. Run `cd lab-companion && node scripts/sync-content.mjs && npx tsc --noEmit`.
@@ -99,7 +99,7 @@ Writing style for all of it: UK spelling, plain words, short sentences, no em da
 
 ## How new use cases reach installed labs
 
-No redeploy is needed. Once `use-cases.json` is published to the public repo:
+No redeploy is needed. Once `use-cases.json` is synced (`npm run sync-content` puts it in `content/lab-content.json`) and published to the public repo:
 - `BANKING_HOL.LAB.REFRESH_LAB_CONTENT_TASK` fetches the repo in every account at 05:00 UK time.
 - The Lab Companion reads the file from that copy (`lib/use-cases.ts`), within 10 minutes.
 - An entry that names a module or demo stop the running app doesn't have is skipped and logged, so a new module arrives only with the next redeploy.

@@ -5,27 +5,30 @@
 // itself: it can't reach the Cortex AI functions in the shared SNOWFLAKE database.
 import { querySnowflake } from "@/lib/snowflake"
 import { currentUser } from "@/lib/lab"
+import { getCatchups } from "@/lib/live-content"
+import { getLabMode } from "@/lib/lab-mode"
+import { userKey } from "@/lib/lab-scope"
 
 const LOG = "BANKING_HOL.LAB.CATCHUP_LOG"
 const OBJECTS = "BANKING_HOL.LAB.CATCHUP_OBJECTS"
 
-/** The only names that reach SQL. Must match the list in RUN_CATCHUP. */
-export const CATCHUP_NAMES = ["core_analytics", "client_360", "ds1_model", "ds4_predictions", "gov4_tags"] as const
-export type CatchupName = (typeof CATCHUP_NAMES)[number]
+/** A catch-up's script name (setup/catchup/<name>.sql). The runner (RUN_CATCHUP) only accepts its own list. */
+export type CatchupName = string
 
-/** The modules each catch-up builds, so a module page knows when Fast-forward did its work. */
-export const CATCHUP_MODULES: Record<CatchupName, string[]> = {
-  core_analytics: ["DE1", "DA1"],
-  client_360: ["DA2"],
-  ds1_model: ["DS1"],
-  ds4_predictions: ["DS4"],
-  gov4_tags: ["GOV4"],
+/** The catch-ups the lab content names: the only names that reach SQL from the app. */
+export async function catchupNames(): Promise<string[]> {
+  return (await getCatchups()).map((c) => c.id)
+}
+
+export async function isKnownCatchup(n: unknown): Promise<boolean> {
+  return typeof n === "string" && (await catchupNames()).includes(n)
 }
 
 export type CatchupRun = { CATCHUP: string; STATUS: "RUNNING" | "DONE" | "FAILED" | "RESET"; STARTED_AT: string; FINISHED_AT: string | null; ERROR_MESSAGE: string | null; STEP_NO: number | null; STEP_TOTAL: number | null; STEP_NAME: string | null; ELAPSED_S: number }
 
+/** A plausible script name (the content and the runner decide whether it's a real one) */
 export function isCatchupName(n: unknown): n is CatchupName {
-  return typeof n === "string" && (CATCHUP_NAMES as readonly string[]).includes(n)
+  return typeof n === "string" && /^[a-z0-9_]+$/.test(n)
 }
 
 /** A run still marked RUNNING after 30 minutes is treated as dead. */
@@ -52,21 +55,30 @@ function safeUser(user: string): string {
 /** Start the catch-ups, in order, for the attendee. Returns once the task has been started. */
 export async function startCatchups(names: CatchupName[]): Promise<void> {
   const user = safeUser(await currentUser())
-  if (!names.every(isCatchupName)) throw new Error("Unknown catch-up")
+  const known = await catchupNames()
+  if (!names.every((n) => known.includes(n))) throw new Error("Unknown catch-up")
   const config = JSON.stringify({ names: names.join(","), user })
-  await querySnowflake(`EXECUTE TASK BANKING_HOL.LAB.RUN_CATCHUP_TASK USING CONFIG = $$${config}$$`)
+  // Multi-user lab: one task can't run for two attendees at once (EXECUTE TASK on a running task is
+  // dropped, ALLOW_OVERLAPPING_EXECUTION or not: tested 28 Nov 2026), so each attendee gets their own
+  // copy, made the first time they fast-forward. 11b drops the copies when it redefines the task.
+  let task = "BANKING_HOL.LAB.RUN_CATCHUP_TASK"
+  if ((await getLabMode()) === "MULTI") {
+    task = `BANKING_HOL.LAB.RUN_CATCHUP_TASK_${userKey(user)}`
+    await querySnowflake(`CREATE TASK IF NOT EXISTS ${task} CLONE BANKING_HOL.LAB.RUN_CATCHUP_TASK`)
+  }
+  await querySnowflake(`EXECUTE TASK ${task} USING CONFIG = $$${config}$$`)
 }
 
 /** The catch-ups that built this module for the attendee, with how many objects each left behind. */
 export async function fastForwardsFor(code: string, user: string): Promise<{ catchup: CatchupName; objects: number }[]> {
-  const names = CATCHUP_NAMES.filter((n) => CATCHUP_MODULES[n].includes(code))
+  const names = (await getCatchups()).filter((c) => c.modules?.includes(code)).map((c) => c.id)
   if (!names.length) return []
   const rows = await querySnowflake(
     `SELECT CATCHUP, COUNT(DISTINCT OBJECT_NAME) AS N FROM ${OBJECTS}
      WHERE USER_NAME = ? AND CATCHUP IN (${names.map(() => "?").join(", ")}) GROUP BY CATCHUP`,
     { binds: [user, ...names] },
   )
-  return rows.filter((r) => isCatchupName(r.CATCHUP) && Number(r.N) > 0).map((r) => ({ catchup: r.CATCHUP as CatchupName, objects: Number(r.N) }))
+  return rows.filter((r) => names.includes(r.CATCHUP) && Number(r.N) > 0).map((r) => ({ catchup: r.CATCHUP as CatchupName, objects: Number(r.N) }))
 }
 
 /** List (dryRun) or drop what a catch-up built for the attendee. */

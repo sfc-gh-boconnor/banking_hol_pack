@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { moduleByCode } from "@/lib/content"
+import { getModules } from "@/lib/live-content"
 import { getUseCase, getUseCases, isNew } from "@/lib/use-cases"
 import { aboutDuration } from "@/lib/format"
 import { ExternalAccessBadge } from "@/components/lab/external-access-notice"
@@ -17,7 +17,8 @@ export default async function UseCasePage({ params }: { params: Promise<{ id: st
   const { id } = await params
   const u = await getUseCase(id)
   if (!u) notFound()
-  const steps = u.steps.map((s) => ({ ...s, m: moduleByCode(s.code) })).filter((s) => s.m)
+  const modules = await getModules()
+  const steps = u.steps.map((s) => ({ ...s, m: modules.find((x) => x.code === s.code) })).filter((s) => s.m)
   const minutes = steps.reduce((t, s) => t + (s.m?.minutes ?? 0), 0)
   const others = (await getUseCases()).filter((x) => x.id !== u.id)
 

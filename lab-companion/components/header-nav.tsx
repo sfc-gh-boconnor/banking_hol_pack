@@ -3,6 +3,8 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
+import { useLabMode } from "@/components/lab/use-lab-mode"
+import { useHelperInbox } from "@/components/lab/use-helper-inbox"
 
 // Top-level sections, in the order attendees need them: the labs first, then the big picture,
 // then the detail behind it, then the facilitator's demo.
@@ -16,9 +18,16 @@ const SECTIONS = [
 /** HeaderNav: the section tabs in the top bar; the current section is highlighted. */
 export function HeaderNav() {
   const path = usePathname() ?? "/"
+  const info = useLabMode().data
+  // attendee replies a helper hasn't seen: a count on the Facilitator tab, on every page
+  const unread = useHelperInbox(!!(info?.admin || info?.helper)).unread.length
+  // facilitators and helpers also get their console (lab mode, attendees, helper view)
+  const sections = info?.admin || info?.helper
+    ? [...SECTIONS, { href: "/facilitator", label: "Facilitator", match: (p: string) => p.startsWith("/facilitator") }]
+    : SECTIONS
   return (
     <nav aria-label="Sections" className="hidden items-center gap-1 md:flex">
-      {SECTIONS.map((s) => {
+      {sections.map((s) => {
         const active = s.match(path)
         return (
           <Link
@@ -31,6 +40,9 @@ export function HeaderNav() {
             )}
           >
             {s.label}
+            {s.href === "/facilitator" && unread > 0 && (
+              <span className="ml-1.5 rounded-full bg-[var(--sf-orange,#ff9f36)] px-1.5 py-0.5 text-[10px] text-white" aria-label={`${unread} new messages`}>{unread}</span>
+            )}
           </Link>
         )
       })}

@@ -32,7 +32,7 @@ for m in "${ORDER[@]}"; do
   log="$OUT/$m.log"; : > "$log"; t0=$SECONDS; errs=0
   for f in $(files_for "$m"); do
     [[ -f "$f" ]] || { echo "MISSING $f" >> "$log"; errs=$((errs+1)); continue; }
-    { echo "$PRE"; cat "$f"; } > "$OUT/$m.$(basename "$f")"
+    { echo "$PRE"; bash setup/tools/render_catchup.sh "$f"; } > "$OUT/$m.$(basename "$f")"
     echo "### $f" >> "$log"
     snow sql -c "$CONN" --enable-templating NONE -f "$OUT/$m.$(basename "$f")" >> "$log" 2>&1
     errs=$(grep -c "─ Error" "$log")

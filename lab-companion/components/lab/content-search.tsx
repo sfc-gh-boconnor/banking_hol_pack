@@ -1,0 +1,173 @@
+"use client"
+
+// Search the lab: steps, module overviews and clips (what each clip shows, written by AI from the
+// video), plus answer keys and catch-up scripts for facilitators. Press "/" or Cmd/Ctrl+K anywhere to open it.
+import { useEffect, useState } from "react"
+import Link from "next/link"
+import { useQuery } from "@tanstack/react-query"
+import { BookOpen, Code2, Film, Image as ImageIcon, ListChecks, Loader2, Search, FastForward } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { mediaUrl, isClip } from "@/components/lab/step-media"
+import type { SearchHit, SourceType } from "@/lib/content-search"
+import { cn } from "@/lib/utils"
+
+type Result = { hits: SearchHit[]; mode: "cortex" | "keyword" | null; facilitator: boolean }
+
+const TYPES: Record<SourceType, { label: string; icon: typeof Search }> = {
+  step: { label: "Step", icon: ListChecks },
+  module: { label: "Module", icon: BookOpen },
+  clip: { label: "Clip", icon: Film },
+  image: { label: "Diagram", icon: ImageIcon },
+  answer_key: { label: "Answer key", icon: Code2 },
+  catchup: { label: "Fast-forward", icon: FastForward },
+}
+const FILTERS = { all: "Everything", step: "Steps", clip: "Clips", module: "Modules", answer_key: "Answer keys", catchup: "Fast-forwards" } as const
+const FACILITATOR_ONLY = new Set(["answer_key", "catchup"])
+
+const EXAMPLES = ["Where do I switch a map to H3 hexagons?", "Build an agent with a search tool", "Who left the bank and why"]
+
+function useDebounced<T>(value: T, ms: number) {
+  const [v, setV] = useState(value)
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), ms)
+    return () => clearTimeout(t)
+  }, [value, ms])
+  return v
+}
+
+export function ContentSearch() {
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState("")
+  const [type, setType] = useState<SourceType | "all">("all")
+  const [shortcut, setShortcut] = useState("Ctrl K")
+  const q = useDebounced(text.trim(), 350)
+
+  useEffect(() => {
+    if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) setShortcut("⌘K")
+  }, [])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement
+      if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault()
+        setOpen((o) => !o)
+      } else if (e.key === "/" && !open && !/INPUT|TEXTAREA/.test(el.tagName) && !el.isContentEditable) {
+        e.preventDefault()
+        setOpen(true)
+      }
+    }
+    document.addEventListener("keydown", onKey)
+    return () => document.removeEventListener("keydown", onKey)
+  }, [open])
+
+  const search = useQuery<Result>({
+    queryKey: ["content-search", q, type],
+    enabled: open && q.length >= 2,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const params = new URLSearchParams({ q })
+      if (type !== "all") params.set("type", type)
+      const r = await fetch(`/api/search?${params}`)
+      if (!r.ok) throw new Error((await r.json()).error ?? "Search failed")
+      return r.json()
+    },
+  })
+  const facilitator = search.data?.facilitator ?? false
+
+  return (
+    <>
+      <Button
+        variant="outline"
+        onClick={() => setOpen(true)}
+        className="h-9 gap-2 px-2.5 text-muted-foreground sm:w-56 sm:justify-start sm:px-3"
+        aria-label="Search the lab"
+      >
+        <Search className="h-4 w-4" />
+        <span className="hidden text-sm font-normal sm:inline">Search the lab</span>
+        <kbd className="pointer-events-none ml-auto hidden rounded border bg-muted px-1.5 font-mono text-[10px] font-medium sm:inline">{shortcut}</kbd>
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-2xl gap-3 p-4 sm:p-5">
+          <DialogHeader>
+            <DialogTitle>Search the lab</DialogTitle>
+            <DialogDescription>
+              Every module, step, prompt and clip, in plain English. Clips are found by what they show.
+            </DialogDescription>
+          </DialogHeader>
+          <input
+            autoFocus
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="e.g. where do I publish a dashboard?"
+            className="h-10 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label="Search the lab"
+          />
+          <div className="flex flex-wrap gap-1.5">
+            {(Object.keys(FILTERS) as (keyof typeof FILTERS)[]).filter((f) => facilitator || !FACILITATOR_ONLY.has(f)).map((f) => (
+              <button
+                key={f}
+                onClick={() => setType(f)}
+                className={cn("rounded-full border px-2.5 py-0.5 text-xs", type === f ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted")}
+              >
+                {FILTERS[f]}
+              </button>
+            ))}
+          </div>
+
+          <div className="max-h-[55vh] space-y-2 overflow-y-auto pr-1">
+            {q.length < 2 && (
+              <div className="space-y-2 py-2 text-sm text-muted-foreground">
+                <p>Try:</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {EXAMPLES.map((e) => (
+                    <button key={e} onClick={() => setText(e)} className="rounded-md border px-2 py-1 text-xs hover:bg-muted">{e}</button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {search.isFetching && <p className="flex items-center gap-2 py-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Searching</p>}
+            {search.isError && <p className="py-2 text-sm text-destructive">{search.error.message}</p>}
+            {search.data && !search.isFetching && search.data.hits.length === 0 && q.length >= 2 && (
+              <p className="py-2 text-sm text-muted-foreground">Nothing found. Try other words.</p>
+            )}
+            {search.data?.hits.map((h) => {
+              const T = TYPES[h.type] ?? TYPES.step
+              return (
+                <Link
+                  key={h.id}
+                  href={h.href}
+                  onClick={() => setOpen(false)}
+                  className="flex gap-3 rounded-md border p-3 text-sm hover:bg-muted/60"
+                >
+                  {h.media && isClip(h.media) ? (
+                    <video src={h.mediaSrc ?? mediaUrl(h.media)} muted preload="metadata" className="hidden h-16 w-28 shrink-0 rounded border bg-muted object-cover sm:block" />
+                  ) : h.media ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={h.mediaSrc ?? mediaUrl(h.media)} alt="" className="hidden h-16 w-28 shrink-0 rounded border bg-muted object-cover sm:block" />
+                  ) : null}
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge variant="outline" className="gap-1 text-[10px]"><T.icon className="size-3" />{T.label}</Badge>
+                      {h.module && <span className="text-xs font-semibold text-muted-foreground">{h.module}{h.step ? ` · step ${h.step}` : ""}</span>}
+                    </div>
+                    <div className="font-medium">{h.title}</div>
+                    <p className="line-clamp-2 text-xs text-muted-foreground">{h.snippet}</p>
+                  </div>
+                </Link>
+              )
+            })}
+          </div>
+          {search.data?.mode && (
+            <p className="text-[11px] text-muted-foreground">
+              {search.data.mode === "cortex" ? "Cortex Search over BANKING_HOL.CONTENT" : "Keyword search (Cortex Search isn't set up in this account)"}
+              {facilitator ? ", including answer keys (facilitator view)" : ""}
+            </p>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}

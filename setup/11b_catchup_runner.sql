@@ -79,48 +79,82 @@ DECLARE
     script   VARCHAR;
     t0       TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP();
     have     INTEGER DEFAULT 1;
+    -- where the attendee builds: BANKING_HOL as HOL_PARTICIPANT, or (multi-user lab, setup/17) their own
+    -- LAB_<USER> database as HOL_U_<USER>. The scripts are Jinja templates with these two variables.
+    lab_db   VARCHAR DEFAULT 'BANKING_HOL';
+    lab_role VARCHAR DEFAULT 'HOL_PARTICIPANT';
+    info     VARCHAR;
+    mode     VARCHAR;
+    -- where the scripts come from: the lab repo, or (testing unpublished changes) a stage named in
+    -- SETUP_CONFIG CATCHUP_SOURCE, e.g. @BANKING_HOL.LAB.LOCAL_SETUP/ (setup/tools/stage_local_catchups.sh)
+    src      VARCHAR DEFAULT '@BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/';
 BEGIN
     -- a fixed list: the name is never used to build a path unless it is one of these
-    IF (NAME NOT IN ('core_analytics', 'client_360', 'ds1_model', 'ds4_predictions', 'gov4_tags')) THEN
+    IF (NAME NOT IN ('core_analytics', 'client_360', 'ds1_model', 'ds4_predictions', 'gov4_tags', 'app_foundation')) THEN
         RETURN 'Unknown catch-up ' || COALESCE(NAME, 'NULL');
     END IF;
+    BEGIN
+        SELECT MAX(VALUE) INTO :mode FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY = 'LAB_MODE';
+        SELECT COALESCE(MAX(VALUE), :src) INTO :src FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY = 'CATCHUP_SOURCE';
+        IF (mode = 'MULTI') THEN
+            SELECT COALESCE(MAX(LAB_DB), 'BANKING_HOL'), COALESCE(MAX(LAB_ROLE), 'HOL_PARTICIPANT') INTO :lab_db, :lab_role
+                FROM BANKING_HOL.LAB.ATTENDEES WHERE USER_NAME = UPPER(:who) AND STATUS = 'ACTIVE';
+        END IF;
+    EXCEPTION
+        WHEN OTHER THEN NULL;   -- an account without setup/17: standalone
+    END;
+    -- only names LAB.ADD_ATTENDEES made reach SQL as text
+    IF (NOT REGEXP_LIKE(lab_db, '[A-Z0-9_]+') OR NOT REGEXP_LIKE(lab_role, '[A-Z0-9_]+')) THEN
+        RETURN 'Bad lab namespace for ' || who;
+    END IF;
+    IF (NOT REGEXP_LIKE(src, '@[A-Za-z0-9_."]+/([A-Za-z0-9_./-]*/)?')) THEN
+        RETURN 'Bad CATCHUP_SOURCE ' || src;
+    END IF;
+    info := lab_db || '.INFORMATION_SCHEMA';
     -- ds4_predictions adds to DS1's model, so it needs ds1_model's features and model
     -- (INFORMATION_SCHEMA, not SHOW + LAST_QUERY_ID, which loses the statement when nested in a task)
     IF (NAME = 'ds4_predictions') THEN
-        SELECT COUNT(*) INTO :have FROM BANKING_HOL.INFORMATION_SCHEMA.TABLES
-            WHERE TABLE_SCHEMA = 'ML' AND TABLE_NAME = 'RB_CHURN_FEATURES';
-        SELECT IFF(:have = 0, 0, COUNT(*)) INTO :have FROM BANKING_HOL.INFORMATION_SCHEMA.MODEL_VERSIONS
-            WHERE SCHEMA_NAME = 'ML' AND MODEL_NAME = 'RB_ATTRITION_MODEL';
+        -- a RESULTSET, not RESULT_SCAN: RESULT_SCAN loses the statement when nested in a task
+        LET rs RESULTSET := (EXECUTE IMMEDIATE 'SELECT (SELECT COUNT(*) FROM ' || info || '.TABLES WHERE TABLE_SCHEMA = ''ML'' AND TABLE_NAME = ''RB_CHURN_FEATURES'')'
+            || ' * (SELECT COUNT(*) FROM ' || info || '.MODEL_VERSIONS WHERE SCHEMA_NAME = ''ML'' AND MODEL_NAME = ''RB_ATTRITION_MODEL'') AS N');
+        LET c CURSOR FOR rs;
+        FOR r IN c DO
+            have := r.N;
+        END FOR;
         IF (have = 0) THEN
             CALL BANKING_HOL.LAB.RUN_CATCHUP('ds1_model', :who);
         END IF;
     END IF;
-    script := 'EXECUTE IMMEDIATE FROM @BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/setup/catchup/' || NAME || '.sql';
+    script := 'EXECUTE IMMEDIATE FROM ' || src || 'setup/catchup/' || NAME || '.sql'
+        || ' USING (LAB_DB => ''' || lab_db || ''', LAB_ROLE => ''' || lab_role || ''')';
     INSERT INTO BANKING_HOL.LAB.CATCHUP_LOG (RUN_ID, CATCHUP, USER_NAME, STATUS, STARTED_AT)
         VALUES (:run_id, :NAME, :who, 'RUNNING', CURRENT_TIMESTAMP());
     EXECUTE IMMEDIATE 'SET CATCHUP_RUN_ID = ''' || :run_id || '''';
     EXECUTE IMMEDIATE :script;
     EXECUTE IMMEDIATE :use_role;
     -- what this run built: attendee-owned objects created since it started
-    INSERT INTO BANKING_HOL.LAB.CATCHUP_OBJECTS (RUN_ID, CATCHUP, USER_NAME, OBJECT_TYPE, OBJECT_NAME, CREATED_AT)
-        SELECT :run_id, :NAME, :who,
-               CASE WHEN IS_DYNAMIC = 'YES' THEN 'DYNAMIC TABLE' WHEN IS_ICEBERG = 'YES' THEN 'ICEBERG TABLE'
-                    WHEN TABLE_TYPE = 'VIEW' THEN 'VIEW' ELSE 'TABLE' END,
-               '"' || TABLE_CATALOG || '"."' || TABLE_SCHEMA || '"."' || TABLE_NAME || '"', CREATED
-        FROM BANKING_HOL.INFORMATION_SCHEMA.TABLES
-        WHERE TABLE_OWNER = 'HOL_PARTICIPANT' AND CREATED >= :t0 AND TABLE_SCHEMA NOT IN ('LAB', 'INFORMATION_SCHEMA');
+    EXECUTE IMMEDIATE 'INSERT INTO BANKING_HOL.LAB.CATCHUP_OBJECTS (RUN_ID, CATCHUP, USER_NAME, OBJECT_TYPE, OBJECT_NAME, CREATED_AT)
+        SELECT ?, ?, ?,
+               CASE WHEN IS_DYNAMIC = ''YES'' THEN ''DYNAMIC TABLE'' WHEN IS_ICEBERG = ''YES'' THEN ''ICEBERG TABLE''
+                    WHEN TABLE_TYPE = ''VIEW'' THEN ''VIEW'' ELSE ''TABLE'' END,
+               ''"'' || TABLE_CATALOG || ''"."'' || TABLE_SCHEMA || ''"."'' || TABLE_NAME || ''"'', CREATED
+        FROM ' || info || '.TABLES
+        WHERE TABLE_OWNER = ? AND CREATED >= ? AND TABLE_SCHEMA NOT IN (''LAB'', ''INFORMATION_SCHEMA'')'
+        USING (run_id, NAME, who, lab_role, t0);
     -- semantic views are not in INFORMATION_SCHEMA.TABLES
-    INSERT INTO BANKING_HOL.LAB.CATCHUP_OBJECTS (RUN_ID, CATCHUP, USER_NAME, OBJECT_TYPE, OBJECT_NAME, CREATED_AT)
-        SELECT :run_id, :NAME, :who, 'SEMANTIC VIEW', '"' || CATALOG || '"."' || SCHEMA || '"."' || NAME || '"', CREATED
-        FROM BANKING_HOL.INFORMATION_SCHEMA.SEMANTIC_VIEWS
-        WHERE OWNER = 'HOL_PARTICIPANT' AND CREATED >= :t0;
+    EXECUTE IMMEDIATE 'INSERT INTO BANKING_HOL.LAB.CATCHUP_OBJECTS (RUN_ID, CATCHUP, USER_NAME, OBJECT_TYPE, OBJECT_NAME, CREATED_AT)
+        SELECT ?, ?, ?, ''SEMANTIC VIEW'', ''"'' || CATALOG || ''"."'' || SCHEMA || ''"."'' || NAME || ''"'', CREATED
+        FROM ' || info || '.SEMANTIC_VIEWS
+        WHERE OWNER = ? AND CREATED >= ?'
+        USING (run_id, NAME, who, lab_role, t0);
     -- models whose first version this run created (a version added to an earlier model stays)
-    INSERT INTO BANKING_HOL.LAB.CATCHUP_OBJECTS (RUN_ID, CATCHUP, USER_NAME, OBJECT_TYPE, OBJECT_NAME, CREATED_AT)
-        SELECT :run_id, :NAME, :who, 'MODEL', '"' || CATALOG_NAME || '"."' || SCHEMA_NAME || '"."' || MODEL_NAME || '"', MIN(CREATED_ON)
-        FROM BANKING_HOL.INFORMATION_SCHEMA.MODEL_VERSIONS
-        WHERE OWNER = 'HOL_PARTICIPANT' AND SCHEMA_NAME <> 'ML_REFERENCE'
+    EXECUTE IMMEDIATE 'INSERT INTO BANKING_HOL.LAB.CATCHUP_OBJECTS (RUN_ID, CATCHUP, USER_NAME, OBJECT_TYPE, OBJECT_NAME, CREATED_AT)
+        SELECT ?, ?, ?, ''MODEL'', ''"'' || CATALOG_NAME || ''"."'' || SCHEMA_NAME || ''"."'' || MODEL_NAME || ''"'', MIN(CREATED_ON)
+        FROM ' || info || '.MODEL_VERSIONS
+        WHERE OWNER = ? AND SCHEMA_NAME <> ''ML_REFERENCE''
         GROUP BY CATALOG_NAME, SCHEMA_NAME, MODEL_NAME
-        HAVING MIN(CREATED_ON) >= :t0;
+        HAVING MIN(CREATED_ON) >= ?'
+        USING (run_id, NAME, who, lab_role, t0);
     UPDATE BANKING_HOL.LAB.CATCHUP_LOG SET STATUS = 'DONE', FINISHED_AT = CURRENT_TIMESTAMP() WHERE RUN_ID = :run_id;
     RETURN 'Ran catch-up ' || NAME || ' in ' || DATEDIFF('second', t0, CURRENT_TIMESTAMP()) || ' s';
 EXCEPTION
@@ -140,6 +174,7 @@ GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.RUN_CATCHUP(VARCHAR, VARCHAR) TO ROLE H
 CREATE OR REPLACE TASK BANKING_HOL.LAB.RUN_CATCHUP_TASK
     WAREHOUSE = BANKING_WH
     USER_TASK_TIMEOUT_MS = 3600000
+    ALLOW_OVERLAPPING_EXECUTION = TRUE   -- multi-user lab: several attendees fast-forward at once
     COMMENT = 'Lab Companion Fast-forward: run catch-ups for an attendee (config: names, user)'
 AS EXECUTE IMMEDIATE $$
 DECLARE
@@ -155,6 +190,21 @@ BEGIN
         n := TRIM(GET(:arr, :i)::VARCHAR);
         CALL BANKING_HOL.LAB.RUN_CATCHUP(:n, :who);
     END FOR;
+END;
+$$;
+
+-- Multi-user lab: the Lab Companion gives each attendee a copy, RUN_CATCHUP_TASK_<USER>, because a task
+-- can only run for one attendee at a time. Drop the old copies so they're re-cloned from the task above.
+EXECUTE IMMEDIATE $$
+DECLARE
+    c CURSOR FOR SELECT TASK_NAME FROM (
+        SELECT "name" AS TASK_NAME FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))) WHERE STARTSWITH(TASK_NAME, 'RUN_CATCHUP_TASK_');
+BEGIN
+    SHOW TASKS LIKE 'RUN_CATCHUP_TASK_%' IN SCHEMA BANKING_HOL.LAB;
+    FOR t IN c DO
+        EXECUTE IMMEDIATE 'DROP TASK IF EXISTS BANKING_HOL.LAB."' || t.TASK_NAME || '"';
+    END FOR;
+    RETURN 'per-attendee Fast-forward tasks reset';
 END;
 $$;
 

@@ -83,7 +83,7 @@ If the end frame is wrong, re-cut from the saved take (`out/<name>.take.mp4`) or
 
 ### 5. Publish
 
-1. `cp media/out/<name>.mp4 lab-companion/public/media/`
+1. `cp media/out/<name>.mp4 media/clips/`
 2. Put `Media: <name>.mp4 | Under the <cell> results > Chart > Chart type: Map > Geo type: <type> > Color by <column>` under the step's `Where:` line.
 3. After the prompt, add the numbered map actions with the exact labels above, then `Expect:`.
 4. Check the `Expect:` text against the data (query the table). Don't assume a distribution.

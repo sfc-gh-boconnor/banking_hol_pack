@@ -33,8 +33,8 @@ export const EXTERNAL_ACCESS: Record<string, ExternalAccessNeed> = {
   },
   APP1: {
     level: "partial",
-    integrations: ["PYPI_ACCESS_INTEGRATION"],
-    message: "The app can only use the packages Snowflake provides. If the deploy reports a missing package, it can't be added here.",
+    integrations: ["BASEMAP_ACCESS_INTEGRATION"],
+    message: "The app's map can't load the Esri basemap, so it draws from your Snowflake data alone. Leave BASEMAP_ACCESS_INTEGRATION out of app.yml, or Preview won't start.",
   },
   DA1: { level: "partial", integrations: ["HOL_NOTEBOOK_ACCESS_INTEGRATION"], message: NOTEBOOK_NOTE, minor: true },
   DS1: { level: "partial", integrations: ["HOL_NOTEBOOK_ACCESS_INTEGRATION"], message: NOTEBOOK_NOTE, minor: true },

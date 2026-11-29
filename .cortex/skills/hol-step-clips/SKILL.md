@@ -1,6 +1,6 @@
 ---
 name: hol-step-clips
-description: "Record, re-record, audit or add the short looping MP4 screen recordings (step clips) that play in the Banking HOL Lab Companion for Snowsight and CoWork UI steps: opening the Workspace, notebooks and notebook services, + Add new (Agent, Streamlit, Semantic view, Dashboard), Agent Studio, Cortex Analyst, CoWork, Monitoring > Spark, dynamic tables, Catalog lineage, ML experiments and models, Marketplace, Cortex Code sessions and automations. Use whenever a lab step needs a video, animation, GIF, screen recording or walkthrough; a clip is stale, shows the wrong module or old names; Snowsight's UI changed; or the user asks which steps still lack clips. Triggers: record a clip, screen recording, redo the videos, mp4 for this step, add a video, clip is out of date."
+description: "Record, re-record, audit or add the short looping MP4 screen recordings (step clips) that play in the Banking HOL Lab Companion for Snowsight and CoWork UI steps: opening the Workspace, notebooks and notebook services, + Add new (Agent, Streamlit, Next.js App, Semantic view, Dashboard), Agent Studio, Cortex Analyst, CoWork, Monitoring > Spark, dynamic tables, Catalog lineage, ML experiments and models, Marketplace, Cortex Code sessions and automations. Use whenever a lab step needs a video, animation, GIF, screen recording or walkthrough; a clip is stale, shows the wrong module or old names; Snowsight's UI changed; or the user asks which steps still lack clips. Triggers: record a clip, screen recording, redo the videos, mp4 for this step, add a video, clip is out of date."
 ---
 
 # Banking HOL: step clips
@@ -16,6 +16,13 @@ Clips are Playwright recordings of the real Snowsight UI, made against a test ac
 - **Highlight every click** (`clickWithHighlight`), so the viewer sees what is about to happen.
 - **Small and focused.** MP4 only, 1024x640 browser, 720 px output, 10 fps, under 500 KB (most land at 40-180 KB). Crop to the panel when the action sits in one menu or dialog.
 - **Real UI over the lab text.** When the UI no longer matches a step (a menu renamed, a tab moved), record the real path and report the wording mismatch; don't record around it.
+- **Show the step's finish point.** A clip that shows a result (a published dashboard, an agent's answer, a finished notebook) must show that module's real finished object, not an empty file or another module's object. Build or reuse it in the test account first; for apps, build it off camera with the README's own prompts (see `references/helpers.md`, Apps built off camera).
+
+## Naming clips
+
+- **`<module>_<step>`** when the clip shows a module's own object or the result of a step: `da6_publish_dashboard`, `da6_cowork_dashboard`. The step part is a short slug of the step's outcome, so two clips in one module never clash.
+- **Generic names** (no module prefix) only for starting points that look the same in every module, such as opening the Workspace or `+ Add new > Dashboard` before anything is named: `workspace_add_dashboard`.
+- **Files a clip creates** use the attendee's name from the step only when no real object with that name exists in the test account. Otherwise suffix `_clip` and delete it after recording, so a recording never overwrites or deletes the tester's real work.
 
 ## Workflow
 
@@ -88,7 +95,7 @@ ffmpeg -loglevel error -y -sseof -2 -i out/<name>.mp4 -frames:v 1 /tmp/<name>_en
 
 ### 6. Publish
 
-1. `cp media/out/<name>.mp4 lab-companion/public/media/`
+1. `cp media/out/<name>.mp4 media/clips/`
 2. Under the step heading (after its `Where:` line): `Media: <name>.mp4 | <click path, one line>`
 3. `cd lab-companion && node scripts/sync-content.mjs` (fails if a referenced clip is missing)
 4. Commit, push to the private branch and refresh the public repo (see the `banking-hol-event` / publish notes in project memory: `git archive` into the public clone, never push private history).

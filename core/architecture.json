@@ -49,7 +49,7 @@
         { "name": "Semantic views", "detail": "one set of business definitions for people and AI, with level of detail metrics", "modules": ["DA2", "DA3", "DA6"] },
         { "name": "Cortex AI SQL", "detail": "sentiment, classify, extract, images and PDFs", "modules": ["DA1", "AI4"] },
         { "name": "ML models", "detail": "experiments, the Model Registry, calibration, model risk", "modules": ["DS1", "DS2", "DS3", "DS4"] },
-        { "name": "Cortex Search", "detail": "semantic search over calls and case notes", "modules": ["AI5"] }
+        { "name": "Cortex Search", "detail": "semantic search over calls and case notes", "modules": ["AI5", "APP2"] }
       ]
     },
     {
@@ -59,7 +59,7 @@
       "items": [
         { "name": "Cortex Agents and MCP", "detail": "agents with tools, a governed MCP server", "modules": ["OPS1", "OPS2", "AI1", "AI2", "AI3"] },
         { "name": "Snowflake CoWork", "detail": "chat, dashboards, Deep Research, automations", "modules": ["OPS3", "OPS4"] },
-        { "name": "Apps and reports", "detail": "Streamlit, App Runtime, interactive reports", "modules": ["DA0", "DA3", "APP0", "APP1"] }
+        { "name": "Apps and reports", "detail": "Streamlit, App Runtime, interactive reports", "modules": ["DA0", "DA3", "APP0", "APP1", "APP2"] }
       ]
     }
   ],

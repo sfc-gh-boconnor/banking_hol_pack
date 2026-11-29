@@ -1,0 +1,44 @@
+# created-by: snowflake-apps-create; template=nextjs-template; skill-version=1.0.0
+version: 2
+runtime: node
+
+name: FRAUD_INVESTIGATOR
+label: "Fraud Investigator"
+description: "Review outside name mentions, see where and who they link to, read the evidence and record a decision."
+icon: "public/icon.svg"
+
+database: BANKING_HOL
+schema: APPS
+query_warehouse: BANKING_WH
+
+# Lets the viewer's browser load the Esri basemap tiles under the case map. Remove this
+# line on an account without BASEMAP_ACCESS_INTEGRATION: the map then draws from the
+# Snowflake data alone.
+external_access_integrations:
+  - BASEMAP_ACCESS_INTEGRATION
+
+install:
+  commands:
+    - ["npm", "ci", "--include=dev"]
+
+build:
+  commands:
+    - ["npm", "run", "build"]
+    # For standalone mode
+    - ["cp", "-r", ".next/static", ".next/standalone/.next/static"]
+    - ["cp", "-r", "public", ".next/standalone/public"]
+    # Avoid packaging extra node_modules since standalone includes its own
+    - ["rm", "-rf", "node_modules"]
+
+run:
+  command: ["node", ".next/standalone/server.js"]
+
+ignore:
+  - node_modules
+  - .env*
+  - __pycache__
+  - "*.pyc"
+  - .next
+  - .git
+  - snowflake.log
+  - tsconfig.tsbuildinfo

@@ -12,10 +12,10 @@
 -- Keep sections 1 and 2 in step with core_analytics.sql and da2.sql.
 -- =====================================================
 
-USE ROLE HOL_PARTICIPANT;
+USE ROLE {{ LAB_ROLE }};
 USE SECONDARY ROLES NONE;   -- see exactly what an attendee sees
 USE WAREHOUSE BANKING_WH;
-USE SCHEMA BANKING_HOL.ANALYTICS;
+USE SCHEMA {{ LAB_DB }}.ANALYTICS;
 
 -- =====================================================
 -- 1. Analytics layer, only what is missing
@@ -155,18 +155,18 @@ CALL BANKING_HOL.LAB.CATCHUP_STEP(4, 4, 'Creating the SV_CLIENT_360 semantic vie
 CREATE OR REPLACE SEMANTIC VIEW SV_CLIENT_360
 
   TABLES (
-    clients AS BANKING_HOL.ANALYTICS.STG_CUSTOMERS
+    clients AS {{ LAB_DB }}.ANALYTICS.STG_CUSTOMERS
       PRIMARY KEY (CUSTOMER_ID)
       WITH SYNONYMS = ('customers', 'corporate clients', 'accounts')
       COMMENT = 'Corporate banking clients with KYC status and assigned relationship manager',
-    payments AS BANKING_HOL.ANALYTICS.V_CLIENT_PAYMENT_SUMMARY
+    payments AS {{ LAB_DB }}.ANALYTICS.V_CLIENT_PAYMENT_SUMMARY
       PRIMARY KEY (CUSTOMER_ID)
       COMMENT = 'Payment activity summary per client',
-    feedback AS BANKING_HOL.ANALYTICS.FEEDBACK_ENRICHED
+    feedback AS {{ LAB_DB }}.ANALYTICS.FEEDBACK_ENRICHED
       PRIMARY KEY (FEEDBACK_ID)
       WITH SYNONYMS = ('complaints', 'customer feedback', 'sentiment')
       COMMENT = 'Client feedback with AI sentiment and topic',
-    alerts AS BANKING_HOL.ANALYTICS.V_CLIENT_ALERTS
+    alerts AS {{ LAB_DB }}.ANALYTICS.V_CLIENT_ALERTS
       PRIMARY KEY (ALERT_ID)
       WITH SYNONYMS = ('incidents', 'operational alerts')
       COMMENT = 'Operational payment alerts per client'
@@ -229,26 +229,26 @@ CREATE OR REPLACE SEMANTIC VIEW SV_CLIENT_360
       QUESTION 'Which 5 clients have the lowest payment success rate?'
       ONBOARDING_QUESTION TRUE
       SQL 'SELECT c.CUSTOMER_NAME, ROUND(SUM(p.SUCCESSFUL_PAYMENTS) / NULLIF(SUM(p.TOTAL_PAYMENTS), 0) * 100, 2) AS success_rate_pct
-           FROM BANKING_HOL.ANALYTICS.V_CLIENT_PAYMENT_SUMMARY p
-           JOIN BANKING_HOL.ANALYTICS.STG_CUSTOMERS c ON p.CUSTOMER_ID = c.CUSTOMER_ID
+           FROM {{ LAB_DB }}.ANALYTICS.V_CLIENT_PAYMENT_SUMMARY p
+           JOIN {{ LAB_DB }}.ANALYTICS.STG_CUSTOMERS c ON p.CUSTOMER_ID = c.CUSTOMER_ID
            GROUP BY c.CUSTOMER_NAME ORDER BY success_rate_pct ASC LIMIT 5'
     ),
     rm_open_alerts AS (
       QUESTION 'How many open alerts does each relationship manager have across their clients?'
       ONBOARDING_QUESTION TRUE
       SQL 'SELECT c.RM_NAME, COUNT_IF(a.ALERT_STATUS <> ''RESOLVED'') AS open_alerts
-           FROM BANKING_HOL.ANALYTICS.V_CLIENT_ALERTS a
-           JOIN BANKING_HOL.ANALYTICS.STG_CUSTOMERS c ON a.CUSTOMER_ID = c.CUSTOMER_ID
+           FROM {{ LAB_DB }}.ANALYTICS.V_CLIENT_ALERTS a
+           JOIN {{ LAB_DB }}.ANALYTICS.STG_CUSTOMERS c ON a.CUSTOMER_ID = c.CUSTOMER_ID
            GROUP BY c.RM_NAME ORDER BY open_alerts DESC'
     ),
     negative_sentiment_low_success AS (
       QUESTION 'Which clients have negative sentiment and a success rate below 96%?'
       SQL 'WITH s AS (SELECT CUSTOMER_ID, AVG(SENTIMENT_SCORE) AS avg_sentiment
-                     FROM BANKING_HOL.ANALYTICS.FEEDBACK_ENRICHED GROUP BY CUSTOMER_ID)
+                     FROM {{ LAB_DB }}.ANALYTICS.FEEDBACK_ENRICHED GROUP BY CUSTOMER_ID)
            SELECT c.CUSTOMER_NAME, ROUND(s.avg_sentiment, 3) AS avg_sentiment,
                   ROUND(p.SUCCESSFUL_PAYMENTS / NULLIF(p.TOTAL_PAYMENTS, 0) * 100, 1) AS success_rate_pct
-           FROM BANKING_HOL.ANALYTICS.V_CLIENT_PAYMENT_SUMMARY p
-           JOIN BANKING_HOL.ANALYTICS.STG_CUSTOMERS c ON p.CUSTOMER_ID = c.CUSTOMER_ID
+           FROM {{ LAB_DB }}.ANALYTICS.V_CLIENT_PAYMENT_SUMMARY p
+           JOIN {{ LAB_DB }}.ANALYTICS.STG_CUSTOMERS c ON p.CUSTOMER_ID = c.CUSTOMER_ID
            JOIN s ON s.CUSTOMER_ID = p.CUSTOMER_ID
            WHERE s.avg_sentiment < 0 AND p.SUCCESSFUL_PAYMENTS / NULLIF(p.TOTAL_PAYMENTS, 0) * 100 < 96
            ORDER BY success_rate_pct'

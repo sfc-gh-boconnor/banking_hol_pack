@@ -1,6 +1,6 @@
 ---
 name: hol-architecture
-description: "Update the Banking HOL architecture diagram, its talking points, and the Lab Companion's top-level navigation (Labs, Architecture, Data map, Executive demo). Use whenever the platform the lab builds changes (a new module, layer, data product, AI surface or governance control), the diagram is out of date or wrong, the C2 data product tour or the Architecture page needs changing, or a top-bar section is added, renamed or reordered. Triggers: update the architecture, redraw the diagram, add DE5 to the diagram, architecture page, data product tour, add a tab to the header, navigation."
+description: "Update the Banking HOL architecture diagram, its talking points, the HTML diagrams inside module steps (APP2), and the Lab Companion's top-level navigation (Labs, Architecture, Data map, Executive demo). Use whenever the platform the lab builds changes (a new module, layer, data product, AI surface or governance control), the diagram is out of date or wrong, the C2 data product tour or the Architecture page needs changing, a step needs a diagram, or a top-bar section is added, renamed or reordered. Triggers: update the architecture, redraw the diagram, add DE5 to the diagram, APP2 diagram, HTML diagram in a step, diagram scroll bars or overflow, architecture page, data product tour, add a tab to the header, navigation."
 ---
 
 # Banking HOL: architecture diagram and navigation
@@ -12,7 +12,27 @@ The architecture has **two sources** and shows in four places. Edit only the sou
 | `core/architecture.json`: lanes, items, module codes, governance | Lab Companion Architecture tab and Data map (`components/lab/architecture.tsx`, via `scripts/sync-content.mjs`), the guide's C2 page (HTML lanes from `guide/build_guide.py`), C2 on GitHub (a Mermaid block the builder writes between the `architecture:start` / `architecture:end` markers) |
 | `core/C2_data_product_tour.md`, `## Talking points`: numbered `**Title.** body` lines | the guide's C2 page, the Architecture tab's cards |
 
-Don't edit the Mermaid block in C2, `lib/content.generated.json` or `guide/index.html` by hand: the next build or sync overwrites them. Don't add diagram images: the tab is native React in the app's own style.
+Don't edit the Mermaid block in C2, `content/lab-content.json` or `guide/index.html` by hand: the next build or sync overwrites them. Don't add diagram images: the tab is native React in the app's own style, and a diagram inside a module step is an HTML page (below), not a PNG.
+
+## Step diagrams (HTML pages in a module)
+
+A module step can show a live diagram, as APP2 does (`app2_built_by_agent.html`, `app2_architecture.html`, `app2_multi_user.html`). Write it as a self-contained HTML page in `media/clips/` and attach it with `Media: <name>.html | caption`. It travels like a clip: `sync-content` checks the file exists, `LOAD_CONTENT` copies it to `CONTENT.MEDIA_STAGE` (as `KIND = 'page'`, never sent to the clip-describing model), and `components/lab/html-diagram.tsx` draws it into the step.
+
+How the app draws it, so you know what works:
+- It is fetched and rendered **in a shadow root inside the page**, not an iframe (iframes gave scroll bars). Its CSS stays inside it.
+- Scripts, iframes, forms, `<link>`, `<meta>` and event handlers are stripped; `javascript:` URLs too. Use only HTML and inline `<style>`; no JavaScript.
+- `:root` becomes `:host` and `body` becomes the wrapper, so write page styles on those selectors as usual.
+- `@media (max-width/min-width ...)` becomes a container query on the step's width: breakpoints respond to the step column, not the window. **Open full size** opens the raw page, where they're media queries again.
+- Links get `target="_blank"`, so they open beside the lab.
+- Fonts declared with `@font-face` don't load inside the shadow root; the page falls back to the app's fonts. Use the Texta/Lato families and system fallbacks.
+
+Rules for the page:
+- **No title, intro or logo inside it.** The step's `### title` and a bold first line in the README carry them; the diagram is the diagram alone.
+- No page padding or fixed widths: it must reflow from a phone to a 1400 px window. Grids collapse at about 1000 px and 560 px; add `min-width: 0` and `overflow-wrap: anywhere` so long names (`BANKING_HOL.CONTENT`) wrap instead of overflowing.
+- Light and dark: `color-scheme: light dark` and `light-dark()` colours.
+- Facts only: counts, model names and features must come from the repo or the Snowflake docs. Put the date and the source of any figure in a comment at the top, so they can be refreshed.
+
+Check it before publishing: render it the way the app does and screenshot it with Playwright from `media/` at a 390 px phone, a 640 px step column in a 1400 px window, and a 1100 px window, in light and dark. Assert there is no sideways scroll and no box whose content is wider than the box. Then `bash setup/tools/load_local_content.sh <conn>` to test in an account before publishing (content changes need no redeploy; a change to `html-diagram.tsx` does).
 
 ## Workflow
 

@@ -27,7 +27,12 @@ The card shows a bar and the current step, driven by `CALL BANKING_HOL.LAB.CATCH
 - Say `(the longest step)` on the slow one, so nobody thinks it has stalled.
 - A step inside a single Python procedure cannot report progress. Name it as one step and say so.
 - The calls do nothing when the script is run by hand, so scripts stay valid standalone.
-- Scripts run as `HOL_PARTICIPANT`, are safe to re-run, and must work from a clean account. Use a dependency note in the runner when one script needs another (see `ds4_predictions` needing `ds1_model`).
+- Scripts are Jinja templates: write `USE ROLE {{ LAB_ROLE }};` and `{{ LAB_DB }}.ANALYTICS` (any build schema: ANALYTICS, AGENTS, APPS, GOVERNANCE, ML, REALTIME, SEARCH_LAB, SPARK_LAB), never `HOL_PARTICIPANT` or `BANKING_HOL.ANALYTICS`. `RUN_CATCHUP` passes `USING (LAB_DB, LAB_ROLE)`: `BANKING_HOL`/`HOL_PARTICIPANT` standalone, the attendee's `LAB_<USER>`/`HOL_U_<USER>` in a multi-user lab (`setup/17_multi_user.sql`). Shared sources stay literal (`BANKING_HOL.RAW_DATA`, `BANKING_HOL.LAB`, `BANKING_HOL.ML_REFERENCE`). Point `INFORMATION_SCHEMA` lookups on build schemas at `{{ LAB_DB }}.INFORMATION_SCHEMA`. No other `{{`, `{%` or `{#` anywhere in the script. To run one with `snow sql`, render it first: `bash setup/tools/render_catchup.sh <script> > /tmp/x.sql`.
+- Scripts are safe to re-run and must work from a clean account. Use a dependency note in the runner when one script needs another (see `ds4_predictions` needing `ds1_model`).
+
+## Generate it from the answer key when you can
+
+When a catch-up builds exactly what a module's answer key builds, generate it rather than copy by hand, so the two never drift. Example: `setup/tools/build_app_foundation.py` turns `vignettes/app0_plan_an_app/app0.sql` into `setup/catchup/app_foundation.sql`, adding a `CATCHUP_STEP` line before each numbered `-- n.` section. Re-run the tool after editing the answer key (and `setup/tools/build_app0_readme.py`, which fills APP0's README SQL steps from the same file). Grants a participant can't make (schema USAGE) belong in setup 00, not the script.
 
 ## Slow catch-ups: copy a pre-trained reference, don't train
 
@@ -37,7 +42,7 @@ Never make an attendee wait for training. Anything slow is trained **once at pro
 - The training scripts live in `setup/ml_reference/train_*.sql`, not in `setup/catchup/` (that folder is what the app lists).
 - The catch-up copies with `CREATE MODEL ... WITH VERSION v FROM MODEL ML_REFERENCE...` and `ALTER MODEL ... ADD VERSION`, copies the tables with CTAS, and re-logs experiment runs with `setup/ml_reference/restore_runs.py` (runs cannot be copied; DS3 reads them).
 - `HOL_PARTICIPANT` must own the reference models: Snowflake only lets a model's owner copy it.
-- If the account has no reference, the catch-up falls back to the train script, so older accounts still work.
+- If the account has no reference, the catch-up falls back to the train script, so older accounts still work. That fallback trains into `BANKING_HOL.ML`, so in a multi-user lab the catch-up stops with a message to run `LOAD_LAB_DATA('MODELS')` instead.
 - To add a module: train it in `10c`, call `ML_REFERENCE.SNAPSHOT('<catchup>')` after it, and write a copy-only catch-up.
 - Change the answer key, or reload the lab data, and the reference must be rebuilt: run the `10c` step again.
 
@@ -45,19 +50,19 @@ Never make an attendee wait for training. Anything slow is trained **once at pro
 
 1. Add the name to the allow-list in **both** places, which must match:
    - `setup/11b_catchup_runner.sql`, in `RUN_CATCHUP` (`NAME NOT IN (...)`)
-   - `lab-companion/lib/catchup.ts`, `CATCHUP_NAMES`
-2. Add a `LABELS` entry (plain-English label and what it builds, with a time estimate) in `lab-companion/components/lab/fast-forward.tsx`.
-3. If it depends on another catch-up, add the dependency check to `RUN_CATCHUP` as `ds4_predictions` does.
-4. Reinstall the runner on the test account (`snow sql --connection <conn> --enable-templating NONE -f setup/11b_catchup_runner.sql`).
+   - `setup/catchup/catchups.json`: its label, what it builds (with a time estimate) and the `modules` it completes (and `needs`, if any). The app reads the list from the lab content, so run `sync-content` after editing.
+2. If it depends on another catch-up, add the dependency check to `RUN_CATCHUP` as `ds4_predictions` does.
+3. Reinstall the runner on the test account (`snow sql --connection <conn> --enable-templating NONE -f setup/11b_catchup_runner.sql`).
 
 ## Test
 
-The runner reads scripts from the GitHub repo, so a script edited locally only runs the new version after it is pushed and `ALTER GIT REPOSITORY BANKING_HOL_SETUP.PUBLIC.HOL_REPO FETCH`. Before that, simulate in one session: insert a `CATCHUP_LOG` row, `SET CATCHUP_RUN_ID = '<id>'`, run the local script, then read the log row's `STEP_NAME`.
+The runner reads scripts from the GitHub repo by default. To test local edits before publishing, run `bash setup/tools/stage_local_catchups.sh <conn>`: it uploads `setup/catchup/*.sql` to `@BANKING_HOL.LAB.LOCAL_SETUP` and points the runner there (`SETUP_CONFIG` `CATCHUP_SOURCE`). Run it again after each edit, and finish with `--off` so the account reads the repo again.
 
 1. Run `CALL BANKING_HOL.LAB.RUN_CATCHUP('<name>')` as `HOL_PARTICIPANT` with `USE SECONDARY ROLES NONE`.
 2. Check the log: `SELECT CATCHUP, STATUS, STEP_NO, STEP_TOTAL, STEP_NAME FROM BANKING_HOL.LAB.CATCHUP_LOG`.
 3. Check the module's own `Check:` ids pass afterwards.
 4. Note that running catch-ups marks those checks done on the test account.
+5. Multi-user: `node setup/tools/multi_user_load_test.mjs <conn> --users 3 --catchup <name> --cleanup` runs it for 3 scripted attendees at once and reports run time, queueing and whether anything landed outside each attendee's own database.
 
 ## Then
 

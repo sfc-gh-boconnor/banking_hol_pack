@@ -1,18 +1,15 @@
 // Server-only: the live list of use cases for the home and use case pages.
 //
-// Installed labs get new use cases without a redeploy: BANKING_HOL.LAB.REFRESH_LAB_CONTENT_TASK
-// fetches the public repo each morning, and this reads lib/use-cases.json from the account's
-// copy of it. Each entry is checked against what this app version can show; anything else, or
-// any error, falls back to the copy built into the app.
-import { querySnowflake } from "@/lib/snowflake"
-import { BUILT_IN_USE_CASES, MODULES, type UseCase } from "@/lib/content"
+// Installed labs get new use cases without a redeploy: lib/use-cases.json is part of the lab
+// content (content/lab-content.json), which LOAD_CONTENT loads into BANKING_HOL.CONTENT each morning
+// or on Reload lab content. Each entry is checked against the modules and demo stops this app can
+// show; anything else is skipped and logged.
+import { getContent } from "@/lib/live-content"
+import type { UseCase } from "@/lib/content"
 import { isDemoStop } from "@/lib/demo-stops"
 
-const REPO_FILE = "@BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/lab-companion/lib/use-cases.json"
-const CACHE_MS = 10 * 60 * 1000
 const BUSINESS = new Set(["Retail", "Corporate", "Every business"])
 
-let cache: { at: number; list: UseCase[] } | null = null
 
 const isText = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0
 const isDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)
@@ -41,36 +38,15 @@ export function invalidReason(u: any, moduleCodes: Set<string>): string | null {
   return null
 }
 
-async function fromRepo(): Promise<UseCase[]> {
-  const rows = await querySnowflake(`SELECT $1 AS U FROM ${REPO_FILE} (FILE_FORMAT => 'BANKING_HOL.LAB.JSON_FILE')`)
-  const codes = new Set(MODULES.map((m) => m.code))
-  const valid: UseCase[] = []
-  for (const r of rows) {
-    const u = typeof r.U === "string" ? JSON.parse(r.U) : r.U
-    const why = invalidReason(u, codes)
-    if (why) console.warn(new Date().toISOString(), `[use-cases] skipped ${u?.id ?? "?"} from the repo: ${why}`)
-    else valid.push(u as UseCase)
-  }
-  return valid
-}
-
-/** Built-in use cases, overlaid by id with the valid ones from the account's repo, newest last. */
+/** The valid use cases from the lab content, in the order they were published. */
 export async function getUseCases(): Promise<UseCase[]> {
-  if (cache && Date.now() - cache.at < CACHE_MS) return cache.list
-  let list = BUILT_IN_USE_CASES
-  try {
-    const live = await fromRepo()
-    if (live.length) {
-      const byId = new Map(BUILT_IN_USE_CASES.map((u) => [u.id, u]))
-      for (const u of live) byId.set(u.id, u)
-      list = [...byId.values()]
-    }
-  } catch (e) {
-    // accounts set up before the file format existed, or the repo can't be read: the built-in copy
-    console.warn(new Date().toISOString(), "[use-cases] using the built-in list", e instanceof Error ? e.message : e)
-  }
-  cache = { at: Date.now(), list }
-  return list
+  const { useCases, modules } = await getContent()
+  const codes = new Set(modules.map((m) => m.code))
+  return useCases.filter((u: any) => {
+    const why = invalidReason(u, codes)
+    if (why) console.warn(new Date().toISOString(), `[use-cases] skipped ${u?.id ?? "?"}: ${why}`)
+    return !why
+  })
 }
 
 export async function getUseCase(id: string) {

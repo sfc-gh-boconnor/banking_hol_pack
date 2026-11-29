@@ -155,11 +155,30 @@ Sign in as the test user in a private browser window, then:
 
 Report the URL, the `SETUP_SUMMARY` value, the test user's name and whether Fast-forward worked.
 
+### 7. Choose the lab mode (first sign-in)
+
+The Lab Companion asks the first person with `HOL_ADMIN` how the lab will run (`setup/17_multi_user.sql`). Until they answer, everyone else sees "Your facilitator is still setting up the lab", so a test attendee is blocked until the installer has signed in and chosen.
+- **Just me (standalone):** the usual one-account lab in `BANKING_HOL`. Pick this to test as the attendee from step 5.
+- **Several attendees (multi-user):** upload a CSV (`first_name, last_name, email, team, helper`). Each attendee gets a user with a one-time password, a role `HOL_U_<USER>` and their own database `LAB_<USER>`; `helper = yes` adds `HOL_HELPER` (the helper console). The passwords are shown once in the browser: never paste them into the chat. To send details by email (including virtual walk-ins), the facilitator uses their own mailbox: **Email** on each row, **Email details** after **Add walk-in** or **Reset password** (a `mailto:` link), or **Copy email template** with the password CSV for a mail merge (`lib/welcome-email.ts`). Snowflake's `SYSTEM$SEND_EMAIL` was ruled out because it only reaches verified addresses, which would mean a two-step verify-then-send flow. Walk-ins (not on the list): in **Facilitator > Admin**, **Spare seats** makes seats WALKIN_01, WALKIN_02 and so on, and prints one card each with a QR code to the Lab Companion, the user name and a one-time password. The walk-in signs in, enrols their own MFA and gives their name on the first page (`LAB.CLAIM_SPARE`). **Add walk-in** creates a named sign-in on the spot instead. **Show on projector** puts a full-screen QR code to the Lab Companion on the big screen (no passwords on it; Esc closes). Tell attendees to sign in on their laptop, not their phone, and to choose **Authenticator app** for MFA: a passkey saved on the phone is awkward to use from the laptop. One shared projector login can't work: Snowflake requires MFA for every password sign-in, so the first person would tie it to their phone.
+- Change it later from **Facilitator > Admin**. Set it from SQL instead with `INSERT INTO BANKING_HOL.LAB.SETUP_CONFIG (KEY, VALUE) VALUES ('LAB_MODE', 'SINGLE')`.
+- **Messages:** an attendee's reply goes to every helper (`TO_USER = '@HELPERS'` in `LAB.MESSAGES`). Helpers see it at the top of **Facilitator**, in the attendee's panel (the whole conversation) and as an unread count on the Facilitator tab. "Seen" is kept per browser. If a helper says replies are missing, check `LAB.MESSAGES` first: so far they have always been stored.
+- A load test for multi-user: `node setup/tools/multi_user_load_test.mjs <conn> --users 3 --cleanup` (confirm with the user first: it creates users and spends warehouse credits).
+
 ## Known issues
 
 - **Service not visible to SQL:** the Lab Companion is an application service. `SHOW APPLICATION SERVICES` lists it, but `SYSTEM$GET_SERVICE_STATUS` and `GRANT ... ON SERVICE` return "does not exist or not authorized" for `ACCOUNTADMIN` and `HOL_ADMIN`. Read its logs from the Snowsight app view.
 - **Gateway error on the progress bar:** "upstream connect error" text where JSON was expected means the app did not answer that request. It is not yet diagnosed.
 - **Nested reference step:** `10c` cannot run inside the loader, which is why `provision_account.sh` runs it after the loader.
+- **One Fast-forward task per attendee:** `EXECUTE TASK` on a task that is already running drops the new request, even with `ALLOW_OVERLAPPING_EXECUTION`. In a multi-user lab the app clones `LAB.RUN_CATCHUP_TASK_<USER>` for each attendee; `11b` drops the clones when it redefines the task.
+
+- **Shared logins don't work:** Snowflake requires MFA for every person's password sign-in (and `LEGACY_SERVICE` is going), so the first person to sign in to a shared login ties it to their phone. Walk-ins get spare seats instead.
+- **Testing a password sign-in from the CLI:** the workspace hook blocks new Python connector sessions. Use `SNOWFLAKE_PASSWORD=... snow sql --temporary-connection --account <acct> --user <user> -q "SELECT CURRENT_USER()"`, with the password in the environment, never printed.
+- **Running `setup/*.sql` with `snow sql -f`:** the CLI splits a bare `BEGIN ... END;` block at its semicolons. Wrap it in `EXECUTE IMMEDIATE $$ ... $$;`. `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` fails ("ambiguous column name") once the column exists, so guard it with an exception handler to keep the file re-runnable.
+- **MFA for test logins:** a password user who hasn't enrolled is offered only "Verify with passkey" in automated (Playwright) browsers, and an authentication policy can't turn MFA off for Snowsight sign-ins (OPTIONAL becomes REQUIRED_SNOWFLAKE_UI_PASSWORD_ONLY). On a test account only, `ALTER USER <test user> SET MINS_TO_BYPASS_MFA = <minutes>` lets password-only sign-in work for that window and ends by itself; never on a live event or on `USER`.
+- **Attendee messages:** the Lab Companion must never clear the box until the send is saved. An expired session can return the sign-in page with HTTP 200, so `postJson` treats any non-JSON answer as a failure (`components/lab/use-lab-mode.ts`).
+- **Shared modules in multi-user mode** (`SHARED_MODULES` in `lib/lab-scope.ts`, today DE3) keep the BANKING_HOL names for steps and checks (`namespaceFor`); every other module is rewritten to `LAB_<USER>`.
+- **DE1 has no Fast-forward:** the core analytics catch-up on DA1 builds STG_PAYMENTS and MART_PAYMENT_KPIS only; MART_RM_PERFORMANCE, the nightly task and the Iceberg table are the attendee's Cortex Code work.
+- **Shell heredocs in this IDE get mangled:** write SQL and scripts with the file-writing tool, then run them.
 
 ## Stopping points
 

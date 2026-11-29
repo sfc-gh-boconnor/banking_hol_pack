@@ -11,16 +11,13 @@ import { MODEL_CATCHUPS, useBackgroundBuild } from "@/components/lab/setup-progr
 
 type Run = { CATCHUP: string; STATUS: "RUNNING" | "DONE" | "FAILED"; STARTED_AT: string; FINISHED_AT: string | null; ERROR_MESSAGE: string | null; STEP_NO: number | null; STEP_TOTAL: number | null; STEP_NAME: string | null; ELAPSED_S: number }
 
-const LABELS: Record<string, { label: string; detail: string }> = {
-  core_analytics: { label: "Analytics layer", detail: "the staging views, marts and AI-enriched feedback that DE1 and DA1 build (about 2 minutes)" },
-  client_360: { label: "Client 360 semantic view", detail: "the analytics layer if it is missing, plus SV_CLIENT_360 (about 1 minute)" },
-  ds1_model: { label: "DS1 attrition model", detail: "the customer features, a pre-trained attrition model, its scores and its experiment runs (about 1 to 2 minutes)" },
-  gov4_tags: { label: "Tagged customer data", detail: "copies of the customer tables in your governance schema with the personal data tag on every personal column (about 30 seconds)" },
-  ds4_predictions: { label: "DS4 customer predictions", detail: "the pre-trained calibrated attrition and margin models, their experiment runs and ML.RB_CUSTOMER_PREDICTIONS, running DS1's catch-up first if needed (about 1 minute)" },
-}
+export type CatchupInfo = { id: string; label: string; detail: string }
 
 /** Runs a module's catch-up scripts as the attendee, so they can skip ahead without doing the earlier module. */
-export function CatchupCard({ catchups }: { catchups: string[] }) {
+/** Labels and details come from the lab content (setup/catchup/catchups.json). */
+export function CatchupCard({ catchups: info }: { catchups: CatchupInfo[] }) {
+  const catchups = info.map((c) => c.id)
+  const LABELS = Object.fromEntries(info.map((c) => [c.id, c]))
   const qc = useQueryClient()
   const [queued, setQueued] = useState(false)
   const status = useQuery<{ runs: Run[] }>({

@@ -13,15 +13,21 @@ import { formatRelative } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 type Step = { STEP_NO: number; STEP_TOTAL: number; STEP_NAME: string; STATUS: string; STARTED_AT: string | null; FINISHED_AT: string | null; ERROR_MESSAGE: string | null }
-type Status = { run: { runId: string; scope: string; steps: Step[] } | null; running: boolean; admin: boolean }
+type Status = {
+  run: { runId: string; scope: string; steps: Step[] } | null; running: boolean; admin: boolean
+  content?: { source: "snowflake" | "repo" | "local" | "none"; loadedAt: string | null; modules: number }
+}
 
 const SCOPES = {
+  CONTENT: { label: "Reload lab content", detail: "Fetches the lab repository and reloads the modules, steps, prompts and clips into BANKING_HOL.CONTENT, describes new or changed clips with AI and refreshes the lab search. Attendees see the changes within a minute, with no redeploy. Lab data and attendee work are not touched. About 1 minute, longer when many clips changed." },
   TEXT: { label: "Reset AI and DS text data", detail: "Calls, emails, complaints, fraud cases, SARs, disputes and evidence files (AI4, AI5, DS). About 1 minute." },
   ALL: { label: "Reload all lab data", detail: "Every data set: corporate payments, retail banking, branch network and text. About 3 minutes." },
   DEMO: { label: "Rebuild the executive demo", detail: "Copies the current lab data into BANKING_DEMO and rebuilds the maps, model, AI results, search and assistant. About 5 minutes. Lab tables and attendee work are not touched." },
   RESET: { label: "Reset attendee work", detail: "Removes everything attendees have built: dbt models and marts, dynamic tables and tasks, semantic views, agents (including ones published to CoWork), models, apps, search services, governance tables, the DE3 Postgres instance and mirror, and every Check my work tick. Keeps the source data, the Lab Companion, the audit and CoWork packs and the executive demo. Workspaces and personal databases are not touched. This can't be undone." },
 } as const
 type Scope = keyof typeof SCOPES
+// these don't touch the source tables
+const KEEPS_DATA = new Set<Scope>(["DEMO", "RESET", "CONTENT"])
 
 export function DataRefresh() {
   const qc = useQueryClient()
@@ -72,6 +78,18 @@ export function DataRefresh() {
       <CardContent className="space-y-4">
         {status.isError && <p className="text-sm text-destructive">Could not read the load status: {status.error.message}</p>}
 
+        {status.data?.content && (
+          <p className="text-xs text-muted-foreground">
+            {status.data.content.source === "snowflake"
+              ? `Lab content: ${status.data.content.modules} modules from BANKING_HOL.CONTENT${status.data.content.loadedAt ? `, last changed ${formatRelative(status.data.content.loadedAt)}` : ""}.`
+              : status.data.content.source === "repo"
+                ? "Lab content: read from the account's copy of the lab repo, because BANKING_HOL.CONTENT isn't loaded. Press Reload lab content."
+                : status.data.content.source === "local"
+                  ? "Lab content: the local content file (development)."
+                  : "Lab content isn't loaded in this account. Press Reload lab content."}
+          </p>
+        )}
+
         {run && (
           <div className="space-y-2">
             <div className="flex items-baseline justify-between text-sm">
@@ -80,6 +98,7 @@ export function DataRefresh() {
                   ? `Step ${Math.min(done + 1, steps.length)} of ${steps.length}: ${current?.STEP_NAME ?? "starting"}`
                   : failed ? `Failed at step ${failed.STEP_NO}: ${failed.STEP_NAME}`
                   : run.scope === "RESET" ? "Attendee work reset"
+                  : run.scope === "CONTENT" || run.scope === "CONTENT_PROVISION" ? "Lab content loaded"
                   : `${run.scope === "DEMO" ? "Executive demo built" : "Lab data loaded"} (${run.scope === "ALL" ? "all data" : run.scope === "TEXT" ? "text data" : run.scope === "DEMO" ? "BANKING_DEMO" : run.scope.toLowerCase()})`}
               </span>
               <span className="text-muted-foreground">
@@ -124,7 +143,7 @@ export function DataRefresh() {
           <DialogHeader>
             <DialogTitle>{confirm ? SCOPES[confirm].label : ""}?</DialogTitle>
             <DialogDescription>
-              {confirm ? SCOPES[confirm].detail : ""}{confirm === "DEMO" || confirm === "RESET" ? "" : " The tables are replaced with the lab's validated data, so anything attendees built on them should be rebuilt afterwards."}
+              {confirm ? SCOPES[confirm].detail : ""}{confirm && KEEPS_DATA.has(confirm) ? "" : " The tables are replaced with the lab's validated data, so anything attendees built on them should be rebuilt afterwards."}
             </DialogDescription>
           </DialogHeader>
           {start.isError && <p className="text-sm text-destructive">{start.error.message}</p>}

@@ -112,7 +112,7 @@ export async function openTreeItem(page, name) {
 // removed afterwards with `node cleanup.mjs <fileBase>`.
 // Agent files earlier clips created. Create with CoCo starts a Cortex Code session that can
 // re-save its file after cleanup.mjs deletes it, so every agent clip removes them all in setup.
-const CLIP_FILES = ["corporate_payments_360", "payments_investigator", "payments_platform_copilot", "branch_network_advisor", "sv_client_360", "payments_ops"]
+const CLIP_FILES = ["corporate_payments_360", "payments_investigator", "payments_platform_copilot", "branch_network_advisor", "sv_client_360", "payments_ops", "customer_value_clip"]
 
 export function createAgentRun(fileBase, brief) {
   return async ({ page, mark }) => {
@@ -297,54 +297,82 @@ export function agentTabRun(agentDisplayName, tab) {
   } })
 }
 
-// APP1: My Workspace > fraud_investigator/streamlit_app.py, then one toolbar action. Run and
-// Deploy are highlighted, not pressed (they start compute); Settings and Share dialogs are
-// shown and closed without saving.
-export function app1Run(action, { prompt } = {}) {
+// APP1: My Workspace > fraud_investigator (the Next.js app, built off camera with build_app1_ws.mjs
+// from the same README prompts). Optionally paste a step's prompt into Cortex Code (not sent),
+// then show the step's result in the running preview: `show(previewFrame, page)` clicks and
+// scrolls inside the app (reads only). `button` highlights a workspace toolbar button (Preview,
+// Deploy) without pressing it. The preview iframe is found by the app's own text.
+export const APP1 = "app1_fraud_investigator_app"
+export function nextjsAppRun({ file = "app/page.tsx", prompt, button, show } = {}) {
+  let collapse = true
   return async ({ page, mark }) => {
     const ws = workspaceFrame(page)
     await switchTo(page, "Home")
     await openWorkspace(page, "My Workspace", { fresh: true })
     await closeAllTabs(page)
+    const tree = ws.getByRole("treeitem")
+    const row = (name) => tree.filter({ hasText: new RegExp(`^\\s*${name.replace(/\./g, "\\.")}\\s*$`) }).first()
+    const app = row("fraud_investigator")
+    await app.waitFor({ timeout: 30_000 })
+    const findPreview = async () => {
+      // the preview's own frame (served from the dev server, not app.snowflake.com): the Cortex
+      // Code chat in the main frame can quote the same text
+      for (const f of page.frames()) {
+        if (!f.url() || f.url().includes("app.snowflake.com")) continue
+        if (await f.getByText(/undecided first/i).count().catch(() => 0)) return f
+      }
+      return null
+    }
+    if (show) {
+      // setup (cut): open the app and its preview pane, so the clip starts with the app running
+      if ((await app.getAttribute("aria-expanded")) !== "true") await app.click()
+      await pause(page, 800)
+      if ((await row("app").getAttribute("aria-expanded")) !== "true") await row("app").click()
+      await pause(page, 600)
+      await row("page.tsx").click()
+      await pause(page, 2500)
+      const pv = ws.getByRole("button", { name: /^Preview/ }).first()
+      if (await pv.isEnabled().catch(() => false)) await pv.click()
+      for (let i = 0; i < 40 && !(await findPreview()); i++) await pause(page, 3000)
+      collapse = false
+    }
+    // start collapsed, so the clip shows the folder being opened
+    if (collapse && (await app.getAttribute("aria-expanded")) === "true") { await app.click(); await pause(page, 800) }
     await pause(page, 1000)
     mark()
-    const file = ws.getByRole("treeitem").filter({ hasText: /^\s*streamlit_app\.py/ }).first()
-    if (!(await file.isVisible().catch(() => false)))
-      await clickWithHighlight(ws.getByRole("treeitem").filter({ hasText: /^\s*fraud_investigator/ }).first())
-    await clickWithHighlight(file)
-    await pause(page, 2500)
-    // one-off "Go Beyond SQL with Notebooks" pop-up over the toolbar
-    const tip = ws.locator(":text('Go Beyond SQL with Notebooks')").locator("xpath=ancestor::*[.//button][1]").getByRole("button").first()
-    if (await tip.isVisible().catch(() => false)) await tip.click()
-    await pause(page, 500)
-    if (prompt) return pasteIntoCocoSidebar(page, prompt)
-    const btn = ws.getByRole("button", { name: action, exact: true }).first()
-    await btn.waitFor({ timeout: 30_000 })
-    if (action === "Run" || action === "Deploy") return highlight(btn, 2500)
-    await clickWithHighlight(btn)
-    await pause(page, 2500)
-    const dlg = ws.getByRole("dialog").last()
-    if (action === "Settings") {
-      const targets = dlg.getByRole("tab", { name: /Targets/ }).first()
-      if (await targets.isVisible().catch(() => false)) await clickWithHighlight(targets)
-      await pause(page, 2500)
+    if ((await app.getAttribute("aria-expanded")) !== "true") await clickWithHighlight(app)
+    await pause(page, 800)
+    const parts = file.split("/")
+    for (const dir of parts.slice(0, -1)) {
+      const d = row(dir)
+      if ((await d.getAttribute("aria-expanded")) !== "true") await clickWithHighlight(d)
+      await pause(page, 600)
     }
-    if (action === "Share") {
-      const role = dlg.getByRole("textbox").or(dlg.getByRole("combobox")).first()
-      if (await role.isVisible().catch(() => false)) {
-        await clickWithHighlight(role)
-        await page.keyboard.type("HOL_RESTRICTED", { delay: 40 })
-        await pause(page, 1500)
-      }
+    await clickWithHighlight(row(parts.at(-1)))
+    await pause(page, 2500)
+    if (prompt) await pasteIntoCocoSidebar(page, prompt)
+    if (button) await highlight(ws.getByRole("button", { name: button }).first(), 2500)
+    if (show) {
+      // the Cortex Code panel covers the preview: dismiss it before showing the result
+      await page.getByRole("button", { name: "Dismiss panel" }).click().catch(() => {})
+      await pause(page, 800)
+      // the preview's Logs drawer covers the app: collapse it, then make the preview fill the screen
+      const logs = ws.getByRole("button", { name: "Collapse logs" }).first()
+      if (await logs.isVisible().catch(() => false)) { await logs.click(); await pause(page, 600) }
+      await clickWithHighlight(ws.getByRole("button", { name: "Fullscreen" }).first())
+      await pause(page, 2000)
+      const pf = await findPreview()
+      if (!pf) throw new Error("preview not running: start it with node build_app1_ws.mjs preview")
+      await show(pf, page)
     }
-    await page.keyboard.press("Escape")
-    await pause(page, 600)
   }
 }
 
 // OPS3: banking-hol-pack > payments_ops.dash (made by ops3_create_dashboard) > Share: add
 // HOL_PARTICIPANT, highlight Create, then close without publishing.
-export function dashboardShareRun(fileBase) {
+// holdMs keeps the finished dashboard on screen before Share, so the clip shows what is published;
+// waitText is a tile title to wait for first, so the hold isn't spent on the loading spinner.
+export function dashboardShareRun(fileBase, { holdMs = 0, waitText } = {}) {
   return async ({ page, mark }) => {
     const ws = workspaceFrame(page)
     await switchTo(page, "Home")
@@ -354,17 +382,26 @@ export function dashboardShareRun(fileBase) {
     await page.mouse.wheel(0, 3000)
     await pause(page, 1000)
     mark()
-    await clickWithHighlight(ws.getByRole("treeitem").filter({ hasText: new RegExp(`^\\s*${fileBase}`) }).first())
+    // exact name (optionally .dash), so e.g. customer_value doesn't also match customer_value_clip
+    await clickWithHighlight(ws.getByRole("treeitem").filter({ hasText: new RegExp(`^\\s*${fileBase}(\\.dash)?\\s*$`) }).first())
     await pause(page, 4000)
     // the tour from creating the dashboard can still be open
     const tour = ws.locator(":text('Describe the dashboard you want')").locator("xpath=ancestor::*[.//button][1]").getByRole("button").first()
     if (await tour.isVisible().catch(() => false)) await tour.click().catch(() => {})
+    if (waitText) await ws.getByText(waitText, { exact: true }).first().waitFor({ timeout: 60_000 }).catch(() => {})
+    if (holdMs) await pause(page, holdMs)
     // the toolbar button is "Publish artifact" (Nov 2026; the lab text says Share)
     await clickWithHighlight(ws.getByRole("button", { name: /^(Publish artifact|Share)/ }).first())
     await pause(page, 2000)
     const dlg = ws.getByRole("dialog").last()
+    // already shared: the role is listed under Who has access, so show it rather than typing it again
+    const listed = dlg.getByText("HOL_PARTICIPANT", { exact: true }).first()
     const who = dlg.getByRole("textbox").or(dlg.getByRole("combobox")).first()
-    if (await who.isVisible().catch(() => false)) {
+    if (await listed.isVisible().catch(() => false)) {
+      await highlight(listed, 1500)
+      const done = dlg.getByRole("button", { name: "Done", exact: true })
+      if (await done.isVisible().catch(() => false)) await highlight(done, 1500)
+    } else if (await who.isVisible().catch(() => false)) {
       await clickWithHighlight(who)
       await page.keyboard.type("HOL_PARTICIPANT", { delay: 40 })
       await pause(page, 1500)
@@ -373,6 +410,29 @@ export function dashboardShareRun(fileBase) {
     if (await create.isVisible().catch(() => false)) await highlight(create, 1800)
     await page.keyboard.press("Escape")
     await pause(page, 600)
+  }
+}
+
+// CoWork > a published dashboard artifact (by title) > fill a follow-up question, not sent.
+// Record with --cowork. The artifact list is under Artifacts in CoWork's left rail.
+export function coworkArtifactRun(title, question) {
+  return async ({ page, mark }) => {
+    const { config } = await import("./lib.mjs")
+    await page.goto(coworkUrl(config.snowsightUrl))
+    await page.getByRole("textbox").first().waitFor({ timeout: 60_000 })
+    await pause(page, 2000)
+    const later = page.getByRole("button", { name: "Try later", exact: true })
+    if (await later.isVisible().catch(() => false)) await later.click()
+    await pause(page, 800)
+    mark()
+    await clickWithHighlight(page.getByText("Artifacts", { exact: true }).locator("visible=true").first())
+    await pause(page, 2500)
+    await clickWithHighlight(page.getByText(title, { exact: true }).locator("visible=true").first())
+    await pause(page, 6000) // tiles load
+    const box = page.getByRole("textbox").filter({ hasText: "" }).last()
+    await clickWithHighlight(box)
+    await box.fill(question)
+    await pause(page, 2500)
   }
 }
 

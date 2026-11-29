@@ -15,6 +15,8 @@ Inside a `### Step title` block, `lab-companion/scripts/sync-content.mjs` and `c
 | --- | --- |
 | `Where: ...` | the grey location line under the title |
 | `Media: clip.mp4 \| caption` | a looping clip (see the hol-step-clips skill) |
+| `Media: diagram.html \| caption` | a live HTML diagram drawn into the page (see the hol-architecture skill, **Step diagrams**) |
+| `[text](https://...)` | a link that opens in a new tab (https only), in any line |
 | a plain line | its own paragraph, with space around it |
 | `1. ...` lines | a numbered list (the actions) |
 | `- ...` lines | bullets; straight after a numbered item they're indented under it |
@@ -35,7 +37,8 @@ Each line is its own block, so never wrap a sentence across two lines.
 7. **No repetition.** Don't repeat the `Where:` line in the body. Say each thing once.
 8. **Plain words.** UK spelling, no jargon the attendee hasn't met yet, no emoji, no em dashes.
 9. **Fast-forward, not copy-and-run.** If a step needs something an earlier module builds, point to the **Fast-forward** button on the module page. Never tell the attendee to run catch-up SQL by hand (see the `hol-catchup` skill).
-10. **Keep the machinery.** Don't change prompts, `Check:` ids, `Media:` lines or anchors unless asked.
+10. **One prompt and one SQL block per step.** `sync-content.mjs` fails if a step has two of either (the second used to be dropped silently): split it into two steps.
+11. **Keep the machinery.** Don't change prompts, `Check:` ids, `Media:` lines or anchors unless asked.
 
 ## Example
 
@@ -53,7 +56,7 @@ After:
 3. Open the **My Workspace** dropdown (top left) and pick **banking-hol-pack**.
 **Important:** go back to **Home** first. Workspaces isn't on the CoCo side.
 What's in the Workspace:
-- **+** creates SQL files, notebooks, dbt projects, Streamlit apps and more
+- **+** creates SQL files, notebooks, dbt projects, Streamlit and Next.js apps and more
 - the file explorer (left) holds the lab: `dbt/`, `notebooks/`, `vignettes/`
 ```
 

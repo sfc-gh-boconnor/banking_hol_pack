@@ -2,7 +2,10 @@
 import { headers } from "next/headers"
 import { querySnowflake } from "@/lib/snowflake"
 import { callersRightsActive } from "@/lib/run-as"
-import { CHECKS, type Check } from "@/lib/checks"
+import type { Check } from "@/lib/content"
+import { getChecks } from "@/lib/live-content"
+import { scopeText, SHARED_NAMESPACE, type LabNamespace } from "@/lib/lab-scope"
+import { namespaceFor } from "@/lib/lab-mode"
 
 export type CheckResult = { id: string; label: string; ok: boolean; detail: string; hint: string }
 
@@ -34,7 +37,7 @@ export async function currentUser(): Promise<string> {
  * part on the next line, so drop that prefix; and a missing object just means it isn't built yet.
  */
 function checkErrorDetail(msg: string): string {
-  const text = msg.replace(/\d{6} \([0-9A-Z]{5}\): [0-9a-f-]+: /gi, "").replace(/SQL compilation error:\s*/i, "").replace(/\s+/g, " ").trim()
+  const text = msg.replace(/\d{6} \([0-9A-Z]{5}\): [0-9a-f-]+: /gi, "").replace(/^Query failed:\s*/i, "").replace(/SQL compilation error:\s*/i, "").replace(/\s+/g, " ").trim()
   const missing = /^(?:Object|Table|Semantic View|View) '([^']+)' does not exist or not authorized/i.exec(text)
   if (missing) return `${missing[1].split(".").pop()} not found yet`
   const udf = /^Unknown user-defined function ([^\s,.]+(?:\.[^\s,.]+)*)/i.exec(text)
@@ -43,30 +46,31 @@ function checkErrorDetail(msg: string): string {
 }
 
 /** Run every check for a module (owner's rights) and record the results for `user`. */
-/** Run checks live and return the results, without recording anything. */
-export async function evaluateChecks(checks: Check[], user?: string): Promise<CheckResult[]> {
+/** Run checks live and return the results, without recording anything. In a multi-user lab each check
+ *  reads the attendee's own LAB_<USER> database (lib/lab-scope.ts). */
+export async function evaluateChecks(checks: Check[], user?: string, ns: LabNamespace = SHARED_NAMESPACE): Promise<CheckResult[]> {
   const results: CheckResult[] = []
   for (const c of checks) {
     try {
       const opts = c.byUser ? { binds: [user ?? ""] } : c.asCaller && callersRightsActive() ? { callersRights: true } : {}
-      const [raw] = await querySnowflake(c.sql, opts)
+      const [raw] = await querySnowflake(scopeText(c.sql, ns), opts)
       // read OK and DETAIL whatever case the driver hands the column names back in
       const row = Object.fromEntries(Object.entries(raw ?? {}).map(([k, v]) => [k.toUpperCase(), v]))
       if (!("OK" in row)) console.warn(new Date().toISOString(), "[checks]", c.id, "unexpected row", JSON.stringify(raw ?? null).slice(0, 300))
       const ok = row.OK === true || row.OK === "true" || row.OK === 1
-      results.push({ id: c.id, label: c.label, ok, detail: String(row.DETAIL ?? (raw ? "" : "The check returned no result")), hint: c.hint })
+      results.push({ id: c.id, label: scopeText(c.label, ns), ok, detail: String(row.DETAIL ?? (raw ? "" : "The check returned no result")), hint: scopeText(c.hint, ns) })
     } catch (e) {
       // A missing object is the usual reason - report it as a failed check, not an app error.
       const msg = e instanceof Error ? e.message : String(e)
       console.warn(new Date().toISOString(), "[checks]", c.id, msg)
-      results.push({ id: c.id, label: c.label, ok: false, detail: checkErrorDetail(msg), hint: c.hint })
+      results.push({ id: c.id, label: scopeText(c.label, ns), ok: false, detail: checkErrorDetail(msg), hint: scopeText(c.hint, ns) })
     }
   }
   return results
 }
 
 export async function runChecks(code: string, user: string): Promise<CheckResult[]> {
-  const results = await evaluateChecks(CHECKS[code] ?? [], user)
+  const results = await evaluateChecks(await getChecks(code), user, await namespaceFor(user, code))
   for (const r of results) {
     await querySnowflake(
       `INSERT INTO ${PROGRESS} (USER_NAME, CHECK_ID, MODULE_CODE, PASSED, DETAIL) VALUES (?, ?, ?, ?, ?)`,

@@ -1,0 +1,135 @@
+<!doctype html>
+<!-- APP2 diagram: built by an AI agent. Shown live in the Lab Companion (Media: line in
+     vignettes/app2_how_this_lab_is_built/README.md) in a sandboxed frame: no scripts. Edit this file directly.
+     Figures counted from the repo on 28 Nov 2026: 192 commits, 30 plans, 10 project skills, 69 clips,
+     ~36,500 lines of TypeScript, SQL, Python and JavaScript. Update them when they drift. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="snowflake-source" content="cortex-agent-authored">
+<title>Built by an AI agent, not hand-coded</title>
+<style>
+  @font-face { font-family: "Texta"; src: url("/fonts/Texta-Black.otf"); font-weight: 900; }
+  @font-face { font-family: "Texta"; src: url("/fonts/Texta-Bold.otf"); font-weight: 700; }
+  @font-face { font-family: "Lato"; src: url("/fonts/Lato-Regular.ttf"); font-weight: 400; }
+  :root {
+    color-scheme: light dark;
+    --blue: #29b5e8; --mid: light-dark(#11567f, #7fd3f2);
+    --ink: light-dark(#111, #e8eef0); --muted: light-dark(#4a5a60, #a9b8bd);
+    --bg: light-dark(#fff, #0e1b22); --card: light-dark(#fff, #16262e);
+    --line: light-dark(#c9d3d6, #2f4650); --pale: light-dark(#eaf7fc, #10303d);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  h2, b, code { overflow-wrap: anywhere; }
+  body { background: var(--bg); color: var(--ink); font: 14px/1.4 "Lato", system-ui, sans-serif; padding: 4px 2px; overflow: hidden; }
+  header { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+  h1 { font: 900 clamp(22px, 3vw, 32px)/1.05 "Texta", sans-serif; text-transform: uppercase; color: var(--mid); }
+  .sub { color: var(--muted); margin-top: 6px; max-width: 72ch; font-size: 15px; }
+  header img { height: 30px; }
+  .hero { margin: 18px 0; border-radius: 14px; padding: 16px 18px; background: var(--mid); color: light-dark(#fff, #0e1b22); display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: center; }
+  .hero strong { font: 900 clamp(18px, 2.4vw, 24px) "Texta", sans-serif; text-transform: uppercase; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 18px; }
+  .stat { border: 2px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--card); }
+  .stat b { display: block; font: 900 26px "Texta", sans-serif; color: var(--blue); }
+  .stat span { font-size: 12.5px; color: var(--muted); }
+  .loop { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 1100px) { .loop { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { .loop { grid-template-columns: 1fr; } }
+  .step { border: 2px solid var(--line); border-radius: 14px; padding: 12px; background: var(--card); }
+  .step.agent { border-color: var(--blue); background: var(--pale); }
+  .step .n { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: 50%; background: var(--blue); color: #fff; font: 900 13px "Texta", sans-serif; }
+  .step h2 { font: 900 15px/1.15 "Texta", sans-serif; text-transform: uppercase; color: var(--mid); margin: 7px 0 5px; }
+  .step p { font-size: 12.8px; color: var(--muted); }
+  h3 { font: 900 15px "Texta", sans-serif; text-transform: uppercase; color: var(--mid); margin: 22px 0 10px; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .panel { border: 2px solid var(--line); border-radius: 14px; padding: 12px 14px; background: var(--card); }
+  .panel h4 { font: 900 14px "Texta", sans-serif; text-transform: uppercase; color: var(--mid); margin-bottom: 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font: 12px ui-monospace, Menlo, monospace; padding: 3px 8px; border-radius: 999px; border: 1.5px solid light-dark(#9fdcf2, #2a6f8a); background: var(--pale); color: var(--mid); }
+  ul { padding-left: 18px; font-size: 13px; color: var(--muted); }
+  li { margin-bottom: 4px; }
+  li b { color: var(--ink); }
+  code { font: 12px ui-monospace, Menlo, monospace; color: var(--mid); }
+  a { color: var(--mid); font-weight: 700; }
+  .quote { margin-top: 18px; border-left: 5px solid var(--blue); padding: 10px 14px; background: var(--pale); border-radius: 0 10px 10px 0; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<div class="hero"><strong>No manual coding</strong><span>The person in the loop asked, approved, tested and gave feedback. The agent did the engineering.</span></div>
+
+<div class="stats">
+  <div class="stat"><b>~36,500</b><span>lines of TypeScript, SQL, Python and JavaScript, all agent-written</span></div>
+  <div class="stat"><b>192</b><span>commits to the lab repository</span></div>
+  <div class="stat"><b>36</b><span>modules with steps, prompts and live checks</span></div>
+  <div class="stat"><b>69</b><span>screen-recording clips, recorded by the agent driving a browser</span></div>
+  <div class="stat"><b>30</b><span>plans the agent drafted and the human approved before building</span></div>
+  <div class="stat"><b>10</b><span>project skills the agent wrote for itself, then followed</span></div>
+</div>
+
+<h3>How each change was made</h3>
+<div class="loop">
+  <section class="step"><span class="n">1</span><h2>Ask</h2><p>A plain-English request in Cortex Code: "multi-user mode with a helper console", "this check fails", "make the clips match the new UI".</p></section>
+  <section class="step agent"><span class="n">2</span><h2>Plan</h2><p>For bigger work the agent explores the repo and the account, then writes a plan with tasks for the human to approve or change.</p></section>
+  <section class="step agent"><span class="n">3</span><h2>Build</h2><p>It edits the code, runs SQL on a test account, deploys the app and records clips, using the project's skills and rules.</p></section>
+  <section class="step agent"><span class="n">4</span><h2>Prove</h2><p>Type checks, unit tests, scripted attendees, load tests and screenshots. It reports what passed, what failed and what it couldn't check.</p></section>
+  <section class="step"><span class="n">5</span><h2>Review</h2><p>The human tests in the browser and replies "the button still says...". The agent finds the cause, fixes it and pushes.</p></section>
+</div>
+
+<h3>What the agent works with</h3>
+<div class="cols">
+  <div class="panel">
+    <h4>Project skills (it wrote these)</h4>
+    <div class="chips">
+      <span class="chip">hol-step-layout</span><span class="chip">hol-catchup</span><span class="chip">hol-step-clips</span>
+      <span class="chip">hol-map-clips</span><span class="chip">hol-architecture</span><span class="chip">hol-module-rename</span>
+      <span class="chip">hol-one-account</span><span class="chip">banking-hol-event</span><span class="chip">hol-banking-usecases</span>
+      <span class="chip">hol-test-profile</span>
+    </div>
+    <ul style="margin-top:8px"><li>Each skill is a written procedure in <code>.cortex/skills/</code>: how to lay out a step, add a Fast-forward, record a clip, run a DataOps event. The agent follows it the same way every time.</li></ul>
+  </div>
+  <div class="panel">
+    <h4>Built-in Snowflake skills and tools</h4>
+    <ul>
+      <li><b>Snowflake skills</b> for SQL, Snowpark Python, semantic views, apps, HTML pages and access troubleshooting</li>
+      <li><b>Snowflake CLI and SQL</b> against real test accounts, as the lab's own roles</li>
+      <li><b>Browser automation</b> (Playwright) to click through Snowsight and record each clip</li>
+      <li><b>Sub-agents</b> to explore the codebase and find Snowflake objects in parallel</li>
+      <li><b>Plan mode</b>, a to-do list, and memory that carries decisions between sessions</li>
+    </ul>
+  </div>
+  <div class="panel">
+    <h4>The models</h4>
+    <ul>
+      <li><b>Building the lab:</b> Cortex Code can use the Cortex models your role has access to: Claude, OpenAI GPT, Gemini and Grok. You pick one in the model picker, or let <b>Auto</b> choose (<b>Auto Intelligent</b> for the most capable, <b>Auto Efficient</b> to route routine steps to cheaper models). Recent work on this lab, including multi-user mode and these pages, used <code>claude-opus-5-5</code>.</li>
+      <li><b>Inside the lab:</b> <code>claude-sonnet-4-5</code> through <code>AI_COMPLETE</code> for feedback scoring, alert triage, SAR quality checks, model cards and the demo</li>
+      <li><b>Describing the clips:</b> <code>gemini-3.8-flash</code> watches every video and writes what is clicked, so search finds clips by what they show</li>
+      <li><b>Cortex Search and Cortex Agents</b> for the lab search and the assistant you build in this module</li>
+    </ul>
+  </div>
+  <div class="panel">
+    <h4>Cortex Code desktop</h4>
+    <ul>
+      <li><b>A desktop app for macOS and Windows:</b> editor, terminal, agentic browser and notebooks, signed in to Snowflake with your own role</li>
+      <li><b>Plan mode:</b> the agent explores first and writes a plan with tasks; you approve it, then <b>Build from Plan</b>. This lab has 30 of them.</li>
+      <li><b>Agent and Coordinator modes</b> for doing the work, and sub-agents for parallel tasks</li>
+      <li><b>Approvals:</b> ask every time, approve safe SQL and shell for you, or bypass. A session can also be restricted to read-only or to chosen roles.</li>
+      <li><b>Needs</b> the <code>SNOWFLAKE.CORTEX_USER</code> or <code>CORTEX_AGENT_USER</code> database role</li>
+    </ul>
+    <p style="margin-top:8px;font-size:13px"><a href="https://docs.snowflake.com/en/user-guide/cortex-code/cortex-code-desktop">Download Cortex Code desktop</a></p>
+  </div>
+  <div class="panel">
+    <h4>Guard-rails it works inside</h4>
+    <ul>
+      <li><b>Project rules</b> in <code>AGENTS.md</code>: the business story first, UK spelling, never invent object names, test as an attendee</li>
+      <li><b>Stop and ask</b> before anything that changes an account, deploys, publishes or deletes</li>
+      <li><b>Least privilege:</b> it tests with the attendee role, not an admin role, so permission problems show up</li>
+      <li><b>No secrets in chat:</b> passwords and tokens stay in the keychain or are shown once</li>
+    </ul>
+  </div>
+</div>
+
+<p class="quote"><b>The client story:</b> a bank can build governed internal apps the same way. One person who knows the business, an agent that does the engineering, and everything running inside Snowflake under the bank's own roles.</p>
+</body>
+</html>

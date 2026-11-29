@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Fraud Investigator">
+  <rect width="64" height="64" rx="14" fill="#13233A"/>
+  <path d="M12 20a4 4 0 0 1 4-4h10l4 4h18a4 4 0 0 1 4 4v20a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4z" fill="#F7F4EE"/>
+  <g stroke="#11567F" stroke-width="2" stroke-linecap="round">
+    <line x1="21" y1="38" x2="29" y2="29"/><line x1="29" y1="29" x2="38" y2="34"/><line x1="29" y1="29" x2="26" y2="24"/>
+  </g>
+  <circle cx="21" cy="38" r="3" fill="#29B5E8"/><circle cx="26" cy="24" r="2.5" fill="#29B5E8"/><circle cx="29" cy="29" r="3.5" fill="#C8362F"/>
+  <circle cx="40" cy="36" r="7" fill="none" stroke="#13233A" stroke-width="3"/>
+  <line x1="45" y1="41" x2="51" y2="47" stroke="#13233A" stroke-width="4" stroke-linecap="round"/>
+</svg>

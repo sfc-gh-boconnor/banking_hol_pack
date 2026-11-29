@@ -79,8 +79,8 @@ DECLARE
     -- some scripts end on another role (USE ROLE HOL_PARTICIPANT): put the caller's back after each step
     use_role   VARCHAR DEFAULT 'USE ROLE ' || CURRENT_ROLE();
 BEGIN
-    IF (scope_u NOT IN ('ALL', 'RETAIL', 'TEXT', 'DEMO', 'RESET', 'PROVISION', 'DEMO_PROVISION', 'MODELS')) THEN
-        RETURN 'Unknown scope ' || scope_u || ': use ALL, RETAIL, TEXT, DEMO, RESET, PROVISION, DEMO_PROVISION or MODELS';
+    IF (scope_u NOT IN ('ALL', 'RETAIL', 'TEXT', 'DEMO', 'RESET', 'PROVISION', 'DEMO_PROVISION', 'MODELS', 'CONTENT', 'CONTENT_PROVISION')) THEN
+        RETURN 'Unknown scope ' || scope_u || ': use ALL, RETAIL, TEXT, DEMO, RESET, PROVISION, DEMO_PROVISION, MODELS, CONTENT or CONTENT_PROVISION';
     END IF;
     IF (search IS NULL AND scope_u IN ('PROVISION', 'DEMO_PROVISION')) THEN
         -- a new account: the Cortex Search lab is on unless provisioning switched it off
@@ -97,7 +97,10 @@ BEGIN
 
     -- [name, scopes, one SQL statement]; scripts run with EXECUTE IMMEDIATE FROM the repo
     all_steps := ARRAY_CONSTRUCT(
-        ARRAY_CONSTRUCT('Fetch the lab repository',       'ALL,RETAIL,TEXT,DEMO,PROVISION', 'ALTER GIT REPOSITORY BANKING_HOL_SETUP.PUBLIC.HOL_REPO FETCH'),
+        ARRAY_CONSTRUCT('Fetch the lab repository',       'ALL,RETAIL,TEXT,DEMO,PROVISION,CONTENT', 'ALTER GIT REPOSITORY BANKING_HOL_SETUP.PUBLIC.HOL_REPO FETCH'),
+        -- CONTENT: the facilitator's Reload lab content button. CONTENT_PROVISION: a new account (setup/16)
+        ARRAY_CONSTRUCT('Lab content, clips and search',  'CONTENT_PROVISION', 'EXECUTE IMMEDIATE FROM ' || repo || 'setup/16_content.sql'),
+        ARRAY_CONSTRUCT('Load content, describe new clips', 'CONTENT',       'CALL BANKING_HOL.CONTENT.LOAD_CONTENT()'),
         -- PROVISION: a new account's lab, in the background (the app is built alongside it by
         -- provision_account.sh: its remote build needs a user session, which a task doesn't have).
         -- When it's done, the tasks PROVISION_DEMO (DEMO_PROVISION) and PROVISION_MODELS (MODELS) run side by side.
@@ -126,6 +129,8 @@ BEGIN
         ARRAY_CONSTRUCT('Demo: search and name matching', 'DEMO_SEARCH',     'EXECUTE IMMEDIATE FROM ' || repo || 'setup/12e_demo_search.sql'),
         -- Facilitator reset: drop what attendees built, keep the data, app and demo
         ARRAY_CONSTRUCT('Remove attendee work',           'RESET',           'CALL BANKING_HOL.LAB.RESET_ATTENDEE_WORK()'),
+        -- multi-user lab (setup/17): each attendee's own LAB_<USER> database, emptied (no-op standalone)
+        ARRAY_CONSTRUCT('Remove each attendee''s lab database', 'RESET',     'CALL BANKING_HOL.LAB.RESET_ATTENDEE(''*'', FALSE)'),
         -- the Fast-forward button reads this: after a reset nothing is built any more
         ARRAY_CONSTRUCT('Clear catch-up history',         'RESET',           'DELETE FROM BANKING_HOL.LAB.CATCHUP_LOG'),
         -- wake and sleep tasks for the event times provisioning stored, if any
@@ -195,14 +200,16 @@ SCHEMAS = ["ANALYTICS", "AGENTS", "APPS", "GOVERNANCE", "ML", "REALTIME", "SEARC
 # provisioned objects that live in those schemas (network rules and secrets are never listed, so never dropped)
 KEEP = {"ANALYTICS.BANKING_DBT", "ML.JOB_STAGE", "SPARK_LAB.PAYMENT_STATUS_UPDATES"}
 # what an attendee can build, dependants first: (SHOW noun, DROP noun, needs an argument signature)
-KINDS = [("TASKS", "TASK", False), ("ALERTS", "ALERT", False), ("AGENTS", "AGENT", False), ("MCP SERVERS", "MCP SERVER", False),
+KINDS = [("APPLICATION SERVICES", "APPLICATION SERVICE", False),  # APP1's app (the Lab Companion is in LAB, never listed)
+         ("TASKS", "TASK", False), ("ALERTS", "ALERT", False), ("AGENTS", "AGENT", False), ("MCP SERVERS", "MCP SERVER", False),
          ("STREAMLITS", "STREAMLIT", False), ("NOTEBOOKS", "NOTEBOOK", False),
          ("CORTEX SEARCH SERVICES", "CORTEX SEARCH SERVICE", False), ("SEMANTIC VIEWS", "SEMANTIC VIEW", False),
          ("DYNAMIC TABLES", "DYNAMIC TABLE", False), ("VIEWS", "VIEW", False), ("ICEBERG TABLES", "ICEBERG TABLE", False),
          ("TABLES", "TABLE", False), ("MODELS", "MODEL", False), ("EXPERIMENTS", "EXPERIMENT", False), ("STREAMS", "STREAM", False),
          ("USER FUNCTIONS", "FUNCTION", True), ("USER PROCEDURES", "PROCEDURE", True), ("STAGES", "STAGE", False),
          ("DBT PROJECTS", "DBT PROJECT", False), ("MASKING POLICIES", "MASKING POLICY", False),
-         ("ROW ACCESS POLICIES", "ROW ACCESS POLICY", False), ("TAGS", "TAG", False)]
+         ("ROW ACCESS POLICIES", "ROW ACCESS POLICY", False), ("TAGS", "TAG", False),
+         ("ARTIFACT REPOSITORIES", "ARTIFACT REPOSITORY", False)]  # the builds behind APP1's app
 # CoWork agents attendees publish (OPS1, AI1, AI3, DA3); PAYMENTS_OPS_COWORK is provisioned
 SI_KEEP = {"PAYMENTS_OPS_COWORK"}
 # The shared lab Workspace: INSTALL.sql records where it made it (WORKSPACE in LAB.SETUP_CONFIG);
@@ -468,8 +475,17 @@ CREATE OR REPLACE TASK BANKING_HOL.LAB.PROVISION_MODELS
     AFTER BANKING_HOL.LAB.PROVISION_LAB
 AS CALL BANKING_HOL.LAB.LOAD_LAB_DATA('MODELS');
 
+-- The Lab Companion's content in Snowflake (setup/16): the app shows its built-in copy until it's there
+CREATE OR REPLACE TASK BANKING_HOL.LAB.PROVISION_CONTENT
+    WAREHOUSE = BANKING_WH
+    USER_TASK_TIMEOUT_MS = 3600000
+    COMMENT = 'Lab setup in the background: Lab Companion content, clips and search (BANKING_HOL.CONTENT), after the lab data'
+    AFTER BANKING_HOL.LAB.PROVISION_LAB
+AS CALL BANKING_HOL.LAB.LOAD_LAB_DATA('CONTENT_PROVISION');
+
 ALTER TASK BANKING_HOL.LAB.PROVISION_DEMO RESUME;
 ALTER TASK BANKING_HOL.LAB.PROVISION_MODELS RESUME;
+ALTER TASK BANKING_HOL.LAB.PROVISION_CONTENT RESUME;
 
 -- Where provisioning has got to, inside Snowflake: SELECT * FROM BANKING_HOL.LAB.SETUP_STATUS
 -- One row per step of the latest lab run (PROVISION) and of the demo and models runs that followed it,
@@ -591,6 +607,11 @@ CREATE OR REPLACE TASK BANKING_HOL.LAB.LOAD_LAB_DATA_ALL
     WAREHOUSE = BANKING_WH
     COMMENT = 'Lab Companion: reload all lab data'
 AS CALL BANKING_HOL.LAB.LOAD_LAB_DATA('ALL');
+
+CREATE OR REPLACE TASK BANKING_HOL.LAB.LOAD_LAB_DATA_CONTENT
+    WAREHOUSE = BANKING_WH
+    COMMENT = 'Lab Companion: reload the lab content, clips and search index from the repo'
+AS CALL BANKING_HOL.LAB.LOAD_LAB_DATA('CONTENT');
 
 CREATE OR REPLACE TASK BANKING_HOL.LAB.LOAD_LAB_DATA_RESET
     WAREHOUSE = BANKING_WH

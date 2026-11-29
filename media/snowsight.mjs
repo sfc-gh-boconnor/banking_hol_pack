@@ -30,6 +30,13 @@ export async function openWorkspace(page, name = "banking-hol-pack", { fresh = f
   await clickWithHighlight(page.getByRole("link", { name: "Workspaces", exact: true }).first())
   await page.mouse.move(600, 300) // leave the left nav, or its flyout menu stays open
   const picker = ws.getByText(/^(My Workspace|banking-hol-pack)$/).first()
+  // Focus mode and a fullscreen app preview (both remembered from the last session) hide the
+  // file panel and the picker: turn them off
+  const focus = ws.getByRole("button", { name: "Exit focus mode" })
+  const fullPreview = ws.getByRole("button", { name: "Exit Fullscreen" })
+  await picker.or(focus).or(fullPreview).first().waitFor({ timeout: 30_000 })
+  if (await focus.isVisible().catch(() => false)) { await focus.click(); await pause(page, 1500) }
+  if (await fullPreview.isVisible().catch(() => false)) { await fullPreview.click(); await pause(page, 1500) }
   await picker.waitFor({ timeout: 30_000 })
   // one-off notices that cover the file panel
   await closeIfVisible(ws.locator(":text('Go Beyond SQL with Notebooks')").locator("xpath=ancestor::*[.//button][1]").getByRole("button").first())

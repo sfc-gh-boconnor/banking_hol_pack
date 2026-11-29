@@ -34,11 +34,19 @@ All in `media/`. `lib.mjs` opens the browser and highlights; `snowsight.mjs` has
 | `navRun(group, item, { warehouse, before, tree, open, tab, chat, then })` | Any nav page: warehouse, Catalog tree path, list row, tabs, chat |
 | `agentChatRun(display, question)` / `agentTabRun(display, tab)` | Agent Studio > agent > Preview chat / any tab (closes the readiness tour) |
 | `coworkRun(agent, question, { deepResearch })` | CoWork > pick agent > optional + > Deep Research > question (record with `--cowork`) |
-| `app1Run(action, { prompt })` | My Workspace Streamlit app > Run / Settings / Share / Deploy, or a sidebar prompt |
 | `dashboardShareRun(fileBase)` | Open a dashboard > Publish artifact > add role > highlight, close |
+| `coworkArtifactRun(title, question)` | CoWork > Artifacts > title > fill a follow-up question (record with `--cowork`) |
+| `nextjsAppRun({ file, prompt, button, show })` | APP1: My Workspace > `fraud_investigator` > file > paste a step prompt and/or highlight Preview/Deploy, then `show(previewFrame, page)` the result fullscreen in the running preview (reads only). Setup opens the preview before `mark()`. Per-step `show` helpers: `scripts/app1_shared.mjs` |
 | `notebookServiceRun(name)` (`notebook_service.mjs`) | Open a starter notebook > create its service; cancels |
 
 After-steps for `navRun` / `workspaceAddRun`: `nameAfter(base)`, `dashboardAfter(base)`, `streamlitForm(title)`, `analystDatabase`, `analystOpenDialog`, `compareRuns`, `marketplaceSearch(text)`.
+
+## Apps built off camera (finish point)
+
+Clips never press Send or Deploy, so a step whose result is an app needs that app built first, the way an attendee would:
+- `media/build_app1_ws.mjs` drives the real Workspace: `create`, `prompt "<step title>" [--new]` (sends the README prompt, approves, waits), `reply "<text>"` (a follow-up fix), `preview`, `case`, `deploy`, `look`, `remove`. Logs to `/tmp/app1ws.log`, screens to `/tmp/app1ws_*`.
+- This also tests the prompts as written: fix the README when a prompt fails, not just the build.
+- A deployed App Runtime app has its own sign-in: `node login.mjs --url <app url>` once per profile.
 
 ## Writing a new flow
 

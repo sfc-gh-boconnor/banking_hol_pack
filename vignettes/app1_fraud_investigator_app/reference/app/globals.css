@@ -1,0 +1,178 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* dark: utilities follow the .dark class set by components/theme-provider.tsx */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * THEMING
+ * -------
+ * Every color is a CSS variable: light values in :root, dark overrides in .dark.
+ * These are a neutral starting point, not a house style. Replace them with the
+ * app's own palette (both blocks); components, focus rings and charts follow.
+ * Use tokens (bg-card, text-muted-foreground, border, bg-chart-2...) rather than
+ * hard-coded colors so dark mode keeps working.
+ */
+
+@layer base {
+  :root {
+    /* Case file: warm paper, navy ink, Snowflake blue for our data, signal red for risk. */
+    --brand: #29b5e8;
+    --brand-deep: #11567f;
+    --ink: #13233a;
+    --signal: #c8362f;
+    --paper: #f7f4ee;
+    --paper-deep: #efe9de;
+    /* the map stays light in both themes, like the basemap under it */
+    --map-paper: #ebe7df;
+    --map-ink: #13233a;
+
+    --background: var(--paper);
+    --foreground: #1b2434;
+    --card: #fffdf9;
+    --card-foreground: #1b2434;
+    --popover: #fffdf9;
+    --popover-foreground: #1b2434;
+
+    --primary: #11567f;
+    --primary-foreground: #ffffff;
+    --secondary: #ece6da;
+    --secondary-foreground: #1b2434;
+    --muted: #ece6da;
+    --muted-foreground: #5d6573;
+    --accent: #e6eef3;
+    --accent-foreground: #13233a;
+    --destructive: #c8362f;
+    --destructive-foreground: #ffffff;
+    --border: #e0d8c9;
+    --input: #d6cdbb;
+    --ring: #29b5e8;
+    --radius: 0.5rem;
+
+    --success: #217a4b;
+    --warning: #b8640c;
+
+    --chart-1: var(--brand);
+    --chart-2: #5b5fd6;
+    --chart-3: #e0951c;
+    --chart-4: #1f9d6b;
+    --chart-5: #b5457a;
+    --chart-grid: #e6dfd2;
+    --chart-axis: #6b7280;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-brand: var(--brand);
+  /* System font stacks by default; each app picks its own fonts (README, Designing the app). */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  .dark {
+    --brand-deep: #6cc8ee;
+    --ink: #0b1626;
+    --signal: #ff6b5e;
+    --paper: #e9edf2;
+    --paper-deep: #16202e;
+    --background: #0f1724;
+    --foreground: #e6ebf1;
+    --card: #142033;
+    --card-foreground: #e6ebf1;
+    --popover: #182538;
+    --popover-foreground: #e6ebf1;
+    --primary: #29b5e8;
+    --primary-foreground: #0b1626;
+    --secondary: #1b2a40;
+    --secondary-foreground: #e6ebf1;
+    --muted: #1b2a40;
+    --muted-foreground: #9aa6b6;
+    --accent: #1d3047;
+    --accent-foreground: #e6ebf1;
+    --destructive: #ff6b5e;
+    --destructive-foreground: #0b1626;
+    --border: #24354d;
+    --input: #2c3f59;
+    --ring: #29b5e8;
+    --success: #4cc38a;
+    --warning: #f0a83c;
+    --chart-2: #8b8ff0;
+    --chart-3: #f2b04a;
+    --chart-4: #45c493;
+    --chart-5: #e07aa8;
+    --chart-grid: #22324a;
+    --chart-axis: #8d94a1;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+    font-feature-settings: 'ss01', 'cv11';
+    -webkit-font-smoothing: antialiased;
+  }
+  button:not(:disabled), [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* Motion: sections rise in once; bars grow from their baseline. Off under reduced motion. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@utility animate-rise {
+  animation: rise 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@utility animate-grow-x {
+  animation: grow-x 800ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  transform-origin: left;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise,
+  .animate-grow-x {
+    animation: none;
+  }
+}

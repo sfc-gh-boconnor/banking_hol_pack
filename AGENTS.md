@@ -74,7 +74,7 @@ cd lab-companion && npx tsc --noEmit
 
 Before deployment:
 
-- Verify every media filename referenced by generated content exists in `lab-companion/public/media`.
+- Verify every media filename referenced by generated content exists in `media/clips`.
 - Verify every check id exists.
 - Verify module prerequisites and order.
 - Run focused tests for changed behavior.
@@ -102,6 +102,6 @@ Use `.cortex/skills/hol-module-rename/` for module-code swaps. Run its dry run f
 ## Repository-Specific Notes
 
 - The Lab Companion source is under `lab-companion/`; its deployment instructions are in `lab-companion/AGENTS.md`.
-- The local manual test app is `tools/manual-test/server.mjs` and reads `lab-companion/lib/content.generated.json`.
+- The local manual test app is `tools/manual-test/server.mjs` and reads `content/lab-content.json`.
 - After changing source README content, regenerate content before testing the manual page.
 - Test attendee-only behavior as `HOL_PARTICIPANT` where possible; local admin or secondary roles can hide permission problems.

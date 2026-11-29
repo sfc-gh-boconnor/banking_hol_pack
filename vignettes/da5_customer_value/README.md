@@ -53,7 +53,15 @@ Expect: about 18,400 customers, a 2% average chance of leaving in 3 months, abou
 
 ### Lifetime value and value at risk
 Where: the same SQL file
-1. Paste and run:
+Lifetime value hides three ideas: customers leave, money later is worth less, and only customers worth keeping count towards value at risk. Try each example below with four made-up customers, then run the same maths on every real customer.
+
+1. Move the **Chance of leaving** slider and watch the 12 months fade.
+2. Pick customers **A** to **D** and move the **Discount rate** slider.
+3. Compare **B** and **C** in the value at risk table.
+Explainer: ltv-staying
+Explainer: ltv-discount
+Explainer: ltv-risk
+4. Paste and run:
 ```sql
 CREATE OR REPLACE TABLE CUSTOMER_VALUE AS
 WITH k AS (
@@ -78,6 +86,8 @@ Expect: a skewed picture. The median customer is worth a little over £100 over 
 
 ### Segments and next-best offers
 Where: the same SQL file
+Move the two cut-offs in the example and watch customers change segment. Then apply the same rules to every real customer.
+Explainer: ltv-segments
 High value is the top quarter by lifetime value; high risk is the fifth most likely to leave.
 
 | | Low risk | High risk |
@@ -129,10 +139,61 @@ ORDER BY v.VALUE_AT_RISK_GBP DESC LIMIT 20;
 Using BANKING_HOL.ANALYTICS.CUSTOMER_VALUE_SEGMENTS, chart lifetime value against chance of leaving for every customer (log scale for lifetime value), coloured by SEGMENT, and add a bar chart of value at risk by SEGMENT and NEXT_BEST_OFFER. Explain in three sentences where the retention budget should go.
 ```
 
+### Explain what drives value
+Where: this page
+Before you build the report, be ready to explain to an executive why some customers are worth more and why some leave.
+
+1. Move the **Monthly margin** slider.
+2. Tick the warning signs one at a time and watch value at risk climb.
+
+Explainer: ltv-drivers
+
+Expect: each warning sign cuts the expected years and raises value at risk.
+
+**Tip:** the **Say it to an executive** line under each example is a sentence you can use in a meeting.
+
+### Give the retention team a report they can filter
+Where: Cortex Code sidebar in the same workspace
+The save list answers "who". The retention manager's next question is "why are these customers worth so much, and why are they leaving?" An interactive report lets them slice the book themselves, without waiting for an analyst.
+
+Two questions sit side by side in the report, and the gap between them is where the retention budget goes:
+- **What makes a customer valuable?** Average lifetime value by driver, such as products held, savings balance and tenure.
+- **What makes a valuable customer leave?** The same drivers, showing the average chance of leaving and the value at risk. These are the signals DS1 found (a legacy saver, falling salary credits, a closing branch, a quiet app), shown here as business groups rather than model weights.
+
+A driver that is high on both is where to act first. For example, high-balance customers on a legacy saver are valuable and likely to leave.
+
+1. Paste this prompt into the **Ask, build** box and press **Enter**:
+```prompt
+Build a single self-contained HTML report called customer_lifetime_value_report.html in my workspace, in the style of an executive customer-value report. Do not ask me which sources to use.
+
+Source: join BANKING_HOL.ANALYTICS.CUSTOMER_VALUE_SEGMENTS to BANKING_HOL.ANALYTICS.CUSTOMER_VALUE (CHURN_3M, MONTHLY_MARGIN_GBP, EXPECTED_YEARS), to BANKING_HOL.ML.RB_CHURN_FEATURES (TENURE_MONTHS, AGE, PRODUCTS_HELD, SAVINGS_BALANCE, ON_LEGACY_SAVER, SALARY_TREND, DIGITAL_ACTIVE, BRANCH_AT_RISK) and to BANKING_HOL.RAW_DATA.RB_CUSTOMERS (SEGMENT as CUSTOMER_SEGMENT, CITY) on CUSTOMER_ID. Read only.
+
+Do not embed one row per customer. Bucket the drivers (tenure: under 2 years, 2-5, 5-10, 10+; age: under 30, 30-44, 45-59, 60+; products held: 1, 2, 3, 4+; savings balance: under 5k, 5-20k, 20k+; salary trend: falling below 0.8, steady, rising) and aggregate to one row per combination with CUSTOMERS, SUM of LIFETIME_VALUE_GBP, SUM of VALUE_AT_RISK_GBP and SUM of CHURN_3M. Embed that table as JSON in the page; the report must work offline with inline JavaScript only.
+
+The report must have:
+1. Headline tiles: customers, total lifetime value, average lifetime value, value at risk, and the share of value at risk held by the Save now segment.
+2. Filters across the top that recalculate everything on the page: SEGMENT, NEXT_BEST_OFFER, CUSTOMER_SEGMENT, CITY, tenure band, age band, products held, legacy saver (yes/no), salary trend, digital active (yes/no) and branch at risk (yes/no). Add a Reset button.
+3. A Key drivers of customer value chart that updates with the filters: for each driver, show the spread in average lifetime value between its highest and lowest band, ranked from the biggest driver down, with a toggle to rank by value at risk instead. Clicking a driver shows its bands as bars of average lifetime value, with the customer count under each bar.
+4. A Why customers leave chart that updates with the filters: for each driver band, show the average chance of leaving as a bar and the value at risk as a label, so the retention manager can see which groups are both valuable and likely to go. Add a matrix of the top 10 driver bands with lifetime value on one axis and chance of leaving on the other, sized by value at risk, and highlight the top-right corner as "Act first".
+5. A segment chart (Grow, Save now, Maintain, Serve digitally) of customers and value at risk, and a table of next-best offers with customers and value at risk, sorted by value at risk.
+6. A plain-English summary box that rewrites itself from the filtered numbers, for example: "Customers on a legacy saver hold 31% of value at risk but are 9% of the book".
+
+Use Snowflake colours, UK spelling, GBP formatting, and a note at the bottom giving the definition of lifetime value (5 years of predicted monthly margin, weighted by the chance the customer stays, discounted at 10% a year). Run the query, build the file and open it so I can see it.
+```
+2. Open the finished report from the workspace file list.
+3. Tick **Legacy saver** and **Save now**, then click the biggest driver.
+
+Expect: the tiles, the driver ranking and the summary sentence all change as you filter. Customers on a legacy saver, with falling salary credits or few products, stand out as the drivers of value at risk, matching what DS1 found.
+
+Tip: if a filter does nothing, ask Cortex Code: "The SEGMENT filter does not update the driver chart. Fix it so every filter recalculates every chart."
+
+Important: the report only contains the aggregated numbers you queried, not customer names, so it is safe to share with people who should not see individual customers.
+
 ## Check your work
 - `CUSTOMER_VALUE` has a lifetime value and value at risk for every customer in DS4's predictions
 - `CUSTOMER_VALUE_SEGMENTS` puts every customer in one of four segments with an offer
 - Your save list is ranked by value at risk
+- Your HTML report filters by segment and driver, and its summary changes with the filters
 
 ## In your bank
 - **Agree the definition with finance.** Use the same customer profitability numbers finance reports, and agree the horizon and discount rate, so CVM and finance mean the same thing by "worth".

@@ -1,0 +1,85 @@
+<!doctype html>
+<!-- APP2 diagram 2 of 2: one account, many attendees (setup/17_multi_user.sql). Shown live in the Lab
+     Companion from CONTENT.MEDIA_STAGE in a sandboxed frame: no scripts. Edit this file directly. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="snowflake-source" content="cortex-agent-authored">
+<title>One account, many attendees</title>
+<style>
+  @font-face { font-family: "Texta"; src: url("/fonts/Texta-Black.otf"); font-weight: 900; }
+  @font-face { font-family: "Texta"; src: url("/fonts/Texta-Bold.otf"); font-weight: 700; }
+  @font-face { font-family: "Lato"; src: url("/fonts/Lato-Regular.ttf"); font-weight: 400; }
+  :root {
+    color-scheme: light dark;
+    --blue: #29b5e8; --mid: light-dark(#11567f, #7fd3f2);
+    --ink: light-dark(#111, #e8eef0); --muted: light-dark(#4a5a60, #a9b8bd);
+    --bg: light-dark(#fff, #0e1b22); --card: light-dark(#fff, #16262e);
+    --line: light-dark(#c9d3d6, #2f4650); --pale: light-dark(#eaf7fc, #10303d);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  h2, b, code { overflow-wrap: anywhere; }
+  body { background: var(--bg); color: var(--ink); font: 14px/1.4 "Lato", system-ui, sans-serif; padding: 4px 2px; overflow: hidden; }
+  header { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; margin-bottom: 18px; }
+  h1 { font: 900 clamp(20px, 2.6vw, 28px)/1.1 "Texta", sans-serif; text-transform: uppercase; color: var(--mid); }
+  .sub { color: var(--muted); margin-top: 6px; max-width: 70ch; }
+  header img { height: 30px; }
+  .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  @media (max-width: 1000px) { .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .steps { grid-template-columns: 1fr; } }
+  .step { border: 2px solid var(--line); border-radius: 14px; padding: 14px; background: var(--card); }
+  .step .n { display: inline-flex; width: 26px; height: 26px; align-items: center; justify-content: center; border-radius: 50%; background: var(--blue); color: #fff; font: 900 14px "Texta", sans-serif; }
+  .step h2 { font: 900 16px/1.15 "Texta", sans-serif; text-transform: uppercase; color: var(--mid); margin: 8px 0 6px; }
+  .step p { color: var(--muted); font-size: 13px; margin-bottom: 6px; }
+  code { font: 12px ui-monospace, Menlo, monospace; color: var(--mid); overflow-wrap: anywhere; }
+  h3 { font: 900 15px "Texta", sans-serif; text-transform: uppercase; color: var(--mid); margin: 22px 0 10px; }
+  .account { border: 2px solid var(--blue); background: var(--pale); border-radius: 14px; padding: 14px; }
+  .shared { border: 1.5px dashed var(--mid); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; background: var(--card); }
+  .shared b, .db b { font: 700 15px "Texta", sans-serif; display: block; }
+  .shared span, .db span { font-size: 12.5px; color: var(--muted); }
+  .dbs { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .db { background: var(--card); border: 1.5px solid light-dark(#9fdcf2, #2a6f8a); border-radius: 10px; padding: 10px 12px; }
+  .db.more { border-style: dashed; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+  .loop { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  .loop div { border-left: 5px solid var(--blue); background: var(--pale); padding: 9px 12px; border-radius: 0 8px 8px 0; font-size: 13px; }
+  .loop b { display: block; font: 700 15px "Texta", sans-serif; color: var(--mid); }
+</style>
+</head>
+<body>
+
+<div class="steps">
+  <section class="step"><span class="n">1</span><h2>Upload the list</h2>
+    <p>The facilitator pastes a CSV of names, emails, teams and helpers.</p>
+    <p>One procedure, run with the platform team's rights, creates each sign-in: nobody else can create users.</p></section>
+  <section class="step"><span class="n">2</span><h2>Everyone gets their own space</h2>
+    <p>A one-time password, shown once and never stored.</p>
+    <p>A role <code>HOL_U_&lt;USER&gt;</code> that holds the standard lab role, and a database <code>LAB_&lt;USER&gt;</code> they own.</p></section>
+  <section class="step"><span class="n">3</span><h2>The steps follow them</h2>
+    <p>Prompts, SQL and Check my work point at each attendee's own database automatically.</p>
+    <p>Fast-forward builds in their space, each on its own task so a room can press it at once.</p></section>
+  <section class="step"><span class="n">4</span><h2>Compute fits the room</h2>
+    <p>The shared warehouse becomes multi-cluster and the notebook and app pools grow with the attendee count.</p>
+    <p>Switch back to standalone and it shrinks again.</p></section>
+</div>
+
+<h3>Inside the account</h3>
+<div class="account">
+  <div class="shared"><b>Shared and read-only: BANKING_HOL</b><span>Source data (Iceberg), the reference models, lab content and search, the executive demo. Everyone reads it; nobody overwrites it.</span></div>
+  <div class="dbs">
+    <div class="db"><b>LAB_ADA_LOVELACE</b><span>Ada's marts, semantic views, models and agents</span></div>
+    <div class="db"><b>LAB_ALAN_TURING</b><span>Alan's work, invisible to Ada</span></div>
+    <div class="db"><b>LAB_GRACE_HOPPER</b><span>A helper: her own space too</span></div>
+    <div class="db more">one per attendee</div>
+  </div>
+</div>
+
+<h3>Helping a remote room</h3>
+<div class="loop">
+  <div><b>See where everyone is</b>The app reports each attendee's module and step, and flags anyone stuck or failing a check.</div>
+  <div><b>Raise hand</b>Attendees ask for help from any page; helpers claim it so two people don't answer the same one.</div>
+  <div><b>Message one or all</b>Notes pop up in the attendee's Lab Companion within seconds; they can reply.</div>
+  <div><b>Open their step</b>Jump to the exact step they're on, with their checks and recent queries beside it.</div>
+</div>
+</body>
+</html>

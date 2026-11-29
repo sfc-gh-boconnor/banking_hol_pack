@@ -4,6 +4,8 @@ import { AppHeader } from "@/components/app-header"
 import { ThemeProvider } from "@/components/theme-provider"
 import { QueryProvider } from "@/components/query-provider"
 import { SetupGate } from "@/components/lab/setup-gate"
+import { LabModeGate } from "@/components/lab/lab-mode-gate"
+import { AttendeeAssist } from "@/components/lab/attendee-assist"
 import { BackgroundBuildBanner } from "@/components/lab/setup-progress"
 import { APP_TITLE, LOGO_SRC } from "@/lib/constants"
 import "./globals.css"
@@ -33,7 +35,8 @@ export default function RootLayout({
           <QueryProvider>
             <AppHeader />
             <BackgroundBuildBanner />
-            <SetupGate>{children}</SetupGate>
+            <SetupGate><LabModeGate>{children}</LabModeGate></SetupGate>
+            <AttendeeAssist />
           </QueryProvider>
         </ThemeProvider>
       </body>

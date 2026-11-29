@@ -164,14 +164,16 @@ SELECT COUNT(DISTINCT H3_7) AS RES7_CELLS, (SELECT COUNT(*) FROM MY_CLOSURE_LOOK
 FROM (SELECT H3_7, MAX(NEAREST_MIN) - MIN(NEAREST_MIN) AS SPREAD FROM r7 GROUP BY 1);
 ```
 Expect: drive times inside a single res-7 hexagon differ by about 5 minutes on average, and far more at the edges. That is why the demo map switches to res 8 as you zoom in: a 20-minute rule needs neighbourhood-sized cells.
-2. Now see where the coarse grid hides the detail:
+### See where the coarse grid hides the detail
+Where: the same SQL file
+1. Paste and run:
 ```sql
 SELECT H3_CELL_TO_PARENT(H3_CELL, 7) AS H3_7, ROUND(MAX(NEAREST_MIN) - MIN(NEAREST_MIN), 1) AS SPREAD_MIN
 FROM MY_CLOSURE_LOOKUP WHERE CITY = 'Manchester' GROUP BY 1;
 ```
-3. Under the results, click **Chart** and set **Chart type** to **Map**.
-4. Set **Geo type** to **H3** and check **H3 column** is **H3_7**.
-5. Set **Color by** to **SPREAD_MIN**.
+2. Under the results, click **Chart** and set **Chart type** to **Map**.
+3. Set **Geo type** to **H3** and check **H3 column** is **H3_7**.
+4. Set **Color by** to **SPREAD_MIN**.
 Expect: Manchester in larger hexagons. The darker ones hide neighbourhoods with very different drive times, which a single average per hexagon would blur.
 
 ## How the matrix was built

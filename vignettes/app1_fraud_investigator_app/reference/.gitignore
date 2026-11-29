@@ -1,0 +1,6 @@
+node_modules/
+.next/
+output/
+tsconfig.tsbuildinfo
+.env*
+snowflake.log

@@ -60,8 +60,8 @@ def md_to_html(md: str) -> str:
             close()
             fence = (f.group(1).lower(), [])
             continue
-        # Lab Companion step lines: show Where/Expect/Paste, drop Media/Check (the app only)
-        kv = re.match(r"^(Where|Expect|Paste|Media|Check): (.*)$", line)
+        # Lab Companion step lines: show Where/Expect/Paste, drop Media/Check/Explainer (the app only)
+        kv = re.match(r"^(Where|Expect|Paste|Media|Check|Explainer): (.*)$", line)
         if kv:
             close()
             key, val = kv.groups()

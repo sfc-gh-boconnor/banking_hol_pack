@@ -13,7 +13,7 @@ A module's code comes from its folder prefix (`vignettes/da1_aisql_feedback` is 
 
 - **Run the swap once.** The text swap is its own inverse, so a second run flips everything back. Dry-run first (`--dry`), and never re-run a half-finished swap. If a run fails, check the state against git HEAD (step 4) before touching anything.
 - **Don't touch history.** Leave `tester-feedback/` comments as the tester wrote them and leave `.snowflake/` plans alone. Only the JSON module keys in `tester-feedback/manual-test-*.json` move.
-- **Generated files are rebuilt, not edited.** `lab-companion/lib/content.generated.json` and `guide/index.html` come from `sync-content.mjs` and `build_guide.py`.
+- **Generated files are rebuilt, not edited.** `content/lab-content.json` and `guide/index.html` come from `sync-content.mjs` and `build_guide.py`.
 - **Confirm before deploying.** The Lab Companion deploy needs the connection and the user's go-ahead.
 
 ## Workflow
@@ -22,7 +22,7 @@ A module's code comes from its folder prefix (`vignettes/da1_aisql_feedback` is 
 
 ```bash
 git grep -n -E "\bDA[12]\b|da[12]_" -- ':!.snowflake' ':!tester-feedback' | head -80
-find media/out lab-companion/public/media media/scripts -name "da[12]_*"
+find media/out media/clips media/scripts -name "da[12]_*"
 ```
 
 Note every folder, notebook, script and clip name that changes, and any check id in `lab-companion/lib/checks.ts`.
@@ -59,10 +59,10 @@ cd lab-companion && node scripts/sync-content.mjs && npx tsc --noEmit
 cd .. && python3 guide/build_guide.py
 ```
 
-Confirm every clip the content references exists in `lab-companion/public/media`. Confirm the module order with:
+Confirm every clip the content references exists in `media/clips`. Confirm the module order with:
 
 ```bash
-node -e 'const j=require("./lab-companion/lib/content.generated.json");console.log((j.modules||j).map(m=>m.code).join(" "))'
+node -e 'const j=require("./content/lab-content.json");console.log((j.modules||j).map(m=>m.code).join(" "))'
 ```
 
 ### 6. Deploy

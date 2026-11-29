@@ -1,21 +1,21 @@
 import Link from "next/link"
 import { ArrowDown, ArrowRight, Bot, Database, Download, Layers, ShieldCheck, Sparkles, Workflow } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
-import { ARCHITECTURE, moduleByCode } from "@/lib/content"
+import type { Architecture } from "@/lib/content"
 import { cn } from "@/lib/utils"
 
 // Icons named in core/architecture.json
 const ICONS: Record<string, LucideIcon> = { Download, Layers, Workflow, Database, Sparkles, Bot, ShieldCheck }
 
-/** Module code chips; each opens the module, with its title on hover. */
-export function ModuleChips({ codes, inverse = false }: { codes: string[]; inverse?: boolean }) {
+/** Module code chips; each opens the module, with its title (when given) on hover. */
+export function ModuleChips({ codes, inverse = false, titles }: { codes: string[]; inverse?: boolean; titles?: Record<string, string> }) {
   return (
     <div className="flex flex-wrap gap-1">
       {codes.map((c) => (
         <Link
           key={c}
           href={`/module/${c}`}
-          title={moduleByCode(c)?.title ?? c}
+          title={titles?.[c] ?? c}
           className={cn(
             "rounded-full border px-1.5 py-0.5 text-[10px] font-semibold transition-colors",
             inverse ? "border-white/50 text-white hover:bg-white/15" : "border-primary/40 text-primary hover:bg-primary/10",
@@ -33,8 +33,8 @@ export function ModuleChips({ codes, inverse = false }: { codes: string[]; inver
  * (left to right on wide screens, stacked on narrow ones) and the governance band across them.
  * `compact` is the Data map's smaller version; the Architecture tab uses the full one.
  */
-export function ArchitectureFlow({ compact = false }: { compact?: boolean }) {
-  const { lanes, governance } = ARCHITECTURE
+export function ArchitectureFlow({ architecture, titles, compact = false }: { architecture: Architecture; titles?: Record<string, string>; compact?: boolean }) {
+  const { lanes, governance } = architecture
   const GovIcon = ICONS[governance.icon] ?? ShieldCheck
   return (
     <div className="space-y-3">
@@ -58,7 +58,7 @@ export function ArchitectureFlow({ compact = false }: { compact?: boolean }) {
                   <div key={it.name} className="rounded-md border bg-card p-2.5 shadow-sm">
                     <div className="text-xs font-semibold">{it.name}</div>
                     <div className="mb-2 text-[11px] leading-snug text-muted-foreground">{it.detail}</div>
-                    <ModuleChips codes={it.modules} />
+                    <ModuleChips codes={it.modules} titles={titles} />
                   </div>
                 ))}
               </div>
@@ -78,7 +78,7 @@ export function ArchitectureFlow({ compact = false }: { compact?: boolean }) {
           {governance.name}, across every step
         </div>
         <div className="text-xs leading-relaxed text-white/90 sm:flex-1">{governance.detail}</div>
-        <ModuleChips codes={governance.modules} inverse />
+        <ModuleChips codes={governance.modules} titles={titles} inverse />
       </div>
     </div>
   )

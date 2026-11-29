@@ -133,8 +133,8 @@ export const CHECKS: Record<string, Check[]> = {
     },
     {
       id: "da6_agent",
-      label: "Agent ANALYTICS.CUSTOMER_VALUE_ADVISOR exists",
-      sql: `SHOW AGENTS LIKE 'CUSTOMER_VALUE_ADVISOR' IN SCHEMA BANKING_HOL.ANALYTICS ->> SELECT COUNT(*) = 1 AS OK, IFF(COUNT(*) = 1, 'CUSTOMER_VALUE_ADVISOR found', 'not found') AS DETAIL FROM $1`,
+      label: "Agent CUSTOMER_VALUE_ADVISOR is listed in CoWork (SNOWFLAKE_INTELLIGENCE.AGENTS)",
+      sql: `SHOW AGENTS LIKE 'CUSTOMER_VALUE_ADVISOR' IN SCHEMA SNOWFLAKE_INTELLIGENCE.AGENTS ->> SELECT COUNT(*) = 1 AS OK, IFF(COUNT(*) = 1, 'CUSTOMER_VALUE_ADVISOR found in CoWork', 'not found in SNOWFLAKE_INTELLIGENCE.AGENTS') AS DETAIL FROM $1`,
       hint: "Run the Ask an agent the same questions step.",
     },
   ],
@@ -178,19 +178,86 @@ export const CHECKS: Record<string, Check[]> = {
             FROM BANKING_HOL.APPS.FRAUD_REVIEW_QUEUE`,
       hint: "Run the Build the review queue prompt, so Cortex Code saves BANKING_HOL.APPS.FRAUD_REVIEW_QUEUE with a SUGGESTED column.",
     },
+    {
+      id: "app0_locations",
+      label: "CASE_LOCATIONS places the mentions and their candidates on the map",
+      sql: `SELECT COUNT_IF(MENTION_LAT IS NOT NULL AND HOME_LAT IS NOT NULL) >= 200 AS OK,
+                   COUNT_IF(MENTION_LAT IS NOT NULL AND HOME_LAT IS NOT NULL) || ' of ' || COUNT(*) || ' mentions placed' AS DETAIL
+            FROM BANKING_HOL.APPS.CASE_LOCATIONS`,
+      hint: "Run the Put the mentions on the map prompt, so Cortex Code saves BANKING_HOL.APPS.CASE_LOCATIONS with the mention town, the candidate's home and branch.",
+    },
+    {
+      id: "app0_network",
+      label: "The fraud network links every mention to its candidate and beyond",
+      sql: `SELECT COUNT_IF(EDGE_TYPE = 'MAY_BE') >= 200 AND COUNT_IF(EDGE_TYPE = 'PAID') > 0 AS OK,
+                   COUNT(*) || ' links, ' || COUNT(DISTINCT EDGE_TYPE) || ' kinds' AS DETAIL
+            FROM BANKING_HOL.APPS.FRAUD_NETWORK_EDGES`,
+      hint: "Run the Build the fraud network prompt, so Cortex Code saves FRAUD_NETWORK_NODES and FRAUD_NETWORK_EDGES in BANKING_HOL.APPS.",
+    },
+    {
+      id: "app0_semantic_view",
+      label: "Semantic view APPS.SV_FRAUD_INVESTIGATIONS exists for the app's Ask panel",
+      sql: `SELECT COUNT(*) = 1 AS OK, IFF(COUNT(*) = 1, 'SV_FRAUD_INVESTIGATIONS found', 'not found') AS DETAIL
+            FROM BANKING_HOL.INFORMATION_SCHEMA.SEMANTIC_VIEWS WHERE SCHEMA = 'APPS' AND NAME = 'SV_FRAUD_INVESTIGATIONS'`,
+      hint: "Run the Give it a semantic layer step.",
+    },
   ],
   APP1: [
     {
-      id: "app1_streamlit",
-      label: "The FRAUD_INVESTIGATOR app is deployed in APPS",
-      sql: show("SHOW STREAMLITS LIKE 'FRAUD_INVESTIGATOR' IN SCHEMA BANKING_HOL.APPS", "FRAUD_INVESTIGATOR"),
-      hint: "In the workspace, open Settings > Targets, set App ID FRAUD_INVESTIGATOR and App location BANKING_HOL / APPS, then Deploy.",
+      id: "app1_app",
+      label: "The FRAUD_INVESTIGATOR app is deployed and running in APPS",
+      sql: `SHOW APPLICATION SERVICES LIKE 'FRAUD_INVESTIGATOR' IN SCHEMA BANKING_HOL.APPS
+            ->> SELECT COUNT_IF("status" = 'RUNNING') > 0 AS OK, COALESCE(MAX("status"), 'not deployed') AS DETAIL FROM $1`,
+      hint: "Check app.yml says name FRAUD_INVESTIGATOR, database BANKING_HOL and schema APPS, then select Deploy in the workspace.",
+    },
+    {
+      id: "app1_shared",
+      label: "The app is shared with restricted investigators (HOL_RESTRICTED)",
+      sql: `SHOW GRANTS ON APPLICATION SERVICE BANKING_HOL.APPS.FRAUD_INVESTIGATOR
+            ->> SELECT COUNT_IF("privilege" = 'USAGE' AND "grantee_name" = 'HOL_RESTRICTED') > 0 AS OK,
+                       COUNT_IF("privilege" = 'USAGE' AND "grantee_name" = 'HOL_RESTRICTED') || ' USAGE grant to HOL_RESTRICTED' AS DETAIL FROM $1`,
+      hint: "Run the Share it with restricted investigators step.",
     },
     {
       id: "app1_decisions",
-      label: "The app has saved at least one investigator decision",
-      sql: `SELECT COUNT(*) >= 1 AS OK, COUNT(*) || ' decisions' AS DETAIL FROM BANKING_HOL.APPS.MATCH_DECISIONS`,
-      hint: "Open the deployed app, select a REVIEW row and press Confirm match, Not our customer or Escalate.",
+      label: "The deployed app has saved a decision with the investigator's name",
+      sql: `SELECT MINE >= 1 AS OK, TOTAL || ' decisions, ' || MINE || ' by you' AS DETAIL
+            FROM (SELECT COUNT(*) AS TOTAL, COUNT_IF(DECIDED_BY = ?) AS MINE FROM BANKING_HOL.APPS.MATCH_DECISIONS)`,
+      hint: "Open the deployed app (not the preview), select a mention in To review and press Confirm match, Not our customer or Escalate.",
+      byUser: true,
+    },
+  ],
+  APP2: [
+    {
+      id: "app2_content_explored",
+      label: "You explored the lab content tables and the clip descriptions",
+      sql: `SELECT COUNT_IF(QUERY_TEXT ILIKE '%CONTENT.MODULES%' OR QUERY_TEXT ILIKE '%CONTENT.STEPS%') > 0 AND COUNT_IF(QUERY_TEXT ILIKE '%LOAD_CONTENT%') > 0 AS OK,
+                   COUNT_IF(QUERY_TEXT ILIKE '%BANKING_HOL.CONTENT%') || ' of your recent queries read BANKING_HOL.CONTENT' AS DETAIL
+            FROM TABLE(BANKING_HOL.INFORMATION_SCHEMA.QUERY_HISTORY_BY_USER(USER_NAME => ?, RESULT_LIMIT => 1000))
+            WHERE EXECUTION_STATUS = 'SUCCESS' AND START_TIME > DATEADD('day', -2, CURRENT_TIMESTAMP())`,
+      hint: "Run the Find what the lab is made of prompt and Allow the queries, so Cortex Code reads CONTENT.MODULES and STEPS and the LOAD_CONTENT definition.",
+      byUser: true,
+    },
+    {
+      id: "app2_search_service",
+      label: "Your search service APPS.LAB_GUIDE_SEARCH exists",
+      sql: show("SHOW CORTEX SEARCH SERVICES LIKE 'LAB_GUIDE_SEARCH' IN SCHEMA BANKING_HOL.APPS", "LAB_GUIDE_SEARCH"),
+      hint: "Run the Build your own lab search prompt, so Cortex Code creates BANKING_HOL.APPS.LAB_GUIDE_SEARCH over APPS.LAB_GUIDE_CHUNKS.",
+    },
+    {
+      id: "app2_note_indexed",
+      label: "Your own tip comes back from LAB_GUIDE_SEARCH",
+      sql: `SELECT ARRAY_SIZE(PARSE_JSON(SNOWFLAKE.CORTEX.SEARCH_PREVIEW('BANKING_HOL.APPS.LAB_GUIDE_SEARCH',
+                   '{"query": "tip", "columns": ["CHUNK_ID"], "filter": {"@eq": {"SOURCE_TYPE": "note"}}, "limit": 5}')):results) > 0 AS OK,
+                   ARRAY_SIZE(PARSE_JSON(SNOWFLAKE.CORTEX.SEARCH_PREVIEW('BANKING_HOL.APPS.LAB_GUIDE_SEARCH',
+                   '{"query": "tip", "columns": ["CHUNK_ID"], "filter": {"@eq": {"SOURCE_TYPE": "note"}}, "limit": 5}')):results) || ' tip(s) in the search index' AS DETAIL`,
+      hint: "Run the Add a tip and find it prompt: the row needs SOURCE_TYPE 'note', then refresh the service.",
+    },
+    {
+      id: "app2_agent",
+      label: "Agent AGENTS.LAB_GUIDE_AGENT exists",
+      sql: show("SHOW AGENTS LIKE 'LAB_GUIDE_AGENT' IN SCHEMA BANKING_HOL.AGENTS", "Agent"),
+      hint: "Run the Give the lab an assistant prompt, using the exact name BANKING_HOL.AGENTS.LAB_GUIDE_AGENT.",
     },
   ],
   AI5: [
@@ -819,7 +886,25 @@ export const PREREQS: Record<string, Check[]> = {
     sql: show("SHOW SCHEMAS LIKE 'APPS' IN DATABASE BANKING_HOL", "APPS schema"),
     hint: "Created by setup/00_admin_provision.sql. Ask the facilitator to rerun it.",
   }],
-  APP1: [CHECKS.APP0[0]],
+  APP1: [
+    { ...CHECKS.APP0[0], id: "pre_app_queue", hint: "Press **Fast-forward** on this page: it builds everything APP0 does in about a minute." },
+    { ...CHECKS.APP0[2], id: "pre_app_network", hint: "Press **Fast-forward** on this page." },
+    { ...CHECKS.APP0[3], id: "pre_app_semantic_view", hint: "Press **Fast-forward** on this page." },
+  ],
+  APP2: [
+    {
+      id: "pre_lab_content",
+      label: "The lab content is loaded into BANKING_HOL.CONTENT",
+      sql: `SELECT COUNT(*) > 0 AS OK, COUNT(*) || ' modules in BANKING_HOL.CONTENT.MODULES' AS DETAIL FROM BANKING_HOL.CONTENT.MODULES`,
+      hint: "Ask the facilitator to press Reload lab content on the Facilitator page, or to run setup/16_content.sql.",
+    },
+    {
+      id: "pre_lab_content_search",
+      label: "The lab search service LAB_CONTENT_SEARCH exists",
+      sql: show("SHOW CORTEX SEARCH SERVICES LIKE 'LAB_CONTENT_SEARCH' IN SCHEMA BANKING_HOL.CONTENT", "LAB_CONTENT_SEARCH"),
+      hint: "Created by setup/16_content.sql. If it's missing, Cortex Search isn't enabled in this account: you can still do the first four steps.",
+    },
+  ],
   DE1: [CHECKS.C1[0]],
   DE2: [pre.staging, pre.slaMart, pre.customerMart],
   DA2: [pre.staging, pre.feedback],

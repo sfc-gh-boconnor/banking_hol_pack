@@ -118,7 +118,7 @@ GRANT USAGE ON FILE FORMAT BANKING_HOL.LAB.READ_TEXT_FILE TO ROLE HOL_PARTICIPAN
 CREATE OR REPLACE TASK BANKING_HOL.LAB.REFRESH_LAB_CONTENT_TASK
     SCHEDULE = 'USING CRON 0 5 * * * Europe/London'
     USER_TASK_MANAGED_INITIAL_WAREHOUSE_SIZE = 'XSMALL'
-    COMMENT = 'Fetches the lab repo each morning so the Lab Companion shows newly published use cases'
+    COMMENT = 'Fetches the lab repo each morning and reloads the lab content (BANKING_HOL.CONTENT), so the Lab Companion shows new use cases, modules and clips'
 AS EXECUTE IMMEDIATE $$
 DECLARE
     refresh BOOLEAN;
@@ -129,7 +129,13 @@ BEGIN
         RETURN 'Content frozen (CONTENT_REFRESH = FALSE): not fetched';
     END IF;
     ALTER GIT REPOSITORY BANKING_HOL_SETUP.PUBLIC.HOL_REPO FETCH;
-    RETURN 'Lab repo fetched';
+    -- modules, steps and clips (setup/16); accounts set up before it only fetch
+    BEGIN
+        CALL BANKING_HOL.CONTENT.LOAD_CONTENT();
+    EXCEPTION
+        WHEN OTHER THEN RETURN 'Lab repo fetched; content not loaded: ' || LEFT(SQLERRM, 200);
+    END;
+    RETURN 'Lab repo fetched and lab content loaded';
 END;
 $$;
 ALTER TASK BANKING_HOL.LAB.REFRESH_LAB_CONTENT_TASK RESUME;

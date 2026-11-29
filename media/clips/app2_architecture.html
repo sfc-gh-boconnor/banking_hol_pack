@@ -1,0 +1,108 @@
+<!doctype html>
+<!-- APP2 diagram 1 of 2: how the lab is built and runs. Shown live in the Lab Companion (Media: line in
+     vignettes/app2_how_this_lab_is_built/README.md), served from CONTENT.MEDIA_STAGE by /api/media in a
+     sandboxed frame: no scripts, no network beyond the app's own fonts and logo. Edit this file directly. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="snowflake-source" content="cortex-agent-authored">
+<title>How this lab is built and runs</title>
+<style>
+  @font-face { font-family: "Texta"; src: url("/fonts/Texta-Black.otf"); font-weight: 900; }
+  @font-face { font-family: "Texta"; src: url("/fonts/Texta-Bold.otf"); font-weight: 700; }
+  @font-face { font-family: "Lato"; src: url("/fonts/Lato-Regular.ttf"); font-weight: 400; }
+  :root {
+    color-scheme: light dark;
+    --blue: #29b5e8; --mid: light-dark(#11567f, #7fd3f2);
+    --ink: light-dark(#111, #e8eef0); --muted: light-dark(#4a5a60, #a9b8bd);
+    --bg: light-dark(#fff, #0e1b22); --card: light-dark(#fff, #16262e);
+    --line: light-dark(#c9d3d6, #2f4650); --pale: light-dark(#eaf7fc, #10303d); --grey: light-dark(#f4f6f7, #1a2a31);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  h2, b, code { overflow-wrap: anywhere; }
+  body { background: var(--bg); color: var(--ink); font: 14px/1.4 "Lato", system-ui, sans-serif; padding: 4px 2px; overflow: hidden; }
+  header { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; margin-bottom: 18px; }
+  h1 { font: 900 clamp(20px, 2.6vw, 28px)/1.1 "Texta", sans-serif; text-transform: uppercase; color: var(--mid); letter-spacing: .4px; }
+  .sub { color: var(--muted); margin-top: 6px; max-width: 70ch; }
+  header img { height: 30px; }
+  .flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
+  @media (max-width: 1000px) { .flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .flow { grid-template-columns: 1fr; } }
+  .lane { position: relative; border-radius: 14px; padding: 14px; border: 2px solid var(--line); background: var(--grey); }
+  .lane.sf { border-color: var(--blue); background: var(--pale); }
+  .lane.app { border-color: var(--mid); background: var(--card); }
+  .lane .n { font: 900 12px "Texta", sans-serif; color: var(--blue); letter-spacing: 1px; }
+  .lane h2 { font: 900 17px/1.15 "Texta", sans-serif; text-transform: uppercase; color: var(--mid); margin: 2px 0 10px; }
+  .box { background: var(--card); border: 1.5px solid var(--line); border-radius: 9px; padding: 8px 10px; margin-bottom: 8px; }
+  .sf .box { border-color: light-dark(#9fdcf2, #2a6f8a); }
+  .box b { font: 700 15px "Texta", sans-serif; display: block; }
+  .box span { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  code { font: 12px ui-monospace, Menlo, monospace; color: var(--mid); overflow-wrap: anywhere; }
+  .box span.tag, .tag { display: inline-block; margin-top: 0; font: 700 11px "Texta", sans-serif; text-transform: uppercase; letter-spacing: .5px; padding: 1px 7px; border-radius: 999px; background: var(--blue); color: #fff; margin-right: 4px; }
+  .lane:not(:last-child)::after { content: "\2192"; position: absolute; right: -14px; top: 18px; width: 14px; text-align: center; color: var(--blue); font: 900 22px "Texta", sans-serif; }
+  @media (max-width: 1000px) { .lane::after { display: none; } }
+  h3 { font: 900 15px "Texta", sans-serif; text-transform: uppercase; color: var(--mid); margin: 20px 0 8px; }
+  .people { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+  .people div, .band div { border-left: 5px solid var(--blue); background: var(--pale); padding: 9px 12px; border-radius: 0 8px 8px 0; font-size: 13px; }
+  .people b, .band b { display: block; font: 700 15px "Texta", sans-serif; color: var(--mid); }
+  .band { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+</style>
+</head>
+<body>
+
+<div class="flow">
+  <section class="lane">
+    <div class="n">1</div>
+    <h2>Built by an agent, kept in Git</h2>
+    <div class="box"><b>Cortex Code wrote it</b><span>The app, scripts, checks, clips and these pages came from plain-English requests to the Cortex Code agent: no manual coding</span></div>
+    <div class="box"><b>Module READMEs</b><span>Steps, prompts and checks in plain markdown, one folder per module</span></div>
+    <div class="box"><b>Checks and Fast-forwards</b><span><code>lib/checks.ts</code> and <code>setup/catchup/*.sql</code>, templated for any attendee's database</span></div>
+    <div class="box"><b>Clips and diagrams</b><span>Short screen recordings and HTML pages like this one in <code>media/clips</code></span></div>
+    <div class="box"><b>One content file</b><span><code>sync-content</code> turns it all into <code>content/lab-content.json</code>, published to the public repo</span></div>
+  </section>
+
+  <section class="lane">
+    <div class="n">2</div>
+    <h2>The account builds itself</h2>
+    <div class="box"><b>One install</b><span>A DataOps event, or <code>INSTALL.sql</code> in Snowsight, links the Git repo and runs the setup scripts</span></div>
+    <div class="box"><b>Background setup</b><span>A task graph loads the lab data, then builds the executive demo and pre-trains the reference models side by side</span></div>
+    <div class="box"><b>Self-deploying app</b><span>The Lab Companion is built from the repo inside the account, no laptop needed</span></div>
+    <div class="box"><b>Daily refresh</b><span>A 5am task pulls new content from Git: updates without a redeploy</span></div>
+  </section>
+
+  <section class="lane sf">
+    <div class="n">3</div>
+    <h2>In Snowflake</h2>
+    <div class="box"><span class="tag">Data</span><b>Lab data</b><span>Iceberg source tables in <code>RAW_DATA</code>, retail data, dbt marts, the <code>BANKING_DEMO</code> database</span></div>
+    <div class="box"><span class="tag">Content</span><b>BANKING_HOL.CONTENT</b><span>Modules, steps, checks and clips as tables; AI describes every clip; Cortex Search indexes it all</span></div>
+    <div class="box"><span class="tag">Lab</span><b>BANKING_HOL.LAB</b><span>Progress, Fast-forward runs, setup status, attendees, presence, messages and raised hands</span></div>
+    <div class="box"><span class="tag">Work</span><b>Where attendees build</b><span><code>BANKING_HOL</code> standalone, or each attendee's own <code>LAB_&lt;USER&gt;</code> database in a multi-user lab</span></div>
+  </section>
+
+  <section class="lane app">
+    <div class="n">4</div>
+    <h2>Use it: the Lab Companion</h2>
+    <div class="box"><b>Guided modules</b><span>Steps, copy-ready prompts, live clips, and Check my work against the account</span></div>
+    <div class="box"><b>Fast-forward</b><span>Builds a skipped module's output for you, in your own space</span></div>
+    <div class="box"><b>Search and assistant</b><span>Plain-English search over every step and clip; the agent you build in APP2</span></div>
+    <div class="box"><b>Facilitator tools</b><span>Helper console, messages, raised hands, attendee admin, executive demo</span></div>
+  </section>
+</div>
+
+<h3>Who uses it, and what they can reach</h3>
+<div class="people">
+  <div><b>Attendee</b>Own role and, in a multi-user lab, own database. Reads the shared lab data; can't see anyone else's work.</div>
+  <div><b>Helper</b>Everything an attendee has, plus the helper console: who is where, raised hands, messages.</div>
+  <div><b>Facilitator</b>Runs the lab: chooses standalone or multi-user, adds attendees with one-time passwords, resets work, sizes compute.</div>
+</div>
+
+<h3>Why it matters for a bank</h3>
+<div class="band">
+  <div><b>One governed place</b>Content, data, AI and the app share Snowflake roles and audit: no copies on other platforms.</div>
+  <div><b>Change without releases</b>Update the source, reload: tables, clips and search change, the app doesn't need a redeploy.</div>
+  <div><b>Built with Cortex Code</b>An AI agent wrote the app, the setup, the checks and this page; a person asked, reviewed and tested.</div>
+  <div><b>Swap the content</b>Replace lab steps with policies, procedures or training videos and the pattern is the same.</div>
+</div>
+</body>
+</html>

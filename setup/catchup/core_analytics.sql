@@ -7,10 +7,10 @@
 -- Objects match dbt/models exactly so later vignettes behave the same.
 -- =====================================================
 
-USE ROLE HOL_PARTICIPANT;
+USE ROLE {{ LAB_ROLE }};
 USE SECONDARY ROLES NONE;   -- see exactly what an attendee sees
 USE WAREHOUSE BANKING_WH;
-USE SCHEMA BANKING_HOL.ANALYTICS;
+USE SCHEMA {{ LAB_DB }}.ANALYTICS;
 
 -- ---------- Staging views ----------
 CALL BANKING_HOL.LAB.CATCHUP_STEP(1, 3, 'Building the staging views');

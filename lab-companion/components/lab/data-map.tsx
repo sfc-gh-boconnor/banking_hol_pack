@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { DATA_PRODUCTS, JOIN_KEYS } from "@/lib/data-map"
 import { ArchitectureFlow } from "@/components/lab/architecture"
+import type { Architecture } from "@/lib/content"
 
 const fmt = (n: number) => n.toLocaleString("en-GB")
 
@@ -24,7 +25,7 @@ function ModuleTags({ codes }: { codes: string[] }) {
 
 
 /** The Data map: architecture, every data product with live row counts, and the keys that join them. */
-export function DataMap() {
+export function DataMap({ architecture, titles }: { architecture: Architecture; titles: Record<string, string> }) {
   const live = useQuery<{ counts: Record<string, number | null> }>({
     queryKey: ["data-map"],
     retry: 1,
@@ -48,7 +49,7 @@ export function DataMap() {
           <CardDescription>Data flows left to right, from source to action. Each box shows the modules that work there.</CardDescription>
         </CardHeader>
         <CardContent>
-          <ArchitectureFlow compact />
+          <ArchitectureFlow architecture={architecture} titles={titles} compact />
         </CardContent>
       </Card>
 

@@ -18,7 +18,7 @@ media/.raw/
 
 # Texta is licensed to Snowflake, not redistributable: the app falls back to Lato without it
 lab-companion/public/fonts/Texta-*
-# raw clip output (published copies live in lab-companion/public/media)
+# raw clip output (published copies live in media/clips)
 media/out/
 
 # your recording account (copy config.example.json)

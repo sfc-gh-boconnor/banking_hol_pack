@@ -1,0 +1,48 @@
+{
+  "core_analytics": {
+    "label": "Analytics layer",
+    "detail": "the staging views, marts and AI-enriched feedback that DE1 and DA1 build (about 2 minutes)",
+    "modules": [
+      "DE1",
+      "DA1"
+    ]
+  },
+  "client_360": {
+    "label": "Client 360 semantic view",
+    "detail": "the analytics layer if it is missing, plus SV_CLIENT_360 (about 1 minute)",
+    "modules": [
+      "DA2"
+    ]
+  },
+  "ds1_model": {
+    "label": "DS1 attrition model",
+    "detail": "the customer features, a pre-trained attrition model, its scores and its experiment runs (about 1 to 2 minutes)",
+    "modules": [
+      "DS1"
+    ]
+  },
+  "ds4_predictions": {
+    "label": "DS4 customer predictions",
+    "detail": "the pre-trained calibrated attrition and margin models, their experiment runs and ML.RB_CUSTOMER_PREDICTIONS, running DS1's catch-up first if needed (about 1 minute)",
+    "modules": [
+      "DS4"
+    ],
+    "needs": [
+      "ds1_model"
+    ]
+  },
+  "gov4_tags": {
+    "label": "Tagged customer data",
+    "detail": "copies of the customer tables in your governance schema with the personal data tag on every personal column (about 30 seconds)",
+    "modules": [
+      "GOV4"
+    ]
+  },
+  "app_foundation": {
+    "label": "Investigation data",
+    "detail": "everything APP0 builds: the review queue, decisions table, map locations, fraud network, protected case evidence and the SV_FRAUD_INVESTIGATIONS semantic view (about 1 minute)",
+    "modules": [
+      "APP0"
+    ]
+  }
+}

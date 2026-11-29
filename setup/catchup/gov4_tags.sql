@@ -1,13 +1,13 @@
 -- =====================================================
 -- CATCH-UP: personal data copied and tagged (for GOV5)
 -- Gives you what GOV4's first two steps leave behind: eight customer tables in
--- BANKING_HOL.GOVERNANCE and the PERSONAL_DATA tag on every personal column.
+-- {{ LAB_DB }}.GOVERNANCE and the PERSONAL_DATA tag on every personal column.
 -- Run as HOL_PARTICIPANT. Safe to re-run.
 -- =====================================================
-USE ROLE HOL_PARTICIPANT;
+USE ROLE {{ LAB_ROLE }};
 USE SECONDARY ROLES NONE;
 USE WAREHOUSE BANKING_WH;
-USE SCHEMA BANKING_HOL.GOVERNANCE;
+USE SCHEMA {{ LAB_DB }}.GOVERNANCE;
 
 CALL BANKING_HOL.LAB.CATCHUP_STEP(1, 2, 'Copying the customer tables into your governance schema');
 -- 1. Copies of the retail tables that hold customers

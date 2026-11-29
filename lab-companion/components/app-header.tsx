@@ -1,8 +1,9 @@
 import Link from "next/link"
 import { APP_TITLE } from "@/lib/constants"
 import { ThemeToggle } from "@/components/theme-toggle"
-import { CommandPalette } from "@/components/command-palette"
 import { HeaderNav } from "@/components/header-nav"
+import { ContentSearch } from "@/components/lab/content-search"
+import { SnowsightButton } from "@/components/snowsight-button"
 
 /**
  * AppHeader — top navigation bar.
@@ -23,7 +24,8 @@ export function AppHeader() {
         </Link>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
           <HeaderNav />
-          <CommandPalette />
+          <ContentSearch />
+          <SnowsightButton />
           <span className="[&_button]:text-white [&_button:hover]:bg-white/15 [&_button:hover]:text-white">
             <ThemeToggle />
           </span>

@@ -34,13 +34,13 @@ flowchart LR
     L5_1["<b>Semantic views</b><br/>DA2, DA3, DA6"]
     L5_2["<b>Cortex AI SQL</b><br/>DA1, AI4"]
     L5_3["<b>ML models</b><br/>DS1, DS2, DS3, DS4"]
-    L5_4["<b>Cortex Search</b><br/>AI5"]
+    L5_4["<b>Cortex Search</b><br/>AI5, APP2"]
   end
   subgraph L6["6. Act"]
     direction TB
     L6_1["<b>Cortex Agents and MCP</b><br/>OPS1, OPS2, AI1, AI2, AI3"]
     L6_2["<b>Snowflake CoWork</b><br/>OPS3, OPS4"]
-    L6_3["<b>Apps and reports</b><br/>DA0, DA3, APP0, APP1"]
+    L6_3["<b>Apps and reports</b><br/>DA0, DA3, APP0, APP1, APP2"]
   end
   L1 --> L2 --> L3 --> L4 --> L5 --> L6
   GOV["<b>Govern, across every step</b><br/>GOV1, GOV2, GOV3, GOV4, GOV5"]

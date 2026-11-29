@@ -1,6 +1,11 @@
 -- =====================================================
 -- BANKING HOL PACK - FACILITATOR SETUP
 -- STEP 03: ADD ATTENDEES (optional - shared-account events)
+-- Prefer the Lab Companion: choose "Several attendees (multi-user)" the first time you sign in, or
+-- Facilitator > Admin > Add attendees. It uploads a CSV, creates each user with a one-time password
+-- and gives them their own LAB_<USER> database (setup/17_multi_user.sql, LAB.ADD_ATTENDEES), so
+-- attendees can't overwrite each other's work. This script is the old manual way: everyone it adds
+-- shares BANKING_HOL.
 -- For one-account-per-attendee events, 00 already grants HOL_ADMIN to you;
 -- simply grant HOL_PARTICIPANT to the attendee user instead.
 -- =====================================================

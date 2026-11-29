@@ -1,0 +1,276 @@
+"use client"
+
+import { useState } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { KeyRound, Mail, RotateCcw, ShieldCheck, UserMinus, UserPlus } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Skeleton } from "@/components/ui/skeleton"
+import { AttendeeImport } from "@/components/lab/attendee-import"
+import { ModeWizard } from "@/components/lab/lab-mode-gate"
+import { ProjectorQr, SpareSeats, WalkInDesk } from "@/components/lab/walk-in-desk"
+import { postJson, useLabMode } from "@/components/lab/use-lab-mode"
+import { cn } from "@/lib/utils"
+import { welcomeMailto } from "@/lib/welcome-email"
+
+type Attendee = { USER_NAME: string; FIRST_NAME: string; LAST_NAME: string; EMAIL: string; TEAM: string; LAB_DB: string; STATUS: string; IS_HELPER: boolean; IS_SPARE?: boolean }
+type Confirm = { title: string; body: string; action: string; user: string; danger?: boolean; preview?: string[] }
+
+export function AdminPanel() {
+  const qc = useQueryClient()
+  const mode = useLabMode()
+  const [changing, setChanging] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [confirm, setConfirm] = useState<Confirm | null>(null)
+  const [secret, setSecret] = useState<{ user: string; password: string } | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [deleteAll, setDeleteAll] = useState(false)
+
+  const list = useQuery<{ attendees: Attendee[] }>({
+    queryKey: ["attendees"],
+    queryFn: async () => {
+      const r = await fetch("/api/attendees")
+      if (!r.ok) throw new Error((await r.json()).error ?? "Failed")
+      return r.json()
+    },
+  })
+  const attendees = list.data?.attendees ?? []
+  const activeCount = attendees.filter((a) => a.STATUS === "ACTIVE" && !a.IS_HELPER).length
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["attendees"] }); qc.invalidateQueries({ queryKey: ["lab-mode"] }) }
+
+  async function run(user: string, action: string) {
+    setBusy(true); setMessage(null)
+    try {
+      const r = await postJson<any>("/api/attendees", { user, action }, "PATCH")
+      if (action === "RESET_PASSWORD" && r.password) setSecret({ user: r.username, password: r.password })
+      else if (action === "RESET_WORK") setMessage(`Reset ${r.attendees?.length ?? 0} attendee${r.attendees?.length === 1 ? "" : "s"}: their lab database is empty again.`)
+      refresh()
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false); setConfirm(null)
+    }
+  }
+
+  async function previewReset(user: string) {
+    setBusy(true)
+    try {
+      const r = await postJson<any>("/api/attendees", { user, action: "PREVIEW_RESET" }, "PATCH")
+      const steps = (r.attendees ?? []).flatMap((a: any) => a.steps.filter((s: string) => s.startsWith("DROP")))
+      setConfirm({
+        title: user === "*" ? "Reset every attendee's work?" : `Reset ${user}'s work?`,
+        body: "Drops everything they built and gives them an empty lab database. Their Check my work results and Fast-forward history are cleared. Their sign-in and USER$ personal database stay.",
+        action: "RESET_WORK", user, danger: true, preview: steps,
+      })
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function resize() {
+    setBusy(true); setMessage(null)
+    try {
+      const r = await postJson<any>("/api/lab-mode", { mode: "MULTI", attendees: activeCount })
+      const failed = (r.capacity?.changes ?? []).filter((c: any) => !c.ok)
+      setMessage(`Sized for ${activeCount} attendees.${failed.length ? ` Not changed: ${failed.map((c: any) => `${c.item} (${c.error})`).join("; ")}` : ""}`)
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (changing) return <ModeWizard current={mode.data?.mode} onDone={() => { setChanging(false); refresh() }} />
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+          <div>
+            <CardTitle>Lab mode</CardTitle>
+            <CardDescription>
+              {mode.data?.mode === "MULTI" ? `Multi-user: ${activeCount} active attendee${activeCount === 1 ? "" : "s"}, each building in their own LAB_ database.`
+                : mode.data?.mode === "SINGLE" ? "Standalone: one person builds in BANKING_HOL."
+                : "Not chosen yet."}
+            </CardDescription>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {mode.data?.mode === "MULTI" ? (
+              <>
+                <Button variant="outline" size="sm" disabled={busy} onClick={resize}>Resize compute for {activeCount}</Button>
+                <Button variant="outline" size="sm" onClick={() => { setDeleteAll(false); setConfirm({
+                  title: "Switch back to standalone?",
+                  body: "One person builds in BANKING_HOL again and the shared compute goes back to its standalone size. Choose what happens to the attendees and helpers.",
+                  action: "SWITCH_SINGLE", user: "*", danger: true,
+                }) }}>Switch to standalone</Button>
+              </>
+            ) : (
+              <Button size="sm" onClick={() => setChanging(true)}><UserPlus className="h-4 w-4" />Switch to multi-user</Button>
+            )}
+          </div>
+        </CardHeader>
+      </Card>
+
+      {message && <p className="rounded-md border bg-muted/40 p-3 text-sm">{message}</p>}
+
+      {mode.data?.mode !== "MULTI" && attendees.some((a) => a.STATUS === "ACTIVE") && (
+        <div className="flex flex-wrap items-center gap-3 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">
+          <span className="flex-1">
+            <span className="font-semibold">You have {attendees.filter((a) => a.STATUS === "ACTIVE").length} active attendees, but the lab is standalone.</span>{" "}
+            Their steps and checks point at BANKING_HOL until you switch, not at their own databases.
+          </span>
+          <Button size="sm" disabled={busy} onClick={async () => {
+            setBusy(true)
+            try { await postJson("/api/lab-mode", { mode: "MULTI" }); setMessage("The lab is now multi-user.") }
+            catch (e) { setMessage(e instanceof Error ? e.message : String(e)) }
+            finally { setBusy(false); refresh() }
+          }}>Switch to multi-user now</Button>
+        </div>
+      )}
+
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+          <div>
+            <CardTitle>Attendees</CardTitle>
+            <CardDescription>Helpers see the helper console and can message attendees. Only you can add, reset or disable attendees.</CardDescription>
+          </div>
+          <div className="flex gap-2">
+            {attendees.length > 0 && <Button variant="outline" size="sm" disabled={busy} onClick={() => previewReset("*")}><RotateCcw className="h-4 w-4" />Reset everyone</Button>}
+            <ProjectorQr />
+            <SpareSeats existing={attendees.map((a) => a.USER_NAME)} onAdded={refresh} />
+            <WalkInDesk onAdded={refresh} />
+            <Button size="sm" onClick={() => setAdding((a) => !a)}><UserPlus className="h-4 w-4" />{adding ? "Close" : "Add attendees"}</Button>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {adding && (
+            <div className="rounded-lg border p-4">
+              <AttendeeImport onDone={async (n) => {
+                // adding attendees to a standalone lab makes it multi-user, as the first-run wizard does
+                if (n > 0 && mode.data?.mode !== "MULTI") {
+                  await postJson("/api/lab-mode", { mode: "MULTI" }).catch((e) => setMessage(e instanceof Error ? e.message : String(e)))
+                  setMessage("The lab is now multi-user: each attendee builds in their own database.")
+                }
+                refresh()
+              }} />
+              {mode.data?.mode !== "MULTI" && (
+                <p className="mt-3 text-xs text-muted-foreground">The lab is standalone now: adding attendees switches it to multi-user.</p>
+              )}
+            </div>
+          )}
+          {list.isPending ? <Skeleton className="h-32" /> : attendees.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No attendees added yet.</p>
+          ) : (
+            [{ title: "Helpers", rows: attendees.filter((a) => a.IS_HELPER), note: "They see the helper console and can message attendees." },
+             { title: "Attendees", rows: attendees.filter((a) => !a.IS_HELPER), note: "" }]
+              .filter((g) => g.rows.length > 0)
+              .map((g) => (
+            <div key={g.title} className="space-y-2">
+            <h3 className="text-sm font-semibold">{g.title} ({g.rows.length}){g.note && <span className="ml-2 font-normal text-muted-foreground">{g.note}</span>}</h3>
+            <Table bordered>
+              <TableHeader>
+                <TableRow><TableHead>User name</TableHead><TableHead>Name</TableHead><TableHead>Team</TableHead><TableHead>Lab database</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Actions</TableHead></TableRow>
+              </TableHeader>
+              <TableBody>
+                {g.rows.map((a) => (
+                  <TableRow key={a.USER_NAME}>
+                    <TableCell className="font-mono text-xs">{a.USER_NAME}</TableCell>
+                    <TableCell className="text-xs">{a.FIRST_NAME} {a.LAST_NAME}<div className="text-muted-foreground">{a.EMAIL}</div></TableCell>
+                    <TableCell className="text-xs">{a.TEAM || "-"}</TableCell>
+                    <TableCell className="font-mono text-xs">{a.LAB_DB}</TableCell>
+                    <TableCell className="space-x-1">
+                      <Badge variant={a.STATUS === "ACTIVE" ? "success" : "secondary"}>{a.STATUS === "ACTIVE" ? "Active" : "Disabled"}</Badge>
+                      {a.IS_HELPER && <Badge variant="outline">Helper</Badge>}
+                      {a.IS_SPARE && <Badge variant="outline">Spare, unclaimed</Badge>}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap justify-end gap-1">
+                        <Button size="sm" variant="ghost" disabled={busy} title="New one-time password" aria-label={`New one-time password for ${a.USER_NAME}`} onClick={() => setConfirm({ title: `New password for ${a.USER_NAME}?`, body: "Their current password stops working. You'll see the new one-time password once.", action: "RESET_PASSWORD", user: a.USER_NAME })}><KeyRound className="h-4 w-4" /></Button>
+                        <Button size="sm" variant="ghost" disabled={busy} title={a.IS_HELPER ? "Remove helper" : "Make helper"} aria-label={`${a.IS_HELPER ? "Remove helper" : "Make helper"}: ${a.USER_NAME}`} onClick={() => run(a.USER_NAME, a.IS_HELPER ? "HELPER_OFF" : "HELPER_ON")}><ShieldCheck className="h-4 w-4" /></Button>
+                        <Button size="sm" variant="ghost" disabled={busy} title="Reset their work" aria-label={`Reset ${a.USER_NAME}'s work`} onClick={() => previewReset(a.USER_NAME)}><RotateCcw className="h-4 w-4" /></Button>
+                        <Button size="sm" variant="ghost" disabled={busy} title={a.STATUS === "ACTIVE" ? "Disable sign-in" : "Enable sign-in"} aria-label={`${a.STATUS === "ACTIVE" ? "Disable" : "Enable"} sign-in for ${a.USER_NAME}`} onClick={() => a.STATUS === "ACTIVE"
+                          ? setConfirm({ title: `Disable ${a.USER_NAME}'s sign-in?`, body: "They are signed out and can't sign in until you enable them again. Their database and work stay.", action: "DISABLE", user: a.USER_NAME, danger: true })
+                          : run(a.USER_NAME, "ENABLE")}><UserMinus className="h-4 w-4" /></Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            </div>
+              ))
+          )}
+        </CardContent>
+      </Card>
+
+      <Dialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{confirm?.title}</DialogTitle>
+            <DialogDescription>{confirm?.body}</DialogDescription>
+          </DialogHeader>
+          {confirm?.preview && confirm.preview.length > 0 && (
+            <ul className="max-h-48 overflow-auto rounded border bg-muted/40 p-2 font-mono text-[11px]">{confirm.preview.map((s) => <li key={s}>{s}</li>)}</ul>
+          )}
+          {confirm?.action === "SWITCH_SINGLE" && attendees.length > 0 && (
+            <div className="space-y-2 text-sm">
+              <label className="flex cursor-pointer gap-2 rounded-md border p-3">
+                <input type="radio" checked={!deleteAll} onChange={() => setDeleteAll(false)} />
+                <span><span className="font-semibold">Keep them, signed out.</span> Their {attendees.length} sign-ins are disabled. Their databases and work stay, so switching back to multi-user brings them back.</span>
+              </label>
+              <label className={cn("flex cursor-pointer gap-2 rounded-md border p-3", deleteAll && "border-destructive bg-destructive/5")}>
+                <input type="radio" checked={deleteAll} onChange={() => setDeleteAll(true)} />
+                <span><span className="font-semibold text-destructive">Delete them and everything they built.</span> Removes all {attendees.length} users (helpers too), their lab databases, CoWork agents and progress. This can&apos;t be undone.</span>
+              </label>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setConfirm(null)}>Cancel</Button>
+            <Button
+              variant={confirm?.danger ? "destructive" : "default"}
+              disabled={busy}
+              onClick={async () => {
+                if (!confirm) return
+                if (confirm.action === "SWITCH_SINGLE") {
+                  setBusy(true)
+                  try {
+                    await postJson("/api/lab-mode", { mode: "SINGLE", deleteAttendees: deleteAll })
+                    setMessage(deleteAll ? "Switched to standalone. The attendees and their work are deleted." : "Switched to standalone. Attendee sign-ins are disabled; switch back to multi-user to restore them.")
+                  }
+                  catch (e) { setMessage(e instanceof Error ? e.message : String(e)) }
+                  finally { setBusy(false); setConfirm(null); refresh() }
+                } else run(confirm.user, confirm.action)
+              }}
+            >{confirm?.action === "SWITCH_SINGLE" && deleteAll ? "Delete and switch" : "Confirm"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!secret} onOpenChange={(o) => !o && setSecret(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>New one-time password for {secret?.user}</DialogTitle>
+            <DialogDescription>Shown once. They change it the first time they sign in. Share it privately.</DialogDescription>
+          </DialogHeader>
+          <p className="rounded border bg-muted/40 p-3 text-center font-mono text-base">{secret?.password}</p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => secret && navigator.clipboard.writeText(secret.password)}>Copy</Button>
+            {(() => {
+              const a = secret && attendees.find((x) => x.USER_NAME === secret.user)
+              return a?.EMAIL && secret ? (
+                <Button variant="outline" asChild><a href={welcomeMailto(a.EMAIL, { firstName: a.FIRST_NAME, username: secret.user, password: secret.password, snowsight: mode.data?.snowsightUrl ?? "", app: mode.data?.appUrl ?? "" })}><Mail className="h-4 w-4" />Email details</a></Button>
+              ) : null
+            })()}
+            <Button onClick={() => setSecret(null)}>Done</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

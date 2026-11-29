@@ -64,8 +64,9 @@ docs/           data model, ERD and column dictionary
 | [GOV3](vignettes/gov3_ai_gateway/) | AI governance with Cortex AI Gateway (+ Business Ontology concept) | Governance | 40 |
 | [GOV4](vignettes/gov4_data_request/) | UK GDPR: answer a customer's data request from tagged personal data | Governance | 40 |
 | [GOV5](vignettes/gov5_protect_at_scale/) | Protect personal data at scale: one masking policy per data type on the tag, with a coverage report | Governance | 40 |
-| [APP0](vignettes/app0_plan_an_app/) | Plan an app with Cortex Code and build its data | App Builder | 20 |
-| [APP1](vignettes/app1_fraud_investigator_app/) | Build, deploy and share a fraud investigator Streamlit app from a workspace, no Git | App Builder | 45 |
+| [APP0](vignettes/app0_plan_an_app/) | Plan an app with Cortex Code and build its data: queue, map locations, fraud network, protected evidence, semantic view | App Builder | 40 |
+| [APP1](vignettes/app1_fraud_investigator_app/) | Build, deploy and share a fraud investigator Next.js app on Snowflake App Runtime: map, network, Ask panel, evidence, no Git | App Builder | 70 |
+| [APP2](vignettes/app2_how_this_lab_is_built/) | See how this lab was built on Snowflake: content, clips and search in tables, clips described by AI from the video, your own search service and a lab assistant agent | App Builder | 35 |
 
 ### Themes
 | Theme | Where it shows up |
@@ -159,7 +160,9 @@ LAB_START='2026-12-01 09:30:00 +00:00' LAB_END='2026-12-01 13:30:00 +00:00' ./se
 
 Without them, no tasks are created; run `CALL BANKING_HOL.LAB.WAKE_LAB();` on the day. With DataOps, use [`dataops-integration/`](dataops-integration/README.md), which maps `EVENT_START_DATETIME` / `EVENT_END_DATETIME`.
 
-Then grant `HOL_PARTICIPANT` to the attendee users (`setup/03_add_participants.sql`).
+Then choose how the lab runs. The first time someone with `HOL_ADMIN` opens the Lab Companion, it asks:
+- **Just me (standalone):** one attendee per account (DataOps events, trials). Grant `HOL_PARTICIPANT` to the attendee's user.
+- **Several attendees (multi-user):** a room or hackathon shares the account. Upload the attendee list as a CSV (`first_name, last_name, email, team, helper`). Each attendee gets a sign-in with a one-time password and their own database `LAB_<USER>`, so nobody overwrites anyone else's work. Helpers (`helper = yes`) get the helper console. Set up by `setup/17_multi_user.sql`; switch modes later from **Facilitator > Admin**. Walk-ins (not on the list): in **Facilitator > Admin**, **Spare seats** makes seats WALKIN_01, WALKIN_02 and so on, and prints one card each with a QR code to the Lab Companion, the user name and a one-time password. The walk-in signs in, enrols their own MFA and gives their name on the first page (`LAB.CLAIM_SPARE`). **Add walk-in** creates a named sign-in on the spot instead. One shared projector login can't work: Snowflake requires MFA for every password sign-in, so the first person would tie it to their phone.
 
 `00` accepts the Marketplace terms for the free **Snowflake Documentation** knowledge extension (listing `GZSTZ67BY9OQ4`) and installs it as `SNOWFLAKE_DOCS_CKE`. To use a finance publisher instead (for example Investopedia), request the listing in Snowsight, then update the service name in `ai3.sql` and `ai2.sql`.
 

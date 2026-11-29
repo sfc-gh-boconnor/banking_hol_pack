@@ -44,7 +44,7 @@ const skip = (f) =>
   /\.(png|mp4|jpg|gif|pdf|gz|ico|woff2?|zip|csv)$/i.test(f) ||
   f.endsWith(".generated.json") || f === "guide/index.html"
 
-const files = [...new Set([...sh("git ls-files"), ...sh("git ls-files --others --exclude-standard"), ...sh("find media/out lab-companion/public/media -type f")])]
+const files = [...new Set([...sh("git ls-files"), ...sh("git ls-files --others --exclude-standard"), ...sh("find media/out media/clips -type f")])]
   .filter((f) => existsSync(f) && !skip(f))
 const moves = files.map((from) => ({ from, to: newPath(from) })).filter((m) => m.from !== m.to)
 const textFiles = files.filter((f) => !/\.(mp4|png)$/i.test(f) && f !== "")
