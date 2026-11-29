@@ -261,10 +261,17 @@ def run(session, rows_json):
                 session.sql(f"GRANT ROLE HOL_HELPER TO USER {q(user)}").collect()
             if status == "existing":
                 session.sql(f"ALTER USER {q(user)} SET DEFAULT_ROLE = {role} DEFAULT_NAMESPACE = {db}").collect()
-            session.sql("DELETE FROM BANKING_HOL.LAB.ATTENDEES WHERE USER_NAME = ?", params=[user.upper()]).collect()
+            # an attendee already in the list keeps what they or the facilitator set (a claimed seat's name,
+            # their status): adding them again only fills blanks, adds helper, and never turns a seat spare again
             session.sql(
-                "INSERT INTO BANKING_HOL.LAB.ATTENDEES (USER_NAME, FIRST_NAME, LAST_NAME, EMAIL, TEAM, LAB_DB, LAB_ROLE, STATUS, IS_HELPER, IS_SPARE, CREATED_BY, UPDATED_AT)"
-                " SELECT ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?, CURRENT_TIMESTAMP()",
+                "MERGE INTO BANKING_HOL.LAB.ATTENDEES t USING (SELECT ? AS USER_NAME, ? AS FIRST_NAME, ? AS LAST_NAME, ? AS EMAIL, ? AS TEAM,"
+                " ? AS LAB_DB, ? AS LAB_ROLE, ?::BOOLEAN AS IS_HELPER, ?::BOOLEAN AS IS_SPARE, ? AS CREATED_BY) s ON t.USER_NAME = s.USER_NAME"
+                " WHEN MATCHED THEN UPDATE SET FIRST_NAME = COALESCE(NULLIF(t.FIRST_NAME, ''), s.FIRST_NAME),"
+                " LAST_NAME = COALESCE(NULLIF(t.LAST_NAME, ''), s.LAST_NAME), EMAIL = COALESCE(NULLIF(t.EMAIL, ''), s.EMAIL),"
+                " TEAM = COALESCE(NULLIF(t.TEAM, ''), s.TEAM), LAB_DB = s.LAB_DB, LAB_ROLE = s.LAB_ROLE,"
+                " IS_HELPER = t.IS_HELPER OR s.IS_HELPER, IS_SPARE = t.IS_SPARE AND s.IS_SPARE, UPDATED_AT = CURRENT_TIMESTAMP()"
+                " WHEN NOT MATCHED THEN INSERT (USER_NAME, FIRST_NAME, LAST_NAME, EMAIL, TEAM, LAB_DB, LAB_ROLE, STATUS, IS_HELPER, IS_SPARE, CREATED_BY, UPDATED_AT)"
+                " VALUES (s.USER_NAME, s.FIRST_NAME, s.LAST_NAME, s.EMAIL, s.TEAM, s.LAB_DB, s.LAB_ROLE, 'ACTIVE', s.IS_HELPER, s.IS_SPARE, s.CREATED_BY, CURRENT_TIMESTAMP())",
                 params=[user.upper(), r.get("first_name", ""), r.get("last_name", ""), email, r.get("team", ""), db, role, helper, spare, me],
             ).collect()
             out.append({**res, "username": user.upper(), "password": pw, "lab_db": db, "helper": helper, "status": status, "message": message})
