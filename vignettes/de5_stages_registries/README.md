@@ -4,7 +4,7 @@
 |---|---|
 | **Persona** | Platform / Data Engineer |
 | **Time** | ~35 min |
-| **Prerequisites** | None. Step 5 lists the models from DS1, so press **Fast-forward** on DS1 first if you skipped it |
+| **Prerequisites** | None. Step 5 lists the models from DS1: if you skipped DS1, press **Fast-forward** on this page first (`setup/catchup/ds1_model.sql`) |
 
 ## Business question
 > A fraud investigator needs the police report and the phishing screenshot for one case, a regulator asks which models are in production, and an auditor asks who can reach the evidence. Can we answer all three from one governed place, without files and models scattered across shared drives?

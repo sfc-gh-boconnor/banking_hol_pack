@@ -571,7 +571,7 @@
    "title": "Know where every file, model and app lives",
    "persona": "Platform / Data Engineer",
    "minutes": 35,
-   "prerequisites": "None. Step 5 lists the models from DS1, so press **Fast-forward** on DS1 first if you skipped it",
+   "prerequisites": "None. Step 5 lists the models from DS1: if you skipped DS1, press **Fast-forward** on this page first (`setup/catchup/ds1_model.sql`)",
    "optional": "",
    "question": "A fraud investigator needs the police report and the phishing screenshot for one case, a regulator asks which models are in production, and an auditor asks who can reach the evidence. Can we answer all three from one governed place, without files and models scattered across shared drives?",
    "build": [
@@ -2888,7 +2888,7 @@
    "title": "Build and ship the fraud investigator app",
    "persona": "App Builder",
    "minutes": 70,
-   "prerequisites": "APP0 (everything in `BANKING_HOL.APPS`), or press **Fast-forward** on this page. Snowflake App Runtime (not on trial accounts). No Git account or laptop install needed.",
+   "prerequisites": "APP0 (everything in `BANKING_HOL.APPS`), or press **Fast-forward** on this page (`setup/catchup/app_foundation.sql`). Snowflake App Runtime (not on trial accounts). No Git account or laptop install needed.",
    "optional": "",
    "question": "Can someone who isn't a full-time developer turn the APP0 plan into a working, governed web app that investigators use today: a queue, a map, a network of who they're linked to, the evidence and a place to ask questions, without a Git account, a laptop install or a deployment pipeline?",
    "build": [

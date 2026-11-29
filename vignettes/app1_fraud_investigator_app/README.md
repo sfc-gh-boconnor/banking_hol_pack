@@ -4,7 +4,7 @@
 |---|---|
 | **Persona** | App Builder |
 | **Time** | ~70 min |
-| **Prerequisites** | APP0 (everything in `BANKING_HOL.APPS`), or press **Fast-forward** on this page. Snowflake App Runtime (not on trial accounts). No Git account or laptop install needed. |
+| **Prerequisites** | APP0 (everything in `BANKING_HOL.APPS`), or press **Fast-forward** on this page (`setup/catchup/app_foundation.sql`). Snowflake App Runtime (not on trial accounts). No Git account or laptop install needed. |
 
 ## Business question
 > Can someone who isn't a full-time developer turn the APP0 plan into a working, governed web app that investigators use today: a queue, a map, a network of who they're linked to, the evidence and a place to ask questions, without a Git account, a laptop install or a deployment pipeline?
