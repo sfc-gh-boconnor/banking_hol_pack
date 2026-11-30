@@ -8,7 +8,7 @@
 --   Git (READMEs, checks, pathways, use cases -> content/lab-content.json; clips in media/clips/)
 --     -> CONTENT.LOAD_CONTENT()   MERGE into MODULES, STEPS, CATCHUPS, CHECKS, DOCUMENTS; COPY FILES into MEDIA_STAGE
 --     -> AI_COMPLETE              describes each new or changed clip or image from the file itself
---     -> CONTENT.SEARCH_CHUNKS    steps, module overviews, clip descriptions, answer keys
+--     -> CONTENT.SEARCH_CHUNKS    steps, module overviews, clip descriptions, use cases, answer keys
 --     -> CONTENT.LAB_CONTENT_SEARCH (Cortex Search)
 --
 -- Git stays the master copy: edit a README, run sync-content, push, then the facilitator page's
@@ -363,19 +363,48 @@ $$;
 -- marks answer keys and catch-up scripts, which the app shows to facilitators only.
 -- -----------------------------------------------------
 CREATE OR REPLACE VIEW BANKING_HOL.CONTENT.SEARCH_CHUNKS
-    COMMENT = 'Lab content as search chunks: module overviews, steps, clip descriptions, answer keys and catch-ups'
+    COMMENT = 'Lab content as search chunks: module overviews, steps, clip descriptions, use cases, answer keys and catch-ups'
 AS
+WITH use_cases AS (
+    SELECT u.value:id::VARCHAR AS ID, u.value:title::VARCHAR AS TITLE, u.value AS V
+      FROM BANKING_HOL.CONTENT.DOCUMENTS d, LATERAL FLATTEN(d.DOC) u
+     WHERE d.DOC_KEY = 'useCases'
+),
+-- which use cases and pathways each module is part of (filter attributes on every row about that module)
+use_case_modules AS (
+    SELECT uc.ID, LISTAGG(s.value:code::VARCHAR || ' (' || s.value:why::VARCHAR || ')', '; ') WITHIN GROUP (ORDER BY s.index) AS MODULES
+      FROM use_cases uc, LATERAL FLATTEN(uc.V:steps) s
+     GROUP BY 1
+),
+module_use_cases AS (
+    SELECT s.value:code::VARCHAR AS CODE, ARRAY_AGG(DISTINCT uc.ID) AS IDS
+      FROM use_cases uc, LATERAL FLATTEN(uc.V:steps) s
+     GROUP BY 1
+),
+module_pathways AS (
+    SELECT m.value::VARCHAR AS CODE, ARRAY_AGG(DISTINCT p.key) AS NAMES
+      FROM BANKING_HOL.CONTENT.DOCUMENTS d, LATERAL FLATTEN(d.DOC) p, LATERAL FLATTEN(p.value:modules) m
+     WHERE d.DOC_KEY = 'pathways'
+     GROUP BY 1
+),
+modules AS (
+    SELECT m.*, COALESCE(mp.NAMES, ARRAY_CONSTRUCT()) AS PATHWAYS, COALESCE(mu.IDS, ARRAY_CONSTRUCT()) AS USE_CASES
+      FROM BANKING_HOL.CONTENT.MODULES m
+      LEFT JOIN module_pathways mp ON mp.CODE = m.CODE
+      LEFT JOIN module_use_cases mu ON mu.CODE = m.CODE
+)
 SELECT 'module:' || CODE AS CHUNK_ID, 'module' AS SOURCE_TYPE, 'attendee' AS AUDIENCE,
-       CODE AS MODULE_CODE, TITLE AS MODULE_TITLE, PERSONA, NULL::NUMBER AS STEP_NO,
-       CODE || ': ' || TITLE AS TITLE, NULL::VARCHAR AS MEDIA_FILE,
+       CODE AS MODULE_CODE, TITLE AS MODULE_TITLE, QUESTION AS MODULE_DESCRIPTION, PERSONA, PATHWAYS, USE_CASES,
+       NULL::NUMBER AS STEP_NO, CODE || ': ' || TITLE AS TITLE, NULL::VARCHAR AS MEDIA_FILE,
        CODE || ': ' || TITLE || CHR(10) || COALESCE(QUESTION, '') || CHR(10)
+           || 'Persona: ' || COALESCE(PERSONA, '') || CHR(10)
            || 'What you build: ' || COALESCE(ARRAY_TO_STRING(BUILD, '; '), '') || CHR(10)
            || 'Prerequisites: ' || COALESCE(PREREQUISITES, '') || CHR(10)
            || COALESCE(CHECK_TEXT, '') || CHR(10) || COALESCE(NOTE, '') AS TEXT
-  FROM BANKING_HOL.CONTENT.MODULES
+  FROM modules
 UNION ALL
 SELECT 'step:' || s.MODULE_CODE || ':' || s.STEP_NO, 'step', 'attendee',
-       s.MODULE_CODE, m.TITLE, m.PERSONA, s.STEP_NO, s.TITLE, s.MEDIA_FILE,
+       s.MODULE_CODE, m.TITLE, m.QUESTION, m.PERSONA, m.PATHWAYS, m.USE_CASES, s.STEP_NO, s.TITLE, s.MEDIA_FILE,
        s.MODULE_CODE || ' step ' || s.STEP_NO || ': ' || s.TITLE || CHR(10)
            || IFF(COALESCE(s.WHERE_TEXT, '') = '', '', 'Where: ' || s.WHERE_TEXT || CHR(10))
            || COALESCE(s.BODY, '') || CHR(10)
@@ -383,24 +412,37 @@ SELECT 'step:' || s.MODULE_CODE || ':' || s.STEP_NO, 'step', 'attendee',
            || IFF(COALESCE(s.SQL_TEXT, '') = '', '', 'SQL: ' || s.SQL_TEXT || CHR(10))
            || IFF(COALESCE(s.EXPECT, '') = '', '', 'Expect: ' || s.EXPECT)
   FROM BANKING_HOL.CONTENT.STEPS s
-  JOIN BANKING_HOL.CONTENT.MODULES m ON m.CODE = s.MODULE_CODE
+  JOIN modules m ON m.CODE = s.MODULE_CODE
 UNION ALL
 SELECT 'media:' || md.FILE_NAME, md.KIND, 'attendee',
-       md.MODULE_CODE, m.TITLE, m.PERSONA, md.STEP_NO, COALESCE(md.STEP_TITLE, md.FILE_NAME), md.FILE_NAME,
+       md.MODULE_CODE, m.TITLE, m.QUESTION, m.PERSONA, COALESCE(m.PATHWAYS, ARRAY_CONSTRUCT()), COALESCE(m.USE_CASES, ARRAY_CONSTRUCT()),
+       md.STEP_NO, COALESCE(md.STEP_TITLE, md.FILE_NAME), md.FILE_NAME,
        IFF(md.KIND = 'clip', 'Clip', 'Image')
            || IFF(md.MODULE_CODE IS NULL, '', ' for ' || md.MODULE_CODE || ' step ' || md.STEP_NO || ': ' || md.STEP_TITLE)
            || CHR(10) || COALESCE(md.CAPTION, '') || CHR(10) || COALESCE(md.DESCRIPTION, '')
   FROM BANKING_HOL.CONTENT.MEDIA md
-  LEFT JOIN BANKING_HOL.CONTENT.MODULES m ON m.CODE = md.MODULE_CODE
+  LEFT JOIN modules m ON m.CODE = md.MODULE_CODE
+UNION ALL
+-- each use case: the business question, the outcome, who it's for and the modules that build it, in order
+SELECT 'usecase:' || uc.ID, 'use_case', 'attendee',
+       NULL, NULL, uc.V:question::VARCHAR, ARRAY_TO_STRING(uc.V:roles, ', '), ARRAY_CONSTRUCT(), ARRAY_CONSTRUCT(uc.ID),
+       NULL, uc.TITLE, NULL,
+       'Use case: ' || uc.TITLE || CHR(10) || COALESCE(uc.V:business::VARCHAR, '') || CHR(10)
+           || COALESCE(uc.V:question::VARCHAR, '') || CHR(10)
+           || 'Outcome: ' || COALESCE(uc.V:outcome::VARCHAR, '') || CHR(10)
+           || 'For: ' || COALESCE(ARRAY_TO_STRING(uc.V:roles, ', '), '') || CHR(10)
+           || 'Modules: ' || COALESCE(um.MODULES, '')
+  FROM use_cases uc
+  LEFT JOIN use_case_modules um ON um.ID = uc.ID
 UNION ALL
 SELECT 'sql:' || CODE || ':' || c.index, 'answer_key', 'facilitator',
-       CODE, TITLE, PERSONA, NULL, CODE || ' answer key (' || SQL_PATH || ')', NULL, c.value::VARCHAR
-  FROM BANKING_HOL.CONTENT.MODULES,
+       CODE, TITLE, QUESTION, PERSONA, PATHWAYS, USE_CASES, NULL, CODE || ' answer key (' || SQL_PATH || ')', NULL, c.value::VARCHAR
+  FROM modules,
        LATERAL FLATTEN(SNOWFLAKE.CORTEX.SPLIT_TEXT_RECURSIVE_CHARACTER(SQL_TEXT, 'none', 1500, 200)) c
  WHERE COALESCE(SQL_TEXT, '') <> ''
 UNION ALL
 SELECT 'catchup:' || NAME || ':' || c.index, 'catchup', 'facilitator',
-       NULL, NULL, NULL, NULL, 'Fast-forward script ' || NAME || ' (' || SQL_PATH || ')', NULL, c.value::VARCHAR
+       NULL, NULL, NULL, NULL, ARRAY_CONSTRUCT(), ARRAY_CONSTRUCT(), NULL, 'Fast-forward script ' || NAME || ' (' || SQL_PATH || ')', NULL, c.value::VARCHAR
   FROM BANKING_HOL.CONTENT.CATCHUPS,
        LATERAL FLATTEN(SNOWFLAKE.CORTEX.SPLIT_TEXT_RECURSIVE_CHARACTER(SQL_TEXT, 'none', 1500, 200)) c
  WHERE COALESCE(SQL_TEXT, '') <> '';
@@ -420,11 +462,11 @@ BEGIN
     END IF;
     CREATE OR REPLACE CORTEX SEARCH SERVICE BANKING_HOL.CONTENT.LAB_CONTENT_SEARCH
         ON TEXT
-        ATTRIBUTES SOURCE_TYPE, AUDIENCE, MODULE_CODE, PERSONA
+        ATTRIBUTES SOURCE_TYPE, AUDIENCE, MODULE_CODE, PERSONA, PATHWAYS, USE_CASES
         WAREHOUSE = BANKING_WH
         TARGET_LAG = '1 day'
-        COMMENT = 'Lab Companion search: steps, module overviews, clip descriptions, answer keys (AUDIENCE facilitator)'
-        AS SELECT CHUNK_ID, SOURCE_TYPE, AUDIENCE, MODULE_CODE, MODULE_TITLE, PERSONA,
+        COMMENT = 'Lab Companion search: steps, module overviews, clip descriptions, use cases, answer keys (AUDIENCE facilitator). Filter by module, pathway (persona) or use case'
+        AS SELECT CHUNK_ID, SOURCE_TYPE, AUDIENCE, MODULE_CODE, MODULE_TITLE, MODULE_DESCRIPTION, PERSONA, PATHWAYS, USE_CASES,
                   STEP_NO::VARCHAR AS STEP_NO, TITLE, MEDIA_FILE, TEXT
              FROM BANKING_HOL.CONTENT.SEARCH_CHUNKS;
     GRANT USAGE ON CORTEX SEARCH SERVICE BANKING_HOL.CONTENT.LAB_CONTENT_SEARCH TO ROLE HOL_PARTICIPANT;

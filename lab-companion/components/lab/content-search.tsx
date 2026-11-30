@@ -5,12 +5,12 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
-import { BookOpen, Code2, Film, Image as ImageIcon, ListChecks, Loader2, Search, FastForward } from "lucide-react"
+import { BookOpen, Briefcase, Code2, Film, Image as ImageIcon, ListChecks, Loader2, Search, FastForward, X } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { mediaUrl, isClip } from "@/components/lab/step-media"
-import type { SearchHit, SourceType } from "@/lib/content-search"
+import type { SearchFacets, SearchHit, SourceType } from "@/lib/content-search"
 import { cn } from "@/lib/utils"
 
 type Result = { hits: SearchHit[]; mode: "cortex" | "keyword" | null; facilitator: boolean }
@@ -18,13 +18,15 @@ type Result = { hits: SearchHit[]; mode: "cortex" | "keyword" | null; facilitato
 const TYPES: Record<SourceType, { label: string; icon: typeof Search }> = {
   step: { label: "Step", icon: ListChecks },
   module: { label: "Module", icon: BookOpen },
+  use_case: { label: "Use case", icon: Briefcase },
   clip: { label: "Clip", icon: Film },
   image: { label: "Diagram", icon: ImageIcon },
   answer_key: { label: "Answer key", icon: Code2 },
   catchup: { label: "Fast-forward", icon: FastForward },
 }
-const FILTERS = { all: "Everything", step: "Steps", clip: "Clips", module: "Modules", answer_key: "Answer keys", catchup: "Fast-forwards" } as const
+const FILTERS = { all: "Everything", step: "Steps", clip: "Clips", module: "Modules", use_case: "Use cases", answer_key: "Answer keys", catchup: "Fast-forwards" } as const
 const FACILITATOR_ONLY = new Set(["answer_key", "catchup"])
+const SELECT = "h-8 max-w-[14rem] rounded-md border bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
 
 const EXAMPLES = ["Where do I switch a map to H3 hexagons?", "Build an agent with a search tool", "Who left the bank and why"]
 
@@ -41,6 +43,9 @@ export function ContentSearch() {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState("")
   const [type, setType] = useState<SourceType | "all">("all")
+  const [module, setModule] = useState("")
+  const [pathway, setPathway] = useState("")
+  const [useCase, setUseCase] = useState("")
   const [shortcut, setShortcut] = useState("Ctrl K")
   const q = useDebounced(text.trim(), 350)
 
@@ -64,18 +69,30 @@ export function ContentSearch() {
   }, [open])
 
   const search = useQuery<Result>({
-    queryKey: ["content-search", q, type],
+    queryKey: ["content-search", q, type, module, pathway, useCase],
     enabled: open && q.length >= 2,
     staleTime: 60_000,
     queryFn: async () => {
       const params = new URLSearchParams({ q })
       if (type !== "all") params.set("type", type)
+      if (module) params.set("module", module)
+      if (pathway) params.set("pathway", pathway)
+      if (useCase) params.set("useCase", useCase)
       const r = await fetch(`/api/search?${params}`)
       if (!r.ok) throw new Error((await r.json()).error ?? "Search failed")
       return r.json()
     },
   })
   const facilitator = search.data?.facilitator ?? false
+  const facets = useQuery<SearchFacets>({
+    queryKey: ["search-facets"],
+    enabled: open,
+    staleTime: 10 * 60_000,
+    queryFn: async () => (await fetch("/api/search?facets=1")).json(),
+  })
+  const f = facets.data
+  const narrowed = !!(module || pathway || useCase)
+  const useCaseTitle = (id: string) => f?.useCases?.find((u) => u.id === id)?.title ?? id
 
   return (
     <>
@@ -94,7 +111,7 @@ export function ContentSearch() {
           <DialogHeader>
             <DialogTitle>Search the lab</DialogTitle>
             <DialogDescription>
-              Every module, step, prompt and clip, in plain English. Clips are found by what they show.
+              Every module, step, prompt, clip and use case, in plain English. Narrow it to a module, a persona or a use case.
             </DialogDescription>
           </DialogHeader>
           <input
@@ -116,6 +133,27 @@ export function ContentSearch() {
               </button>
             ))}
           </div>
+          {f && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <select value={module} onChange={(e) => setModule(e.target.value)} aria-label="Filter by module" className={SELECT}>
+                <option value="">Any module</option>
+                {(f.modules ?? []).map((m) => <option key={m.code} value={m.code}>{m.code}: {m.title}</option>)}
+              </select>
+              <select value={pathway} onChange={(e) => setPathway(e.target.value)} aria-label="Filter by persona" className={SELECT}>
+                <option value="">Any persona</option>
+                {(f.pathways ?? []).map((p) => <option key={p} value={p}>{p}</option>)}
+              </select>
+              <select value={useCase} onChange={(e) => setUseCase(e.target.value)} aria-label="Filter by use case" className={SELECT}>
+                <option value="">Any use case</option>
+                {(f.useCases ?? []).map((u) => <option key={u.id} value={u.id}>{u.title}</option>)}
+              </select>
+              {narrowed && (
+                <button onClick={() => { setModule(""); setPathway(""); setUseCase("") }} className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground hover:bg-muted">
+                  <X className="size-3" />Clear
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="max-h-[55vh] space-y-2 overflow-y-auto pr-1">
             {q.length < 2 && (
@@ -152,9 +190,16 @@ export function ContentSearch() {
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge variant="outline" className="gap-1 text-[10px]"><T.icon className="size-3" />{T.label}</Badge>
                       {h.module && <span className="text-xs font-semibold text-muted-foreground">{h.module}{h.step ? ` · step ${h.step}` : ""}</span>}
+                      {h.pathways.slice(0, 2).map((p) => <span key={p} className="rounded bg-muted px-1.5 text-[10px] text-muted-foreground">{p}</span>)}
                     </div>
                     <div className="font-medium">{h.title}</div>
+                    {h.moduleDescription && h.type !== "use_case" && h.type !== "module" && (
+                      <p className="line-clamp-1 text-[11px] italic text-muted-foreground">{h.moduleTitle}: {h.moduleDescription}</p>
+                    )}
                     <p className="line-clamp-2 text-xs text-muted-foreground">{h.snippet}</p>
+                    {h.useCases.length > 0 && h.type !== "use_case" && (
+                      <p className="text-[10px] text-muted-foreground">Use case{h.useCases.length === 1 ? "" : "s"}: {h.useCases.slice(0, 3).map(useCaseTitle).join(" · ")}</p>
+                    )}
                   </div>
                 </Link>
               )
