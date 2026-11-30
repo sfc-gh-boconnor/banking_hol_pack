@@ -53,6 +53,8 @@ BEGIN
       IF (have = 0) THEN
         EXECUTE IMMEDIATE 'ALTER MODEL {{ LAB_DB }}.ML.' || :m || ' ADD VERSION ' || :v || ' FROM MODEL BANKING_HOL.ML_REFERENCE.' || :m || ' VERSION ' || :v;
       END IF;
+      -- a copied version doesn't keep its comment: say what it is (DS3/DS4 and the ds4_calibrated check read it)
+      EXECUTE IMMEDIATE 'ALTER MODEL {{ LAB_DB }}.ML.' || :m || ' MODIFY VERSION ' || :v || ' SET COMMENT = ''Calibrated attrition model (DS4 challenger)''';
     ELSE
       EXECUTE IMMEDIATE 'CREATE MODEL {{ LAB_DB }}.ML.' || :m || ' WITH VERSION ' || :v || ' FROM MODEL BANKING_HOL.ML_REFERENCE.' || :m || ' VERSION ' || :v;
       IF (d) THEN
