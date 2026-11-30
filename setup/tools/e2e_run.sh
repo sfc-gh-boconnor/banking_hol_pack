@@ -15,7 +15,11 @@ mkdir -p "$OUT"
 cd "$ROOT"
 
 ROLE=HOL_PARTICIPANT
-[[ -n "${E2E_USER:-}" ]] && ROLE="HOL_U_$(echo "$E2E_USER" | tr 'a-z' 'A-Z' | sed -E 's/[^A-Z0-9_]+/_/g; s/^_+|_+$//g')"
+DB=BANKING_HOL
+if [[ -n "${E2E_USER:-}" ]]; then
+  KEY="$(echo "$E2E_USER" | tr 'a-z' 'A-Z' | sed -E 's/[^A-Z0-9_]+/_/g; s/^_+|_+$//g')"
+  ROLE="HOL_U_$KEY"; DB="LAB_$KEY"
+fi
 PRE="USE ROLE $ROLE; USE SECONDARY ROLES NONE; USE WAREHOUSE BANKING_WH;"
 scope() {  # standalone: as written; multi-user: the attendee's own database and role
   if [[ -n "${E2E_USER:-}" ]]; then node --experimental-strip-types setup/tools/scope_for_user.ts "$E2E_USER" --module "$1"; else cat; fi
@@ -39,7 +43,7 @@ for m in "${ORDER[@]}"; do
   log="$OUT/$m.log"; : > "$log"; t0=$SECONDS; errs=0
   for f in $(files_for "$m"); do
     [[ -f "$f" ]] || { echo "MISSING $f" >> "$log"; errs=$((errs+1)); continue; }
-    { echo "$PRE"; bash setup/tools/render_catchup.sh "$f" | scope "$m"; } > "$OUT/$m.$(basename "$f")"
+    { echo "$PRE"; bash setup/tools/render_catchup.sh "$f" "$DB" "$ROLE" | scope "$m"; } > "$OUT/$m.$(basename "$f")"
     echo "### $f" >> "$log"
     snow sql -c "$CONN" --enable-templating NONE -f "$OUT/$m.$(basename "$f")" >> "$log" 2>&1
     errs=$(grep -c "─ Error" "$log")

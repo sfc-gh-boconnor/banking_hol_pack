@@ -23,7 +23,7 @@ export const BUILD_SCHEMAS = ["ANALYTICS", "AGENTS", "APPS", "GOVERNANCE", "ML",
 
 /** Provisioned objects that live in build schemas: they stay in BANKING_HOL for everyone. */
 export const SHARED_OBJECTS = [
-  "ANALYTICS.BANKING_DBT", "ANALYTICS.BASEMAP_NETWORK_RULE", "ANALYTICS.HOL_NOTEBOOK_EGRESS_RULE",
+  "ANALYTICS.BASEMAP_NETWORK_RULE", "ANALYTICS.HOL_NOTEBOOK_EGRESS_RULE",
   "ANALYTICS.PYPI_NETWORK_RULE", "ML.JOB_STAGE", "REALTIME.HOL_PG_INGRESS_RULE", "REALTIME.PG_ADMIN_SECRET",
   "SPARK_LAB.PAYMENT_STATUS_UPDATES",
 ]
@@ -80,8 +80,9 @@ export function scopeText(text: string, ns: LabNamespace): string {
   }
   // 3. SHOW SCHEMAS LIKE '<build schema>' IN DATABASE BANKING_HOL
   out = out.replace(new RegExp(`(LIKE\\s+'(?:${SCHEMA_ALT})'\\s+IN\\s+DATABASE\\s+)BANKING_HOL\\b`, "gi"), `$1${ns.db}`)
-  // 4. dbt (DE1/DE2): the shared project builds the attendee's models in their database
-  out = out.replace(/(EXECUTE\s+DBT\s+PROJECT\s+BANKING_HOL\.ANALYTICS\.BANKING_DBT\s+ARGS\s*=\s*')([a-z ]+)'/gi, `$1$2 --vars "{lab_db: ${ns.db}}"'`)
+  // 4. dbt (DE1/DE2): the attendee's own copy of the project (LAB_<USER>.ANALYTICS.BANKING_DBT, rewritten by
+  //    rule 1) builds into their database: the lab_db var tells its generate_database_name macro which one
+  out = out.replace(/(EXECUTE\s+DBT\s+PROJECT\s+[A-Z0-9_]+\.ANALYTICS\.BANKING_DBT\s+ARGS\s*=\s*')([a-z ]+)'/gi, `$1$2 --vars "{lab_db: ${ns.db}}"'`)
   // 5. CoWork agents share one schema: each attendee's has their suffix
   out = out.replace(new RegExp(`\\b(${COWORK_AGENTS.join("|")})\\b(?!_)`, "g"), `$1${ns.suffix}`)
   // 6. the role attendees build as

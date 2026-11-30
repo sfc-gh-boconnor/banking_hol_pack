@@ -9,6 +9,7 @@ import re
 import pandas as pd
 from snowflake.ml.experiment import ExperimentTracking
 
+# the database the catch-up is working in (USE SCHEMA <LAB_DB>.ML first): BANKING_HOL, or LAB_<USER>
 DB, SCHEMA = "BANKING_HOL", "ML"
 
 
@@ -21,6 +22,8 @@ def _typed(v):
 
 
 def main(session, catchup):
+    global DB
+    DB = (session.get_current_database() or DB).strip('"')
     rows = session.sql(
         "SELECT EXPERIMENT, RUN_NAME, KIND, NAME, VALUE FROM BANKING_HOL.ML_REFERENCE.EXPERIMENT_RUNS WHERE CATCHUP = ?",
         params=[catchup],

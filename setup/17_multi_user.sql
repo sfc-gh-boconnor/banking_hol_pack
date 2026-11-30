@@ -39,6 +39,10 @@ GRANT USAGE ON DATABASE BANKING_HOL TO ROLE HOL_LAB_OPS;
 GRANT USAGE, CREATE PROCEDURE ON SCHEMA BANKING_HOL.LAB TO ROLE HOL_LAB_OPS;
 GRANT USAGE ON DATABASE SNOWFLAKE_INTELLIGENCE TO ROLE HOL_LAB_OPS;
 GRANT USAGE ON SCHEMA SNOWFLAKE_INTELLIGENCE.AGENTS TO ROLE HOL_LAB_OPS;
+-- each attendee's own copy of the dbt project (DE1) comes from the lab repo
+GRANT USAGE ON DATABASE BANKING_HOL_SETUP TO ROLE HOL_LAB_OPS;
+GRANT USAGE ON SCHEMA BANKING_HOL_SETUP.PUBLIC TO ROLE HOL_LAB_OPS;
+GRANT READ ON GIT REPOSITORY BANKING_HOL_SETUP.PUBLIC.HOL_REPO TO ROLE HOL_LAB_OPS;
 -- compute pools: only the ones this account has (NOTEBOOK_POOL comes from the event platform)
 EXECUTE IMMEDIATE $$
 DECLARE
@@ -189,6 +193,13 @@ def exists(session, sql):
     return len(session.sql(sql).collect()) > 0
 
 
+def ensure_dbt(session, db, role):
+    # DE1's dbt project, the attendee's own: the shared one runs as HOL_PARTICIPANT, which can't build into LAB_<USER>
+    session.sql(f"CREATE DBT PROJECT IF NOT EXISTS {db}.ANALYTICS.BANKING_DBT FROM '@BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/dbt'"
+                " COMMENT = 'Banking HOL dbt project (this attendee''s copy)'").collect()
+    session.sql(f"GRANT OWNERSHIP ON DBT PROJECT {db}.ANALYTICS.BANKING_DBT TO ROLE {role} COPY CURRENT GRANTS").collect()
+
+
 def grant_restricted(session, db, restricted):
     session.sql(f"GRANT USAGE ON DATABASE {db} TO ROLE {restricted}").collect()
     for s in SCHEMAS:
@@ -215,6 +226,10 @@ def ensure_lab(session, user, k):
     run(f"GRANT ROLE {restricted} TO ROLE {role}")
     run(f"GRANT ROLE {restricted} TO ROLE HOL_ADMIN")
     grant_restricted(session, db, restricted)
+    try:
+        ensure_dbt(session, db, role)
+    except Exception:
+        pass  # no lab repo or dbt projects in this account: only DE1/DE2 need it
     # APP1: the attendee's app (owned by their role) reads its own APPS schema with caller's rights
     for g in (f"CALLER USAGE ON DATABASE {db}", f"CALLER USAGE ON SCHEMA {db}.APPS",
               f"INHERITED CALLER SELECT ON ALL TABLES IN SCHEMA {db}.APPS",
@@ -275,15 +290,15 @@ def run(session, rows_json):
                 session.sql(f"GRANT ROLE HOL_HELPER TO USER {q(user)}").collect()
             if status == "existing":
                 session.sql(f"ALTER USER {q(user)} SET DEFAULT_ROLE = {role} DEFAULT_NAMESPACE = {db}").collect()
-            # an attendee already in the list keeps what they or the facilitator set (a claimed seat's name,
-            # their status): adding them again only fills blanks, adds helper, and never turns a seat spare again
+            # an attendee already in the list keeps what they or the facilitator set (a claimed seat's name, their
+            # status, whether the seat is still spare): adding them again only fills blanks and can add helper
             session.sql(
                 "MERGE INTO BANKING_HOL.LAB.ATTENDEES t USING (SELECT ? AS USER_NAME, ? AS FIRST_NAME, ? AS LAST_NAME, ? AS EMAIL, ? AS TEAM,"
                 " ? AS LAB_DB, ? AS LAB_ROLE, ?::BOOLEAN AS IS_HELPER, ?::BOOLEAN AS IS_SPARE, ? AS CREATED_BY) s ON t.USER_NAME = s.USER_NAME"
                 " WHEN MATCHED THEN UPDATE SET FIRST_NAME = COALESCE(NULLIF(t.FIRST_NAME, ''), s.FIRST_NAME),"
                 " LAST_NAME = COALESCE(NULLIF(t.LAST_NAME, ''), s.LAST_NAME), EMAIL = COALESCE(NULLIF(t.EMAIL, ''), s.EMAIL),"
                 " TEAM = COALESCE(NULLIF(t.TEAM, ''), s.TEAM), LAB_DB = s.LAB_DB, LAB_ROLE = s.LAB_ROLE,"
-                " IS_HELPER = t.IS_HELPER OR s.IS_HELPER, IS_SPARE = t.IS_SPARE AND s.IS_SPARE, UPDATED_AT = CURRENT_TIMESTAMP()"
+                " IS_HELPER = t.IS_HELPER OR s.IS_HELPER, UPDATED_AT = CURRENT_TIMESTAMP()"
                 " WHEN NOT MATCHED THEN INSERT (USER_NAME, FIRST_NAME, LAST_NAME, EMAIL, TEAM, LAB_DB, LAB_ROLE, STATUS, IS_HELPER, IS_SPARE, CREATED_BY, UPDATED_AT)"
                 " VALUES (s.USER_NAME, s.FIRST_NAME, s.LAST_NAME, s.EMAIL, s.TEAM, s.LAB_DB, s.LAB_ROLE, 'ACTIVE', s.IS_HELPER, s.IS_SPARE, s.CREATED_BY, CURRENT_TIMESTAMP())",
                 params=[user.upper(), r.get("first_name", ""), r.get("last_name", ""), email, r.get("team", ""), db, role, helper, spare, me],
@@ -401,6 +416,8 @@ def run(session, user_name, dry_run):
         restricted = "HOL_R_" + db[len("LAB_"):]
         todo.append(f"GRANT USAGE ON DATABASE {db} TO ROLE {restricted}")
         todo += [f"GRANT USAGE ON SCHEMA {db}.{s} TO ROLE {restricted}" for s in SCHEMAS]
+        todo.append(f"CREATE DBT PROJECT IF NOT EXISTS {db}.ANALYTICS.BANKING_DBT FROM '@BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/dbt'")
+        todo.append(f"GRANT OWNERSHIP ON DBT PROJECT {db}.ANALYTICS.BANKING_DBT TO ROLE {role} COPY CURRENT GRANTS")
         if not dry_run:
             for s in todo:
                 session.sql(s).collect()

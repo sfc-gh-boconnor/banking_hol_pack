@@ -25,7 +25,8 @@ describe("lab-scope (multi-user lab namespaces)", () => {
     )
     expect(out).toContain(`${ns.db}.ANALYTICS.MART_X`)
     expect(out).toContain("BANKING_HOL.RAW_DATA.PAYMENTS")
-    expect(out).toContain(`BANKING_HOL.ANALYTICS.BANKING_DBT ARGS = 'build --vars "{lab_db: ${ns.db}}"'`)
+    // each attendee runs their own copy of the dbt project, building into their own database
+    expect(out).toContain(`${ns.db}.ANALYTICS.BANKING_DBT ARGS = 'build --vars "{lab_db: ${ns.db}}"'`)
     expect(out).toContain("BANKING_HOL.SPARK_LAB.PAYMENT_STATUS_UPDATES")
     expect(out).toContain("@BANKING_HOL.ML.JOB_STAGE")
     expect(out).toContain(`${ns.db}.ML.RB_CHURN_FEATURES`)
@@ -49,7 +50,7 @@ describe("lab-scope (multi-user lab namespaces)", () => {
   it("rewrites every check that names a build schema, and nothing else in BANKING_HOL", () => {
     for (const c of all) {
       const out = scopeText(c.sql, ns)
-      expect(out, c.id).not.toMatch(/\bBANKING_HOL\.(ANALYTICS|AGENTS|APPS|GOVERNANCE|ML|REALTIME|SEARCH_LAB)\.(?!BANKING_DBT|JOB_STAGE|PG_ADMIN_SECRET|HOL_PG_INGRESS_RULE|[A-Z_]*NETWORK_RULE|HOL_NOTEBOOK_EGRESS_RULE)/)
+      expect(out, c.id).not.toMatch(/\bBANKING_HOL\.(ANALYTICS|AGENTS|APPS|GOVERNANCE|ML|REALTIME|SEARCH_LAB)\.(?!JOB_STAGE|PG_ADMIN_SECRET|HOL_PG_INGRESS_RULE|[A-Z_]*NETWORK_RULE|HOL_NOTEBOOK_EGRESS_RULE)/)
       expect(out, c.id).not.toMatch(/IN SCHEMA BANKING_HOL\.(ANALYTICS|AGENTS|APPS|GOVERNANCE|ML|REALTIME|SEARCH_LAB)\b/)
     }
   })

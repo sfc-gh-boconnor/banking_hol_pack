@@ -13,7 +13,7 @@ Run it as a batch job:
   EXECUTE CODE BUNDLE FROM '@BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/vignettes/de4_spark_on_snowflake'
     ENTRYPOINT = 'de4_pipeline.py' ARGUMENTS = ('--schema', 'BANKING_HOL.SPARK_LAB') ...
 Arguments:
-  --schema   where the feed lives and the outputs are written
+  --schema   where the outputs are written (the feed is read from BANKING_HOL.SPARK_LAB)
   --source   the feed table (default PAYMENT_STATUS_UPDATES). Pass a wrong name to see a failed run.
   --app-name the name shown in Snowsight > Monitoring > Spark
 """
@@ -25,6 +25,7 @@ from snowflake.snowpark_connect import init_spark_session
 
 VALID = ["PROCESSING", "COMPLETED", "FAILED", "RETURNED"]
 PAYMENTS = "BANKING_HOL.RAW_DATA.PAYMENTS"  # Iceberg, published in setup 02
+FEED_SCHEMA = "BANKING_HOL.SPARK_LAB"  # the status feed is shared, even when outputs go to an attendee's LAB_<USER>
 
 
 def main() -> None:
@@ -38,7 +39,7 @@ def main() -> None:
     out = lambda t: f"{a.schema}.{t}"  # noqa: E731
 
     # 1. bronze and the Iceberg payments
-    feed = spark.table(out(a.source))
+    feed = spark.table(a.source if "." in a.source else f"{FEED_SCHEMA}.{a.source}")
     payments = spark.table(PAYMENTS).select("PAYMENT_ID", "PAYMENT_TYPE", "AMOUNT", "CURRENCY", "PAYMENT_DATE",
                                             F.col("STATUS").alias("SOURCE_STATUS"))
 
