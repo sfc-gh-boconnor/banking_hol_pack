@@ -452,7 +452,8 @@ def run(session, attendees):
     n = max(1, int(attendees or 1))
     plan = [
         ("BANKING_WH clusters", f"ALTER WAREHOUSE BANKING_WH SET MIN_CLUSTER_COUNT = 1 MAX_CLUSTER_COUNT = {min(5, max(1, math.ceil(n / 10)))} SCALING_POLICY = 'STANDARD'"),
-        ("NOTEBOOK_POOL nodes", f"ALTER COMPUTE POOL NOTEBOOK_POOL SET MAX_NODES = {max(2, math.ceil(n / 3))}"),
+        # every Workspace notebook session takes a whole node: one per attendee, plus the facilitator and a helper
+        ("NOTEBOOK_POOL nodes", f"ALTER COMPUTE POOL NOTEBOOK_POOL SET MAX_NODES = {n + 2}"),
         ("DS_TRAINING_POOL nodes", f"ALTER COMPUTE POOL DS_TRAINING_POOL SET MAX_NODES = {max(1, math.ceil(n / 8))}"),
         ("HOL_COMPUTE_POOL_CPU nodes", f"ALTER COMPUTE POOL HOL_COMPUTE_POOL_CPU SET MAX_NODES = {max(10, math.ceil(n / 2))}"),
     ]
