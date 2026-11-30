@@ -28,13 +28,14 @@ export async function setLabMode(mode: LabMode, by: string): Promise<void> {
 /** Where this user builds. The facilitator (not an attendee) and every standalone user: BANKING_HOL. */
 export async function namespaceOf(user: string): Promise<LabNamespace> {
   if ((await getLabMode()) !== "MULTI") return SHARED_NAMESPACE
-  const [row] = await querySnowflake(
-    `SELECT LAB_DB, LAB_ROLE FROM BANKING_HOL.LAB.ATTENDEES WHERE USER_NAME = ? AND STATUS = 'ACTIVE'`,
-    { binds: [user.toUpperCase()] },
-  )
+  const sql = (pool: boolean) =>
+    `SELECT LAB_DB, LAB_ROLE${pool ? ", NOTEBOOK_POOL" : ""} FROM BANKING_HOL.LAB.ATTENDEES WHERE USER_NAME = ? AND STATUS = 'ACTIVE'`
+  const binds = [user.toUpperCase()]
+  // NOTEBOOK_POOL arrived later: an account set up before it has no such column
+  const [row] = await querySnowflake(sql(true), { binds }).catch(() => querySnowflake(sql(false), { binds }))
   if (!row?.LAB_DB) return SHARED_NAMESPACE
   const db = String(row.LAB_DB)
-  return { db, role: String(row.LAB_ROLE), suffix: db.replace(/^LAB/, "") }
+  return { db, role: String(row.LAB_ROLE), suffix: db.replace(/^LAB/, ""), notebookPool: row.NOTEBOOK_POOL ? String(row.NOTEBOOK_POOL) : undefined }
 }
 
 /** Where a module's steps and checks point for this user: a shared module (DE3) always uses BANKING_HOL. */

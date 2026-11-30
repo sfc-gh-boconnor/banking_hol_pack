@@ -4,17 +4,21 @@
 //   node --experimental-strip-types setup/tools/scope_for_user.ts <USER> --checks > checks.json
 // --checks exports every module's checks from content/lab-content.json, scoped the same way, in the
 // shape setup/tools/e2e_checks.py reads. Shared modules (DE3) keep the BANKING_HOL names, as in the app.
+// --pool NOTEBOOK_POOL_2: the attendee's notebook pool (LAB.ATTENDEES.NOTEBOOK_POOL), for attendees past the first 100.
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { namespaceFor, scopeText, SHARED_MODULES, SHARED_NAMESPACE } from "../../lab-companion/lib/lab-scope.ts"
 
-const [user, mode] = process.argv.slice(2)
+const argv = process.argv.slice(2)
+const poolAt = argv.indexOf("--pool")
+const pool = poolAt >= 0 ? argv.splice(poolAt, 2)[1] : undefined
+const [user, mode, moduleArg] = argv
 if (!user) {
-  console.error("Usage: scope_for_user.ts <USER> [--checks | --module <CODE>] < in.sql")
+  console.error("Usage: scope_for_user.ts <USER> [--checks | --module <CODE>] [--pool <POOL>] < in.sql")
   process.exit(1)
 }
-const ns = namespaceFor(user)
+const ns = { ...namespaceFor(user), notebookPool: pool }
 
 if (mode === "--checks") {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
@@ -30,7 +34,7 @@ if (mode === "--checks") {
   )
   process.stdout.write(JSON.stringify(out, null, 1))
 } else {
-  const module = mode === "--module" ? (process.argv[4] ?? "").toUpperCase() : ""
+  const module = mode === "--module" ? (moduleArg ?? "").toUpperCase() : ""
   const sql = fs.readFileSync(0, "utf8")
   process.stdout.write(scopeText(sql, SHARED_MODULES[module] ? SHARED_NAMESPACE : ns))
 }

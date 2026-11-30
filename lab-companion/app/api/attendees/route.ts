@@ -15,11 +15,12 @@ const ACTIONS = ["RESET_PASSWORD", "DISABLE", "ENABLE", "HELPER_ON", "HELPER_OFF
 
 export async function GET() {
   if (!(await isLabHelper())) return Response.json({ error: "Helpers and facilitators only" }, { status: 403 })
+  const sql = (pool: boolean) =>
+    `SELECT USER_NAME, FIRST_NAME, LAST_NAME, EMAIL, TEAM, LAB_DB, STATUS, IS_HELPER, IS_SPARE,${pool ? " NOTEBOOK_POOL," : ""} CREATED_AT::VARCHAR AS CREATED_AT
+     FROM BANKING_HOL.LAB.ATTENDEES ORDER BY TEAM NULLS LAST, USER_NAME`
   try {
-    const rows = await querySnowflake(
-      `SELECT USER_NAME, FIRST_NAME, LAST_NAME, EMAIL, TEAM, LAB_DB, STATUS, IS_HELPER, IS_SPARE, CREATED_AT::VARCHAR AS CREATED_AT
-       FROM BANKING_HOL.LAB.ATTENDEES ORDER BY TEAM NULLS LAST, USER_NAME`,
-    )
+    // NOTEBOOK_POOL arrived later: an account whose setup/17 predates it has no such column
+    const rows = await querySnowflake(sql(true)).catch(() => querySnowflake(sql(false)))
     return Response.json({ attendees: rows })
   } catch (e) {
     return Response.json({ error: e instanceof Error ? e.message : "Failed to list attendees" }, { status: 500 })
@@ -38,7 +39,10 @@ export async function POST(req: Request) {
   })
   try {
     const result = await callVariant("CALL BANKING_HOL.LAB.ADD_ATTENDEES(?)", [JSON.stringify(clean)])
-    return Response.json(result, { headers: NO_STORE })
+    // resize for the new count: a new notebook pool's nodes, walk-ins and spare seats included
+    const [active] = await querySnowflake("SELECT COUNT(*) AS N FROM BANKING_HOL.LAB.ATTENDEES WHERE STATUS = 'ACTIVE'").catch(() => [{ N: 0 }])
+    const capacity = await callVariant("CALL BANKING_HOL.LAB.APPLY_CAPACITY(?)", [Math.max(1, Number(active?.N) || 1)]).catch(() => null)
+    return Response.json({ ...result, capacityWarnings: capacity?.warnings ?? [] }, { headers: NO_STORE })
   } catch (e) {
     console.error(new Date().toISOString(), "[attendees] add failed") // no details: the input names people
     return Response.json({ error: e instanceof Error ? e.message : "Failed to add attendees" }, { status: 500, headers: NO_STORE })

@@ -70,4 +70,15 @@ describe("lab-scope (multi-user lab namespaces)", () => {
   it("fills catch-up templates in standalone content too", () => {
     expect(scopeDeep({ sql: "USE SCHEMA {{ LAB_DB }}.ML;" }, SHARED_NAMESPACE).sql).toBe("USE SCHEMA BANKING_HOL.ML;")
   })
+
+  it("names the attendee's own notebook pool, and leaves the first pool's text as the screenshots show", () => {
+    const step = "| **Compute pool** | **NOTEBOOK_POOL** (change it from HOL_COMPUTE_POOL_CPU) |\nNOTEBOOK_POOL, 1 hour; NOTEBOOK_POOL_SIZE"
+    expect(scopeText(step, ns)).toBe(step)
+    expect(scopeText(step, { ...ns, notebookPool: "NOTEBOOK_POOL" })).toBe(step)
+    expect(scopeText(step, { ...ns, notebookPool: "NOTEBOOK_POOL_2" })).toBe(
+      "| **Compute pool** | **NOTEBOOK_POOL_2** (change it from HOL_COMPUTE_POOL_CPU) |\nNOTEBOOK_POOL_2, 1 hour; NOTEBOOK_POOL_SIZE",
+    )
+    const twice = scopeText(scopeText(step, { ...ns, notebookPool: "NOTEBOOK_POOL_2" }), { ...ns, notebookPool: "NOTEBOOK_POOL_2" })
+    expect(twice).toContain("**NOTEBOOK_POOL_2**") // idempotent
+  })
 })

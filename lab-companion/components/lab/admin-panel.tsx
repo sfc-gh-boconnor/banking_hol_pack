@@ -10,13 +10,14 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Skeleton } from "@/components/ui/skeleton"
 import { AttendeeImport } from "@/components/lab/attendee-import"
+import { ComputeCard } from "@/components/lab/compute-card"
 import { ModeWizard } from "@/components/lab/lab-mode-gate"
 import { ProjectorQr, SpareSeats, WalkInDesk } from "@/components/lab/walk-in-desk"
 import { postJson, useLabMode } from "@/components/lab/use-lab-mode"
 import { cn } from "@/lib/utils"
 import { welcomeMailto } from "@/lib/welcome-email"
 
-type Attendee = { USER_NAME: string; FIRST_NAME: string; LAST_NAME: string; EMAIL: string; TEAM: string; LAB_DB: string; STATUS: string; IS_HELPER: boolean; IS_SPARE?: boolean }
+type Attendee = { USER_NAME: string; FIRST_NAME: string; LAST_NAME: string; EMAIL: string; TEAM: string; LAB_DB: string; STATUS: string; IS_HELPER: boolean; IS_SPARE?: boolean; NOTEBOOK_POOL?: string | null }
 type Confirm = { title: string; body: string; action: string; user: string; danger?: boolean; preview?: string[] }
 
 export function AdminPanel() {
@@ -40,7 +41,7 @@ export function AdminPanel() {
   })
   const attendees = list.data?.attendees ?? []
   const activeCount = attendees.filter((a) => a.STATUS === "ACTIVE" && !a.IS_HELPER).length
-  const refresh = () => { qc.invalidateQueries({ queryKey: ["attendees"] }); qc.invalidateQueries({ queryKey: ["lab-mode"] }) }
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["attendees"] }); qc.invalidateQueries({ queryKey: ["lab-mode"] }); qc.invalidateQueries({ queryKey: ["capacity"] }) }
 
   async function run(user: string, action: string) {
     setBusy(true); setMessage(null)
@@ -79,6 +80,7 @@ export function AdminPanel() {
       const r = await postJson<any>("/api/lab-mode", { mode: "MULTI", attendees: activeCount })
       const failed = (r.capacity?.changes ?? []).filter((c: any) => !c.ok)
       setMessage(`Sized for ${activeCount} attendees.${failed.length ? ` Not changed: ${failed.map((c: any) => `${c.item} (${c.error})`).join("; ")}` : ""}`)
+      qc.invalidateQueries({ queryKey: ["capacity"] })
     } catch (e) {
       setMessage(e instanceof Error ? e.message : String(e))
     } finally {
@@ -118,6 +120,8 @@ export function AdminPanel() {
       </Card>
 
       {message && <p className="rounded-md border bg-muted/40 p-3 text-sm">{message}</p>}
+
+      {mode.data?.mode === "MULTI" && <ComputeCard />}
 
       {mode.data?.mode !== "MULTI" && attendees.some((a) => a.STATUS === "ACTIVE") && (
         <div className="flex flex-wrap items-center gap-3 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">
@@ -183,7 +187,7 @@ export function AdminPanel() {
                     <TableCell className="font-mono text-xs">{a.USER_NAME}</TableCell>
                     <TableCell className="text-xs">{a.FIRST_NAME} {a.LAST_NAME}<div className="text-muted-foreground">{a.EMAIL}</div></TableCell>
                     <TableCell className="text-xs">{a.TEAM || "-"}</TableCell>
-                    <TableCell className="font-mono text-xs">{a.LAB_DB}</TableCell>
+                    <TableCell className="font-mono text-xs">{a.LAB_DB}{a.NOTEBOOK_POOL && <div className="text-muted-foreground" title="Their notebook pool">{a.NOTEBOOK_POOL}</div>}</TableCell>
                     <TableCell className="space-x-1">
                       <Badge variant={a.STATUS === "ACTIVE" ? "success" : "secondary"}>{a.STATUS === "ACTIVE" ? "Active" : "Disabled"}</Badge>
                       {a.IS_HELPER && <Badge variant="outline">Helper</Badge>}

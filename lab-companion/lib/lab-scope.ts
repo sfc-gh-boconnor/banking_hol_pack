@@ -14,6 +14,8 @@ export type LabNamespace = {
   role: string
   /** Appended to account-level names that would collide (CoWork agents): "" when standalone. */
   suffix: string
+  /** The notebook pool their Workspace notebooks use (multi-user: one per 100 attendees). Unset = NOTEBOOK_POOL. */
+  notebookPool?: string
 }
 
 export const SHARED_NAMESPACE: LabNamespace = { db: "BANKING_HOL", role: "HOL_PARTICIPANT", suffix: "" }
@@ -89,6 +91,8 @@ export function scopeText(text: string, ns: LabNamespace): string {
   out = out.replace(/\bUSE ROLE HOL_PARTICIPANT\b/g, `USE ROLE ${ns.role}`)
   // 7. the restricted consumer they test masking with: their own HOL_R_<USER>, which sees only their database
   out = out.replace(/\bHOL_RESTRICTED\b/g, ns.role.replace(/^HOL_U_/, "HOL_R_"))
+  // 8. the notebook pool: attendees past the first 100 have their own (NOTEBOOK_POOL_2, ...), the only one they can use
+  if (ns.notebookPool && ns.notebookPool !== "NOTEBOOK_POOL") out = out.replace(/\bNOTEBOOK_POOL\b/g, ns.notebookPool)
   return out
 }
 

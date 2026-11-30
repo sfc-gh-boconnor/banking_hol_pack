@@ -179,6 +179,16 @@ The Lab Companion asks the first person with `HOL_ADMIN` how the lab will run (`
 - **Shared modules in multi-user mode** (`SHARED_MODULES` in `lib/lab-scope.ts`, today DE3) keep the BANKING_HOL names for steps and checks (`namespaceFor`); every other module is rewritten to `LAB_<USER>`.
 - **Test every module as an attendee:** `E2E_USER=ADA.LOVELACE bash setup/tools/e2e_run.sh <conn> <modules>` runs each answer key rewritten for that attendee (`setup/tools/scope_for_user.ts`, the Lab Companion's own `scopeText`) as `HOL_U_<USER>`; then `scope_for_user.ts <USER> --checks > c.json` and `E2E_CALLER_ROLE=HOL_U_<USER> python3 setup/tools/e2e_checks.py <conn> c.json <USER>`. Afterwards, `SELECT COUNT(*) FROM BANKING_HOL.INFORMATION_SCHEMA.TABLES WHERE TABLE_OWNER LIKE 'HOL_U_%'` must be 0. Use a fresh attendee: re-running a module on top of its own work fails on things like tags and DMF expectations.
 - **Multi-user rules found this way (30 Nov):** files run from the repo inside a catch-up must be templates (`EXECUTE IMMEDIATE FROM ... USING (LAB_DB => ...)`, e.g. `ds1.sql`); Python must take the database from the session, never `"BANKING_HOL"` (GOV4 `DATA_REQUEST`, `restore_runs.py`); each attendee has their own dbt project `LAB_<USER>.ANALYTICS.BANKING_DBT` and restricted role `HOL_R_<USER>` (created by `ADD_ATTENDEES`, restored by `RESET_ATTENDEE`), and `dbt/profiles.yml` reads `lab_db`/`lab_role` vars.
+- **Notebook pools for large labs (multi-user):** every Workspace notebook takes a whole node, so `ADD_ATTENDEES` gives each attendee a pool (`LAB.ATTENDEES.NOTEBOOK_POOL`).
+  - The first 100 (`SETUP_CONFIG` key `NOTEBOOK_POOL_SIZE`) use `NOTEBOOK_POOL`, so the screenshots and videos match. The next 100 use `NOTEBOOK_POOL_2`, and so on.
+  - The extra pools are created when first needed, on `GEN_X64_G2_2`: the same size as `CPU_X64_XS`, 0.064 against 0.06 credits an hour, with its own 500-node limit. `CPU_X64_XS` is the fallback where `GEN_X64_G2_2` isn't offered (GCP).
+  - Each pool's role `HOL_NB_<n>` is the only way to use it, so the Workspace form lists just the attendee's own pool. Multi-user mode takes `USAGE, MONITOR` on `NOTEBOOK_POOL` from `HOL_PARTICIPANT`; standalone (`APPLY_CAPACITY` with `LAB_MODE = SINGLE`) gives it back.
+  - `scopeText` rewrites `NOTEBOOK_POOL` in the steps to the attendee's pool.
+  - An attendee never changes pool, because their notebook service lives there.
+  - `APPLY_CAPACITY` (run after every add) sizes each pool to its attendees plus 2, and warns at 90% of the 750 nodes per account or the 500 per instance family. Admin shows it on the **Compute** card.
+  - **More than about 400 attendees in one account: ask the account team to raise the node limit before the event.**
+  - `REMOVE_ATTENDEE('*')` and teardown drop the extra pools and `HOL_NB_` roles.
+  - To test, set `NOTEBOOK_POOL_SIZE` to `2`, re-add the attendees, then delete the key. ylflhs keeps pools 2–4 from the 30 Nov test.
 - **DE1 has no Fast-forward:** the core analytics catch-up on DA1 builds STG_PAYMENTS and MART_PAYMENT_KPIS only; MART_RM_PERFORMANCE, the nightly task and the Iceberg table are the attendee's Cortex Code work.
 - **Shell heredocs in this IDE get mangled:** write SQL and scripts with the file-writing tool, then run them.
 

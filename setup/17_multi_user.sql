@@ -34,6 +34,7 @@ GRANT ROLE HOL_HELPER  TO ROLE HOL_ADMIN;
 -- what the procedures do on the facilitator's behalf
 GRANT CREATE USER, CREATE ROLE, CREATE DATABASE, MANAGE GRANTS ON ACCOUNT TO ROLE HOL_LAB_OPS;
 GRANT MANAGE CALLER GRANTS ON ACCOUNT TO ROLE HOL_LAB_OPS;   -- APP1 apps in each attendee's database
+GRANT CREATE COMPUTE POOL ON ACCOUNT TO ROLE HOL_LAB_OPS;    -- a notebook pool per 100 attendees (NOTEBOOK_POOL_2, ...)
 GRANT USAGE, MODIFY ON WAREHOUSE BANKING_WH TO ROLE HOL_LAB_OPS;
 GRANT USAGE ON DATABASE BANKING_HOL TO ROLE HOL_LAB_OPS;
 GRANT USAGE, CREATE PROCEDURE ON SCHEMA BANKING_HOL.LAB TO ROLE HOL_LAB_OPS;
@@ -90,6 +91,14 @@ BEGIN
     ALTER TABLE BANKING_HOL.LAB.ATTENDEES ADD COLUMN IS_SPARE BOOLEAN DEFAULT FALSE;
 EXCEPTION
     WHEN OTHER THEN RETURN 'IS_SPARE already there';
+END;
+$$;
+-- the notebook pool each attendee's Workspace notebooks run on (fixed once given: their service lives there)
+EXECUTE IMMEDIATE $$
+BEGIN
+    ALTER TABLE BANKING_HOL.LAB.ATTENDEES ADD COLUMN NOTEBOOK_POOL VARCHAR;
+EXCEPTION
+    WHEN OTHER THEN RETURN 'NOTEBOOK_POOL already there';
 END;
 $$;
 
@@ -206,6 +215,83 @@ def grant_restricted(session, db, restricted):
         session.sql(f"GRANT USAGE ON SCHEMA {db}.{s} TO ROLE {restricted}").collect()
 
 
+# Notebook pools: the first NOTEBOOK_POOL_SIZE attendees (SETUP_CONFIG, default 100) use NOTEBOOK_POOL, as the
+# screenshots show; the next ones NOTEBOOK_POOL_2, _3, ... made here when first needed. The extra pools are
+# GEN_X64_G2_2 (the same size as XS, with its own per-family node limit). Each pool has a role HOL_NB_<n>, the
+# only way an attendee can use it, so the Workspace form lists just theirs.
+def pool_name(i):
+    return "NOTEBOOK_POOL" if i == 1 else f"NOTEBOOK_POOL_{i}"
+
+
+def pool_index(name):
+    m = re.fullmatch(r"NOTEBOOK_POOL(?:_(\d+))?", name or "")
+    return (int(m.group(1)) if m.group(1) else 1) if m else None
+
+
+def pool_size(session):
+    rows = session.sql("SELECT MAX(VALUE) FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY = 'NOTEBOOK_POOL_SIZE'").collect()
+    try:
+        return max(1, int(rows[0][0]))
+    except Exception:
+        return 100
+
+
+def ensure_pool(session, i, size):
+    name, role = pool_name(i), f"HOL_NB_{i}"
+    last = None
+    for fam in (("CPU_X64_XS",) if i == 1 else ("GEN_X64_G2_2", "CPU_X64_XS")):   # GCP has no GEN_X64_G2
+        try:
+            session.sql(
+                f"CREATE COMPUTE POOL IF NOT EXISTS {name} MIN_NODES = 1 MAX_NODES = {size + 2} INSTANCE_FAMILY = {fam}"
+                " AUTO_RESUME = TRUE INITIALLY_SUSPENDED = TRUE AUTO_SUSPEND_SECS = 3600"
+                f" COMMENT = 'Banking HOL: Workspace notebooks for attendee group {i}'").collect()
+            last = None
+            break
+        except Exception as e:
+            last = e
+    if last:
+        raise last
+    session.sql(f"CREATE ROLE IF NOT EXISTS {role} COMMENT = 'Banking HOL: may run notebooks on {name}'").collect()
+    session.sql(f"GRANT USAGE, MONITOR ON COMPUTE POOL {name} TO ROLE {role}").collect()
+    session.sql(f"GRANT ROLE {role} TO ROLE HOL_ADMIN").collect()   # the facilitator can use (and see) every pool
+    if i > 1:
+        session.sql(f"GRANT MODIFY, MONITOR ON COMPUTE POOL {name} TO ROLE HOL_LAB_OPS").collect()
+
+
+class Pools:
+    """Hands out notebook pools in order, filling each to the group size."""
+
+    def __init__(self, session):
+        self.session, self.size, self.ready = session, pool_size(session), set()
+        self.counts = {}
+        for r in session.sql("SELECT NOTEBOOK_POOL AS P, COUNT(*) AS N FROM BANKING_HOL.LAB.ATTENDEES"
+                             " WHERE NOTEBOOK_POOL IS NOT NULL GROUP BY 1").collect():
+            i = pool_index(r["P"])
+            if i:
+                self.counts[i] = r["N"]
+        # in multi-user mode notebook access comes only from the HOL_NB_ roles (standalone keeps it on HOL_PARTICIPANT)
+        self.ensure(1)
+        try:
+            session.sql("REVOKE USAGE, MONITOR ON COMPUTE POOL NOTEBOOK_POOL FROM ROLE HOL_PARTICIPANT").collect()
+        except Exception:
+            pass
+
+    def ensure(self, i):
+        if i not in self.ready:
+            ensure_pool(self.session, i, self.size)
+            self.ready.add(i)
+
+    def assign(self, current):
+        i = pool_index(current)
+        if not i:
+            i = 1
+            while self.counts.get(i, 0) >= self.size:
+                i += 1
+            self.counts[i] = self.counts.get(i, 0) + 1
+        self.ensure(i)
+        return pool_name(i), f"HOL_NB_{i}"
+
+
 def ensure_lab(session, user, k):
     db, role = f"LAB_{k}", f"HOL_U_{k}"
     run = lambda s: session.sql(s).collect()
@@ -249,6 +335,10 @@ def run(session, rows_json):
     if len(rows) > 500:
         return {"error": "At most 500 attendees at a time"}
     me = session.sql("SELECT CURRENT_USER()").collect()[0][0]
+    try:
+        pools = Pools(session)
+    except Exception as e:
+        pools, pool_error = None, str(e)[:200]   # no CREATE COMPUTE POOL: attendees keep the shared NOTEBOOK_POOL
     out = []
     for r in rows:
         r = {str(k).strip().lower(): ("" if v is None else str(v).strip()) for k, v in (r or {}).items()}
@@ -290,23 +380,28 @@ def run(session, rows_json):
                 session.sql(f"GRANT ROLE HOL_HELPER TO USER {q(user)}").collect()
             if status == "existing":
                 session.sql(f"ALTER USER {q(user)} SET DEFAULT_ROLE = {role} DEFAULT_NAMESPACE = {db}").collect()
+            pool = None
+            if pools:
+                had = session.sql("SELECT NOTEBOOK_POOL FROM BANKING_HOL.LAB.ATTENDEES WHERE USER_NAME = ?", params=[user]).collect()
+                pool, nb_role = pools.assign(had[0][0] if had else None)
+                session.sql(f"GRANT ROLE {nb_role} TO ROLE {role}").collect()
             # an attendee already in the list keeps what they or the facilitator set (a claimed seat's name, their
             # status, whether the seat is still spare): adding them again only fills blanks and can add helper
             session.sql(
                 "MERGE INTO BANKING_HOL.LAB.ATTENDEES t USING (SELECT ? AS USER_NAME, ? AS FIRST_NAME, ? AS LAST_NAME, ? AS EMAIL, ? AS TEAM,"
-                " ? AS LAB_DB, ? AS LAB_ROLE, ?::BOOLEAN AS IS_HELPER, ?::BOOLEAN AS IS_SPARE, ? AS CREATED_BY) s ON t.USER_NAME = s.USER_NAME"
+                " ? AS LAB_DB, ? AS LAB_ROLE, ?::BOOLEAN AS IS_HELPER, ?::BOOLEAN AS IS_SPARE, ? AS NOTEBOOK_POOL, ? AS CREATED_BY) s ON t.USER_NAME = s.USER_NAME"
                 " WHEN MATCHED THEN UPDATE SET FIRST_NAME = COALESCE(NULLIF(t.FIRST_NAME, ''), s.FIRST_NAME),"
                 " LAST_NAME = COALESCE(NULLIF(t.LAST_NAME, ''), s.LAST_NAME), EMAIL = COALESCE(NULLIF(t.EMAIL, ''), s.EMAIL),"
                 " TEAM = COALESCE(NULLIF(t.TEAM, ''), s.TEAM), LAB_DB = s.LAB_DB, LAB_ROLE = s.LAB_ROLE,"
-                " IS_HELPER = t.IS_HELPER OR s.IS_HELPER, UPDATED_AT = CURRENT_TIMESTAMP()"
-                " WHEN NOT MATCHED THEN INSERT (USER_NAME, FIRST_NAME, LAST_NAME, EMAIL, TEAM, LAB_DB, LAB_ROLE, STATUS, IS_HELPER, IS_SPARE, CREATED_BY, UPDATED_AT)"
-                " VALUES (s.USER_NAME, s.FIRST_NAME, s.LAST_NAME, s.EMAIL, s.TEAM, s.LAB_DB, s.LAB_ROLE, 'ACTIVE', s.IS_HELPER, s.IS_SPARE, s.CREATED_BY, CURRENT_TIMESTAMP())",
-                params=[user.upper(), r.get("first_name", ""), r.get("last_name", ""), email, r.get("team", ""), db, role, helper, spare, me],
+                " IS_HELPER = t.IS_HELPER OR s.IS_HELPER, NOTEBOOK_POOL = COALESCE(t.NOTEBOOK_POOL, s.NOTEBOOK_POOL), UPDATED_AT = CURRENT_TIMESTAMP()"
+                " WHEN NOT MATCHED THEN INSERT (USER_NAME, FIRST_NAME, LAST_NAME, EMAIL, TEAM, LAB_DB, LAB_ROLE, STATUS, IS_HELPER, IS_SPARE, NOTEBOOK_POOL, CREATED_BY, UPDATED_AT)"
+                " VALUES (s.USER_NAME, s.FIRST_NAME, s.LAST_NAME, s.EMAIL, s.TEAM, s.LAB_DB, s.LAB_ROLE, 'ACTIVE', s.IS_HELPER, s.IS_SPARE, s.NOTEBOOK_POOL, s.CREATED_BY, CURRENT_TIMESTAMP())",
+                params=[user.upper(), r.get("first_name", ""), r.get("last_name", ""), email, r.get("team", ""), db, role, helper, spare, pool, me],
             ).collect()
-            out.append({**res, "username": user.upper(), "password": pw, "lab_db": db, "helper": helper, "status": status, "message": message})
+            out.append({**res, "username": user.upper(), "password": pw, "lab_db": db, "notebook_pool": pool, "helper": helper, "status": status, "message": message})
         except Exception as e:
             out.append({**res, "status": "failed", "message": str(e)[:300]})
-    return {"results": out}
+    return {"results": out} if pools else {"results": out, "notebook_pool_warning": pool_error}
 $$;
 
 -- -----------------------------------------------------
@@ -431,9 +526,12 @@ $$;
 -- LAB.APPLY_CAPACITY(ATTENDEES): size the shared compute for the number of attendees (1 = standalone
 -- defaults). A starting point, tune after the load test (setup/tools/multi_user_load_test.mjs):
 --   BANKING_WH       multi-cluster, max ceil(n/10) clusters (cap 5; Standard edition stays single)
---   NOTEBOOK_POOL    max ceil(n/3) nodes (XS: the clips show CPU_X64_XS, so the family stays)
+--   NOTEBOOK_POOL(s) one node per attendee on that pool, plus 2 (every Workspace notebook takes a node)
 --   DS_TRAINING_POOL max ceil(n/8) nodes
 --   HOL_COMPUTE_POOL_CPU (APP1 apps) max(10, ceil(n/2)) nodes
+-- It also sets who can use NOTEBOOK_POOL: everyone (HOL_PARTICIPANT) standalone, only the HOL_NB_ roles
+-- multi-user. And it adds up the most nodes the lab could run against Snowflake's limits (750 active or idle
+-- nodes per account, 500 per instance family), warning at 90%: ask the account team to raise them.
 -- -----------------------------------------------------
 CREATE OR REPLACE PROCEDURE BANKING_HOL.LAB.APPLY_CAPACITY(ATTENDEES INTEGER)
 RETURNS VARIANT
@@ -445,17 +543,40 @@ COMMENT = 'Multi-user lab: size BANKING_WH and the compute pools for the number 
 EXECUTE AS OWNER
 AS
 $$
-import math
+import json, math, re
+
+ACCOUNT_NODE_LIMIT, FAMILY_NODE_LIMIT, WARN_AT = 750, 500, 0.9
 
 
 def run(session, attendees):
     n = max(1, int(attendees or 1))
-    plan = [
-        ("BANKING_WH clusters", f"ALTER WAREHOUSE BANKING_WH SET MIN_CLUSTER_COUNT = 1 MAX_CLUSTER_COUNT = {min(5, max(1, math.ceil(n / 10)))} SCALING_POLICY = 'STANDARD'"),
+    mode = session.sql("SELECT MAX(VALUE) FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY = 'LAB_MODE'").collect()[0][0]
+    multi = mode == "MULTI"
+    # attendees per notebook pool (ADD_ATTENDEES gives each one); none yet = everyone on NOTEBOOK_POOL
+    per_pool = {}
+    if multi:
+        for r in session.sql("SELECT COALESCE(NOTEBOOK_POOL, 'NOTEBOOK_POOL') AS P, COUNT(*) AS N FROM BANKING_HOL.LAB.ATTENDEES"
+                             " WHERE STATUS = 'ACTIVE' GROUP BY 1").collect():
+            per_pool[r["P"]] = r["N"]
+    # only once attendees have pools (and the facilitator HOL_NB_1) does NOTEBOOK_POOL stop being everyone's
+    own_pools = multi and len(session.sql("SHOW ROLES LIKE 'HOL_NB_1'").collect()) > 0
+    if not per_pool:
+        per_pool = {"NOTEBOOK_POOL": n}
+    per_pool.setdefault("NOTEBOOK_POOL", 0)
+    plan = [("BANKING_WH clusters", f"ALTER WAREHOUSE BANKING_WH SET MIN_CLUSTER_COUNT = 1 MAX_CLUSTER_COUNT = {min(5, max(1, math.ceil(n / 10)))} SCALING_POLICY = 'STANDARD'")]
+    nodes = {}
+    for p, count in sorted(per_pool.items()):
         # every Workspace notebook session takes a whole node: one per attendee, plus the facilitator and a helper
-        ("NOTEBOOK_POOL nodes", f"ALTER COMPUTE POOL NOTEBOOK_POOL SET MAX_NODES = {n + 2}"),
-        ("DS_TRAINING_POOL nodes", f"ALTER COMPUTE POOL DS_TRAINING_POOL SET MAX_NODES = {max(1, math.ceil(n / 8))}"),
-        ("HOL_COMPUTE_POOL_CPU nodes", f"ALTER COMPUTE POOL HOL_COMPUTE_POOL_CPU SET MAX_NODES = {max(10, math.ceil(n / 2))}"),
+        nodes[p] = count + 2
+        plan.append((f"{p} nodes", f"ALTER COMPUTE POOL {p} SET MAX_NODES = {nodes[p]}"))
+    nodes["DS_TRAINING_POOL"] = max(1, math.ceil(n / 8))
+    nodes["HOL_COMPUTE_POOL_CPU"] = max(10, math.ceil(n / 2))
+    plan += [
+        ("DS_TRAINING_POOL nodes", f"ALTER COMPUTE POOL DS_TRAINING_POOL SET MAX_NODES = {nodes['DS_TRAINING_POOL']}"),
+        ("HOL_COMPUTE_POOL_CPU nodes", f"ALTER COMPUTE POOL HOL_COMPUTE_POOL_CPU SET MAX_NODES = {nodes['HOL_COMPUTE_POOL_CPU']}"),
+        ("NOTEBOOK_POOL access",
+         "REVOKE USAGE, MONITOR ON COMPUTE POOL NOTEBOOK_POOL FROM ROLE HOL_PARTICIPANT" if own_pools
+         else "GRANT USAGE, MONITOR ON COMPUTE POOL NOTEBOOK_POOL TO ROLE HOL_PARTICIPANT"),
     ]
     out = []
     for label, sql in plan:
@@ -464,9 +585,32 @@ def run(session, attendees):
             out.append({"item": label, "ok": True, "sql": sql})
         except Exception as e:
             out.append({"item": label, "ok": False, "sql": sql, "error": str(e)[:200]})
-    session.sql("DELETE FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY = 'CAPACITY_ATTENDEES'").collect()
+    # the most nodes the lab could run at once, against Snowflake's node limits
+    family = {}
+    try:
+        for r in session.sql("SHOW COMPUTE POOLS").collect():
+            family[r["name"]] = r["instance_family"]
+    except Exception:
+        pass
+    by_family = {}
+    for p, k in nodes.items():
+        f = family.get(p, "CPU_X64_XS" if p.startswith("NOTEBOOK_POOL") else "unknown")
+        by_family[f] = by_family.get(f, 0) + k
+    total = sum(nodes.values())
+    warnings = []
+    if total > ACCOUNT_NODE_LIMIT * WARN_AT:
+        warnings.append(f"At peak the lab could need {total} compute pool nodes, over 90% of Snowflake's {ACCOUNT_NODE_LIMIT} per account. Ask the account team to raise the account's node limit before the event.")
+    for f, k in sorted(by_family.items()):
+        if k > FAMILY_NODE_LIMIT * WARN_AT:
+            warnings.append(f"At peak the lab could need {k} {f} nodes, over 90% of the {FAMILY_NODE_LIMIT} allowed per instance family. Ask the account team to raise it.")
+    session.sql("DELETE FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY IN ('CAPACITY_ATTENDEES', 'CAPACITY_PEAK')").collect()
     session.sql("INSERT INTO BANKING_HOL.LAB.SETUP_CONFIG (KEY, VALUE) VALUES ('CAPACITY_ATTENDEES', ?)", params=[str(n)]).collect()
-    return {"attendees": n, "changes": out}
+    result = {"attendees": n, "changes": out, "peak_nodes": total, "node_limit": ACCOUNT_NODE_LIMIT,
+              "nodes_by_pool": nodes, "nodes_by_family": by_family, "warnings": warnings}
+    # the Admin page's Compute card reads the last estimate
+    session.sql("INSERT INTO BANKING_HOL.LAB.SETUP_CONFIG (KEY, VALUE) VALUES ('CAPACITY_PEAK', ?)",
+                params=[json.dumps({k: result[k] for k in ("attendees", "peak_nodes", "node_limit", "nodes_by_pool", "nodes_by_family", "warnings")})]).collect()
+    return result
 $$;
 
 -- -----------------------------------------------------
@@ -513,6 +657,22 @@ def run(session, user_name):
         for t in ("LAB_PROGRESS", "CATCHUP_LOG", "CATCHUP_OBJECTS", "PRESENCE", "HELP_REQUESTS", "ATTENDEES"):
             session.sql(f"DELETE FROM BANKING_HOL.LAB.{t} WHERE USER_NAME = ?", params=[user]).collect()
         removed.append(user)
+    if who == "*":
+        # everyone gone: drop the extra notebook pools and the HOL_NB_ roles, and share NOTEBOOK_POOL again
+        try:
+            pools = [r["name"] for r in session.sql("SHOW COMPUTE POOLS LIKE 'NOTEBOOK\\\\_POOL\\\\_%'").collect()]
+        except Exception:
+            pools = []
+        steps = []
+        for p in pools:
+            steps += [f"ALTER COMPUTE POOL {p} STOP ALL", f"DROP COMPUTE POOL IF EXISTS {p}"]
+        steps += [f"DROP ROLE IF EXISTS {r['name']}" for r in session.sql("SHOW ROLES LIKE 'HOL\\\\_NB\\\\_%'").collect()]
+        steps.append("GRANT USAGE, MONITOR ON COMPUTE POOL NOTEBOOK_POOL TO ROLE HOL_PARTICIPANT")
+        for s in steps:
+            try:
+                session.sql(s).collect()
+            except Exception:
+                pass  # a pool still stopping is dropped by teardown
     return {"removed": removed}
 $$;
 

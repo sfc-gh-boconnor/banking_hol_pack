@@ -48,6 +48,25 @@ EXCEPTION
 END;
 $$;
 
+-- Multi-user notebook pools: NOTEBOOK_POOL_2, _3, ... (one per 100 attendees) and their HOL_NB_ roles.
+-- NOTEBOOK_POOL itself belongs to the event platform and stays.
+EXECUTE IMMEDIATE $$
+BEGIN
+    FOR i IN 1 TO 20 DO
+        IF (i > 1) THEN
+            BEGIN
+                EXECUTE IMMEDIATE 'ALTER COMPUTE POOL IF EXISTS NOTEBOOK_POOL_' || i || ' STOP ALL';
+                EXECUTE IMMEDIATE 'DROP COMPUTE POOL IF EXISTS NOTEBOOK_POOL_' || i;
+            EXCEPTION
+                WHEN OTHER THEN NULL;   -- still stopping: re-run teardown in a minute
+            END;
+        END IF;
+        EXECUTE IMMEDIATE 'DROP ROLE IF EXISTS HOL_NB_' || i;
+    END FOR;
+    RETURN 'notebook pools removed';
+END;
+$$;
+
 -- Lab database (Iceberg tables on Snowflake-managed storage are dropped with it)
 DROP APPLICATION SERVICE IF EXISTS BANKING_HOL.LAB.LAB_COMPANION;
 DROP DATABASE IF EXISTS BANKING_HOL;
