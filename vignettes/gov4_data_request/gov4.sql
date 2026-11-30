@@ -57,13 +57,16 @@ AS
 $$
 import json, uuid
 
-DB, SCH, TAG = "BANKING_HOL", "GOVERNANCE", "PERSONAL_DATA"
+# the database this procedure lives in: BANKING_HOL, or the attendee's LAB_<USER> in a multi-user lab
+DB, SCH, TAG = None, "GOVERNANCE", "PERSONAL_DATA"
 HELD = {"FINANCIAL_CRIME"}
 
 def q(s):
     return '"' + s.replace('"', '""') + '"'
 
 def run(session, customer):
+    global DB
+    DB = (session.get_current_database() or "BANKING_HOL").strip('"')
     cust = session.sql(f"SELECT CUSTOMER_ID, FIRST_NAME || ' ' || LAST_NAME AS NAME FROM {DB}.{SCH}.RB_CUSTOMERS WHERE CUSTOMER_ID = ?",
                        params=[customer]).collect()
     if not cust:

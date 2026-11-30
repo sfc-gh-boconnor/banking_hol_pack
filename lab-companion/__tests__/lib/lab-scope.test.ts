@@ -59,4 +59,14 @@ describe("lab-scope (multi-user lab namespaces)", () => {
     expect(scopeDeep(m, ns).steps[0].prompt).toBe(`Build ${ns.db}.ANALYTICS.SV_CLIENT_360`)
     expect(scopeDeep(m, ns).minutes).toBe(30)
   })
+
+  it("gives each attendee their own restricted role, and leaves standalone alone", () => {
+    const sql = "GRANT SELECT ON TABLE ACCOUNT_REGISTER TO ROLE HOL_RESTRICTED; USE ROLE HOL_RESTRICTED;"
+    expect(scopeText(sql, ns)).toBe(`GRANT SELECT ON TABLE ACCOUNT_REGISTER TO ROLE ${ns.role.replace("HOL_U_", "HOL_R_")}; USE ROLE ${ns.role.replace("HOL_U_", "HOL_R_")};`)
+    expect(scopeText(sql, SHARED_NAMESPACE)).toBe(sql)
+  })
+
+  it("fills catch-up templates in standalone content too", () => {
+    expect(scopeDeep({ sql: "USE SCHEMA {{ LAB_DB }}.ML;" }, SHARED_NAMESPACE).sql).toBe("USE SCHEMA BANKING_HOL.ML;")
+  })
 })

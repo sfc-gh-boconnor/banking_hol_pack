@@ -189,6 +189,12 @@ def exists(session, sql):
     return len(session.sql(sql).collect()) > 0
 
 
+def grant_restricted(session, db, restricted):
+    session.sql(f"GRANT USAGE ON DATABASE {db} TO ROLE {restricted}").collect()
+    for s in SCHEMAS:
+        session.sql(f"GRANT USAGE ON SCHEMA {db}.{s} TO ROLE {restricted}").collect()
+
+
 def ensure_lab(session, user, k):
     db, role = f"LAB_{k}", f"HOL_U_{k}"
     run = lambda s: session.sql(s).collect()
@@ -201,6 +207,14 @@ def ensure_lab(session, user, k):
         run(f"CREATE SCHEMA IF NOT EXISTS {db}.{s}")
     run(f"GRANT OWNERSHIP ON DATABASE {db} TO ROLE {role} COPY CURRENT GRANTS")
     run(f"GRANT OWNERSHIP ON ALL SCHEMAS IN DATABASE {db} TO ROLE {role} COPY CURRENT GRANTS")
+    # the attendee's own restricted consumer (GOV1, GOV5, APP0): HOL_RESTRICTED's shared grants plus their own
+    # database only, so testing a masking policy never shows them anyone else's data
+    restricted = f"HOL_R_{k}"
+    run(f"CREATE ROLE IF NOT EXISTS {restricted} COMMENT = 'Banking HOL attendee {user}: restricted consumer of LAB_{k}'")
+    run(f"GRANT ROLE HOL_RESTRICTED TO ROLE {restricted}")
+    run(f"GRANT ROLE {restricted} TO ROLE {role}")
+    run(f"GRANT ROLE {restricted} TO ROLE HOL_ADMIN")
+    grant_restricted(session, db, restricted)
     # APP1: the attendee's app (owned by their role) reads its own APPS schema with caller's rights
     for g in (f"CALLER USAGE ON DATABASE {db}", f"CALLER USAGE ON SCHEMA {db}.APPS",
               f"INHERITED CALLER SELECT ON ALL TABLES IN SCHEMA {db}.APPS",
@@ -384,6 +398,9 @@ def run(session, user_name, dry_run):
         todo += [f"CREATE SCHEMA IF NOT EXISTS {db}.{s}" for s in SCHEMAS]
         todo.append(f"GRANT OWNERSHIP ON DATABASE {db} TO ROLE {role} COPY CURRENT GRANTS")
         todo.append(f"GRANT OWNERSHIP ON ALL SCHEMAS IN DATABASE {db} TO ROLE {role} COPY CURRENT GRANTS")
+        restricted = "HOL_R_" + db[len("LAB_"):]
+        todo.append(f"GRANT USAGE ON DATABASE {db} TO ROLE {restricted}")
+        todo += [f"GRANT USAGE ON SCHEMA {db}.{s} TO ROLE {restricted}" for s in SCHEMAS]
         if not dry_run:
             for s in todo:
                 session.sql(s).collect()
@@ -468,7 +485,8 @@ def run(session, user_name):
     for r in rows:
         user, db, role = r["USER_NAME"], r["LAB_DB"], r["LAB_ROLE"]
         steps = [f'DROP AGENT IF EXISTS SNOWFLAKE_INTELLIGENCE.AGENTS."{a["name"]}"' for a in agents if a["owner"] == role]
-        steps += [f"DROP DATABASE IF EXISTS {db}", f"DROP USER IF EXISTS {q(user)}", f"DROP ROLE IF EXISTS {role}"]
+        steps += [f"DROP DATABASE IF EXISTS {db}", f"DROP USER IF EXISTS {q(user)}", f"DROP ROLE IF EXISTS {role}",
+                  "DROP ROLE IF EXISTS HOL_R_" + db[len("LAB_"):]]
         for s in steps:
             try:
                 session.sql(s).collect()

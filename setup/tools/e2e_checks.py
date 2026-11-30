@@ -6,17 +6,20 @@ use the user who ran the answer keys. Each check is one `snow sql` call.
 Usage: python3 setup/tools/e2e_checks.py <connection> <checks.json> <attendee_user> [module ...]
 """
 import json
+import os
 import subprocess
 import sys
 
 conn, checks_file, user = sys.argv[1], sys.argv[2], sys.argv[3]
 only = set(sys.argv[4:])
+caller_role = os.environ.get("E2E_CALLER_ROLE", "HOL_PARTICIPANT")
 checks = [c for c in json.load(open(checks_file)) if not only or c["module"] in only]
 
 
 def run(c):
     sql = c["sql"].replace("?", "'" + user.replace("'", "''") + "'") if c["byUser"] else c["sql"]
-    role = "HOL_PARTICIPANT" if c["asCaller"] else "HOL_ADMIN"
+    # asCaller checks run as the attendee: HOL_PARTICIPANT standalone, their own role in a multi-user lab
+    role = caller_role if c["asCaller"] else "HOL_ADMIN"
     script = f"USE ROLE {role}; USE SECONDARY ROLES NONE; USE WAREHOUSE BANKING_WH;\n{sql.rstrip().rstrip(';')};"
     p = subprocess.run(["snow", "sql", "-c", conn, "--format", "json", "--enable-templating", "NONE", "-q", script],
                        capture_output=True, text=True, timeout=300)

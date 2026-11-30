@@ -15,7 +15,7 @@ USE SCHEMA BANKING_HOL.ML;
 CALL BANKING_HOL.LAB.CATCHUP_STEP(1, 2, 'Building the customer features');
 EXECUTE IMMEDIATE $$
 BEGIN
-  EXECUTE IMMEDIATE FROM @BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/vignettes/ds1_attrition_model/ds1.sql;
+  EXECUTE IMMEDIATE FROM @BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/vignettes/ds1_attrition_model/ds1.sql USING (LAB_DB => 'BANKING_HOL');
 EXCEPTION
   WHEN STATEMENT_ERROR THEN RETURN 'features view created (answer-key queries skipped)';
 END;

@@ -86,12 +86,14 @@ export function scopeText(text: string, ns: LabNamespace): string {
   out = out.replace(new RegExp(`\\b(${COWORK_AGENTS.join("|")})\\b(?!_)`, "g"), `$1${ns.suffix}`)
   // 6. the role attendees build as
   out = out.replace(/\bUSE ROLE HOL_PARTICIPANT\b/g, `USE ROLE ${ns.role}`)
+  // 7. the restricted consumer they test masking with: their own HOL_R_<USER>, which sees only their database
+  out = out.replace(/\bHOL_RESTRICTED\b/g, ns.role.replace(/^HOL_U_/, "HOL_R_"))
   return out
 }
 
 /** scopeText over every string in a JSON-like value (a module, a step list). */
 export function scopeDeep<T>(value: T, ns: LabNamespace): T {
-  if (ns.db === SHARED_NAMESPACE.db) return value
+  // standalone too: template files (catch-ups, ds1.sql) still need {{ LAB_DB }} filled in
   if (typeof value === "string") return scopeText(value, ns) as T
   if (Array.isArray(value)) return value.map((v) => scopeDeep(v, ns)) as T
   if (value && typeof value === "object") {

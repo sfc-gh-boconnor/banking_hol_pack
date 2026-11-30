@@ -14,7 +14,7 @@ USE SCHEMA BANKING_HOL.SPARK_LAB;
 SELECT COUNT(*) AS EVENTS, COUNT(DISTINCT EVENT_ID) AS DISTINCT_EVENTS,
        COUNT(*) - COUNT(DISTINCT EVENT_ID) AS DUPLICATE_DELIVERIES,
        COUNT_IF(PAYMENT_ID IS NULL) AS NO_PAYMENT_ID
-FROM PAYMENT_STATUS_UPDATES;
+FROM BANKING_HOL.SPARK_LAB.PAYMENT_STATUS_UPDATES;  -- the shared feed (multi-user labs too)
 
 -- -----------------------------------------------------
 -- DE4.4 Run the pipeline as a batch job, straight from the lab's git repo.

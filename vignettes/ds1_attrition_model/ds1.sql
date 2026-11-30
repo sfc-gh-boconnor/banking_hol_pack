@@ -3,11 +3,13 @@
 -- Point-in-time features for the attrition model: what we knew about each customer on
 -- 31 Aug 2026, and whether they left in the 3 months after. Run as HOL_PARTICIPANT.
 -- The notebook (notebooks/ds1_attrition_model.ipynb) trains on this view; this file is
--- the fallback and the answer key.
+-- the fallback and the answer key. It's a template: LAB_DB (in double braces) is the attendee's database,
+-- BANKING_HOL or LAB_<USER> in a multi-user lab. The Lab Companion fills it in; catch-ups pass it with
+-- EXECUTE IMMEDIATE FROM ... USING (LAB_DB => ...).
 -- =====================================================
 USE SECONDARY ROLES NONE;
 USE WAREHOUSE BANKING_WH;
-USE SCHEMA BANKING_HOL.ML;
+USE SCHEMA {{ LAB_DB }}.ML;
 
 CREATE OR REPLACE VIEW RB_CHURN_FEATURES COMMENT = 'DS1 point-in-time attrition features, observed 2026-08-31, label = left by 2026-11-30' AS
 WITH obs AS (SELECT '2026-08-31'::DATE AS OBS_DATE),
@@ -61,6 +63,6 @@ FROM RB_CHURN_FEATURES GROUP BY 1 ORDER BY 1;
 -- any snapshot month after OBS_DATE, RB_ACCOUNTS.CLOSED_DATE and STATUS.
 
 -- After the notebook: the experiment, the registered model and the scores
-SHOW EXPERIMENTS IN SCHEMA BANKING_HOL.ML;
-SHOW MODELS IN SCHEMA BANKING_HOL.ML;
-SELECT RISK_BAND, COUNT(*) AS CUSTOMERS FROM BANKING_HOL.ML.RB_ATTRITION_SCORES GROUP BY 1 ORDER BY 1;
+SHOW EXPERIMENTS IN SCHEMA {{ LAB_DB }}.ML;
+SHOW MODELS IN SCHEMA {{ LAB_DB }}.ML;
+SELECT RISK_BAND, COUNT(*) AS CUSTOMERS FROM {{ LAB_DB }}.ML.RB_ATTRITION_SCORES GROUP BY 1 ORDER BY 1;
