@@ -1,0 +1,110 @@
+<!doctype html>
+<!-- APP2 diagram 3 of 3: how one account scales to a big room (30 Nov 2026).
+     Sources: setup/17_multi_user.sql (ADD_ATTENDEES notebook pools, APPLY_CAPACITY, ATTENDEE_APPS, SET_POOL_WARMTH),
+     setup/05_wake_schedule.sql (sessions: wake, settle, sleep), lab-companion/lib/capacity.ts and /api/lab-mode (pollSeconds).
+     Limits from the Snowflake docs (Working with compute pools; AWS instance families): 750 active or idle nodes per
+     account, 500 per instance family. Credit rates from the Service Consumption Table (20 Nov 2026): CPU_X64_XS 0.06,
+     GEN_X64_G2_2 0.064 credits per node-hour. Shown in the Lab Companion in a shadow root: no scripts. Edit directly. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="snowflake-source" content="cortex-agent-authored">
+<title>How the lab scales to a big room</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --blue: #29b5e8; --mid: light-dark(#11567f, #7fd3f2);
+    --ink: light-dark(#111, #e8eef0); --muted: light-dark(#4a5a60, #a9b8bd);
+    --bg: light-dark(#fff, #0e1b22); --card: light-dark(#fff, #16262e);
+    --line: light-dark(#c9d3d6, #2f4650); --pale: light-dark(#eaf7fc, #10303d);
+    --warm: light-dark(#fff4e5, #3a2a12); --warmline: light-dark(#f0a542, #b97a24);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  h2, b, code, span, p { overflow-wrap: anywhere; min-width: 0; }
+  body { background: var(--bg); color: var(--ink); font: 14px/1.4 "Lato", system-ui, sans-serif; padding: 4px 2px; }
+  h3 { font: 900 15px "Texta", "Lato", sans-serif; text-transform: uppercase; color: var(--mid); margin: 22px 0 10px; }
+  h3:first-child { margin-top: 0; }
+  code { font: 12px ui-monospace, Menlo, monospace; color: var(--mid); }
+
+  .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  @media (max-width: 1000px) { .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .steps { grid-template-columns: 1fr; } }
+  .step { border: 2px solid var(--line); border-radius: 14px; padding: 14px; background: var(--card); }
+  .step .n { display: inline-flex; width: 26px; height: 26px; align-items: center; justify-content: center; border-radius: 50%; background: var(--blue); color: #fff; font: 900 14px "Texta", "Lato", sans-serif; }
+  .step h2 { font: 900 16px/1.15 "Texta", "Lato", sans-serif; text-transform: uppercase; color: var(--mid); margin: 8px 0 6px; }
+  .step p { color: var(--muted); font-size: 13px; margin-bottom: 6px; }
+
+  .pools { border: 2px solid var(--blue); background: var(--pale); border-radius: 14px; padding: 14px; }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+  .pool { background: var(--card); border: 1.5px solid light-dark(#9fdcf2, #2a6f8a); border-radius: 10px; padding: 10px 12px; }
+  .pool b { font: 700 15px "Texta", "Lato", sans-serif; display: block; }
+  .pool span { font-size: 12.5px; color: var(--muted); display: block; }
+  .pool.more { border-style: dashed; display: flex; align-items: center; justify-content: center; color: var(--muted); text-align: center; }
+  .limit { margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+
+  .day { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 760px) { .day { grid-template-columns: 1fr; } }
+  .day div { border-left: 5px solid var(--warmline); background: var(--warm); padding: 9px 12px; border-radius: 0 8px 8px 0; font-size: 13px; }
+  .day b { display: block; font: 700 15px "Texta", "Lato", sans-serif; color: var(--mid); }
+  .day i { font-style: normal; font: 700 12px ui-monospace, Menlo, monospace; color: var(--muted); display: block; margin-bottom: 2px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--card); border: 1.5px solid var(--line); border-radius: 10px; overflow: hidden; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+  th { font: 700 13px "Texta", "Lato", sans-serif; color: var(--mid); background: var(--pale); }
+  tr:last-child td { border-bottom: 0; }
+  @media (max-width: 560px) { th:nth-child(3), td:nth-child(3) { display: none; } }
+</style>
+</head>
+<body>
+
+<h3>Four rules</h3>
+<div class="steps">
+  <section class="step"><span class="n">1</span><h2>A whole node per notebook</h2>
+    <p>Every Workspace notebook takes a node to itself, so one pool can't serve a big room.</p>
+    <p>Every 100 attendees get a notebook pool of their own, made the moment the 101st is added.</p></section>
+  <section class="step"><span class="n">2</span><h2>Ceilings for the room, floors at one</h2>
+    <p>A pool's maximum costs nothing until it's used, so it's set for everyone who could come.</p>
+    <p>It only ever goes up during the lab: lowering it could stop someone's notebook.</p></section>
+  <section class="step"><span class="n">3</span><h2>Warm before the doors open</h2>
+    <p>A new node takes minutes to start. Twenty minutes before each session a share of each pool is already running.</p>
+    <p>An hour in, the pools settle back to one node.</p></section>
+  <section class="step"><span class="n">4</span><h2>Nothing left running</h2>
+    <p>After each session the lab goes back to auto-suspend and the apps attendees built are suspended.</p>
+    <p>You pay for what runs, by the second.</p></section>
+</div>
+
+<h3>Notebook pools, one per 100 attendees</h3>
+<div class="pools">
+  <div class="row">
+    <div class="pool"><b>NOTEBOOK_POOL</b><span>Attendees 1 to 100</span><span><code>CPU_X64_XS</code>, as the lab's screenshots show</span></div>
+    <div class="pool"><b>NOTEBOOK_POOL_2</b><span>Attendees 101 to 200</span><span><code>GEN_X64_G2_2</code>: the same size, current generation</span></div>
+    <div class="pool"><b>NOTEBOOK_POOL_3</b><span>Attendees 201 to 300</span><span>Made automatically when needed</span></div>
+    <div class="pool more">one more pool per 100</div>
+  </div>
+  <p class="limit">Each attendee's notebook form lists only their own pool, and their steps name it, so nobody has to choose.
+    Snowflake allows 750 running nodes per account and 500 per instance family: putting the extra pools on a second family
+    keeps a 300-person room well inside both. The Lab Companion warns when a room would come close, so the account team
+    can raise the limit first.</p>
+</div>
+
+<h3>A day in the lab</h3>
+<div class="day">
+  <div><i>start &minus; 20 min</i><b>Wake</b>The Lab Companion and warehouse resume. Each notebook pool keeps a third of its attendees' nodes running, with auto-suspend off so they stay warm.</div>
+  <div><i>start + 60 min</i><b>Settle</b>Pools go back to one node and a one-hour auto-suspend. Nodes running someone's notebook stay.</div>
+  <div><i>end + 30 min</i><b>Sleep</b>Auto-suspend comes back on, and every app attendees deployed is suspended until they reopen it.</div>
+</div>
+
+<h3>Everything else grows with the room</h3>
+<table>
+  <thead><tr><th>Workload</th><th>For a big room</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>Lab Companion</td><td>2 to 10 copies from 40 attendees</td><td>One copy can restart without taking the room offline; browsers check in half as often from 100 attendees</td></tr>
+    <tr><td>Model training (DS1, DS2, DS4)</td><td>One node per four attendees</td><td>A training job holds a node for a few minutes, so a busy moment only queues briefly</td></tr>
+    <tr><td>Warehouse <code>BANKING_WH</code></td><td>Up to 10 clusters</td><td>Extra clusters start only when queries queue</td></tr>
+    <tr><td>Apps attendees build (APP1)</td><td>Suspended after each session</td><td>They would otherwise run all night</td></tr>
+  </tbody>
+</table>
+
+</body>
+</html>

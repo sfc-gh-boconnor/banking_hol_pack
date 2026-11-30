@@ -11,7 +11,7 @@
 
 ## What you'll build
 - How an AI agent built this whole lab from plain-English requests, with no manual coding: the skills, tools and models it used
-- A tour of how the Lab Companion you're reading was built with Cortex Code and runs inside this account, including how one account serves a whole room
+- A tour of how the Lab Companion you're reading was built with Cortex Code and runs inside this account, including how one account serves a whole room and scales to hundreds of attendees
 - A look at the clip descriptions AI wrote by watching each video, and a description of your own
 - Plain-English searches across every module, step and clip
 - Cortex Search service `APPS.LAB_GUIDE_SEARCH` over your own copy of the lab content, with a tip of your own added to it
@@ -62,6 +62,16 @@ Media: app2_multi_user.html | One account, one link: each attendee gets their ow
 - The steps, checks and Fast-forward follow each attendee to their own database, so nobody overwrites anyone else.
 - Helpers see where everyone is, take raised hands and message attendees, all inside the Lab Companion.
 **Tip:** this is the hackathon story: one account to set up and pay for, instead of one per person, with the same governance.
+
+### See how the lab scales to a big room
+Media: app2_scale.html | A notebook pool per 100 attendees, ceilings set for the room, warm before each session, nothing left running after
+**From one person to hundreds, in one account.** The same lab runs for a single attendee or a room of 300. Snowflake grows the compute as people arrive and shrinks it when they leave, so the bank pays for what runs, not for what might.
+1. Read the **Four rules**, then **Notebook pools**, **A day in the lab** and **Everything else grows with the room**.
+- Each Workspace notebook takes a whole node, so every 100 attendees get a notebook pool of their own, made automatically.
+- Maximums are set for everyone who could come and only rise during the lab, so nobody's notebook is cut off; minimums stay at one node.
+- Twenty minutes before each session the pools are warmed up, so the first notebooks don't wait. After the session the lab sleeps and attendees' apps are suspended.
+- The facilitator sees all of it, and edits the sessions, in **Facilitator > Admin > Compute**.
+**Tip:** this is the answer to "will it scale for our whole graduate intake?": the same design runs a regulator workshop for 20 or an internal hackathon for 300, with one account to govern and a bill that follows usage.
 
 ### Find what the lab is made of
 ```prompt
