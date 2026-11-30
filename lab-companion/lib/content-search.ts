@@ -30,6 +30,8 @@ export type SearchHit = {
   /** Where the browser loads the media from */
   mediaSrc: string | null
   snippet: string
+  /** The chunk's text (server-side only: the answer step reads it; /api/search drops it) */
+  text?: string
   /** Where the hit opens in the app */
   href: string
 }
@@ -69,6 +71,7 @@ function toHit(r: Record<string, any>, query: string): SearchHit {
     id: r.CHUNK_ID, type: r.SOURCE_TYPE, module, moduleTitle: r.MODULE_TITLE || null, moduleDescription: r.MODULE_DESCRIPTION || null,
     persona: r.PERSONA || null, pathways: list(r.PATHWAYS), useCases,
     step, title: r.TITLE ?? "", media: r.MEDIA_FILE || null, mediaSrc: r.MEDIA_FILE ? mediaSrc(r.MEDIA_FILE) : null, snippet: snippet(String(r.TEXT ?? ""), query),
+    text: String(r.TEXT ?? "").slice(0, 2000),
     href: hrefOf(r.SOURCE_TYPE, module, step, useCases[0] ?? null),
   }
 }

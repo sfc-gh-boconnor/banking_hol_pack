@@ -5,15 +5,17 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useQuery } from "@tanstack/react-query"
-import { BookOpen, Briefcase, Code2, Film, Image as ImageIcon, ListChecks, Loader2, Search, FastForward, X } from "lucide-react"
+import { BookOpen, Briefcase, Code2, Film, Image as ImageIcon, ListChecks, Loader2, Search, FastForward, Sparkles, X } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { mediaUrl, isClip } from "@/components/lab/step-media"
+import { StepBody } from "@/components/lab/step-body"
 import type { SearchFacets, SearchHit, SourceType } from "@/lib/content-search"
 import { cn } from "@/lib/utils"
 
 type Result = { hits: SearchHit[]; mode: "cortex" | "keyword" | null; facilitator: boolean }
+type AnswerResult = { answer: string; sources: SearchHit[]; model: string; mode: "cortex" | "keyword"; facilitator: boolean }
 
 const TYPES: Record<SourceType, { label: string; icon: typeof Search }> = {
   step: { label: "Step", icon: ListChecks },
@@ -29,6 +31,7 @@ const FACILITATOR_ONLY = new Set(["answer_key", "catchup"])
 const SELECT = "h-8 max-w-[14rem] rounded-md border bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
 
 const EXAMPLES = ["Where do I switch a map to H3 hexagons?", "Build an agent with a search tool", "Who left the bank and why"]
+const QUESTIONS = ["How many modules are there?", "Which modules should a Data Scientist do, and how long do they take?", "Which modules use Cortex Search?"]
 
 function useDebounced<T>(value: T, ms: number) {
   const [v, setV] = useState(value)
@@ -46,6 +49,8 @@ export function ContentSearch() {
   const [module, setModule] = useState("")
   const [pathway, setPathway] = useState("")
   const [useCase, setUseCase] = useState("")
+  // the question sent to Ask (an AI answer from the lab content), separate from the live search text
+  const [asked, setAsked] = useState("")
   const [shortcut, setShortcut] = useState("Ctrl K")
   const q = useDebounced(text.trim(), 350)
 
@@ -91,6 +96,30 @@ export function ContentSearch() {
     queryFn: async () => (await fetch("/api/search?facets=1")).json(),
   })
   const f = facets.data
+  const answer = useQuery<AnswerResult>({
+    queryKey: ["content-answer", asked, type, module, pathway, useCase],
+    enabled: open && asked.length >= 3,
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: async () => {
+      const r = await fetch("/api/search/answer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ q: asked, type: type === "all" ? undefined : type, module, pathway, useCase }),
+      })
+      const ct = r.headers.get("content-type") ?? ""
+      if (!ct.includes("application/json")) throw new Error("No answer: you may be signed out. Reload the page.")
+      const body = await r.json()
+      if (!r.ok) throw new Error(body.error ?? "Couldn't answer that")
+      return body
+    },
+  })
+  const ask = (question = text) => {
+    const v = question.trim()
+    if (v.length < 3) return
+    setText(v)
+    setAsked(v)
+  }
   const narrowed = !!(module || pathway || useCase)
   const useCaseTitle = (id: string) => f?.useCases?.find((u) => u.id === id)?.title ?? id
 
@@ -111,17 +140,23 @@ export function ContentSearch() {
           <DialogHeader>
             <DialogTitle>Search the lab</DialogTitle>
             <DialogDescription>
-              Every module, step, prompt, clip and use case, in plain English. Narrow it to a module, a persona or a use case.
+              Every module, step, prompt, clip and use case, in plain English. Narrow it to a module, a persona or a use case, or press Ask for an answer written from the lab.
             </DialogDescription>
           </DialogHeader>
-          <input
-            autoFocus
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="e.g. where do I publish a dashboard?"
-            className="h-10 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label="Search the lab"
-          />
+          <div className="flex gap-2">
+            <input
+              autoFocus
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); ask() } }}
+              placeholder="Search, or ask a question and press Enter"
+              className="h-10 w-full rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label="Search the lab"
+            />
+            <Button className="h-10 shrink-0 gap-1.5" disabled={text.trim().length < 3 || answer.isFetching} onClick={() => ask()} aria-label="Ask AI about the lab">
+              {answer.isFetching ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}Ask
+            </Button>
+          </div>
           <div className="flex flex-wrap gap-1.5">
             {(Object.keys(FILTERS) as (keyof typeof FILTERS)[]).filter((f) => facilitator || !FACILITATOR_ONLY.has(f)).map((f) => (
               <button
@@ -156,12 +191,45 @@ export function ContentSearch() {
           )}
 
           <div className="max-h-[55vh] space-y-2 overflow-y-auto pr-1">
+            {asked && (
+              <section className="space-y-2 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm" aria-live="polite" aria-label="AI answer">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-primary"><Sparkles className="size-3.5" />Answer: {asked}</span>
+                  <button onClick={() => setAsked("")} aria-label="Close the answer" className="rounded p-0.5 text-muted-foreground hover:bg-muted"><X className="size-3.5" /></button>
+                </div>
+                {answer.isFetching && <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="size-4 animate-spin" />Reading the lab</p>}
+                {answer.isError && <p role="alert" className="text-destructive">{answer.error.message}</p>}
+                {answer.data && !answer.isFetching && (
+                  <>
+                    <div className="text-sm"><StepBody text={answer.data.answer} /></div>
+                    {answer.data.sources.length > 0 && (
+                      <ol className="flex flex-wrap gap-1.5 text-[11px]">
+                        {answer.data.sources.map((s, i) => (
+                          <li key={s.id}>
+                            <Link href={s.href} onClick={() => setOpen(false)} className="inline-flex rounded border bg-background px-1.5 py-0.5 hover:bg-muted">
+                              [{i + 1}] {s.module ? `${s.module}${s.step ? ` · ${s.step}` : ""}: ` : ""}{s.title}
+                            </Link>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                    <p className="text-[10px] text-muted-foreground">Written by AI ({answer.data.model}) from the lab&apos;s own content. Check the steps it cites.</p>
+                  </>
+                )}
+              </section>
+            )}
             {q.length < 2 && (
               <div className="space-y-2 py-2 text-sm text-muted-foreground">
                 <p>Try:</p>
                 <div className="flex flex-wrap gap-1.5">
                   {EXAMPLES.map((e) => (
                     <button key={e} onClick={() => setText(e)} className="rounded-md border px-2 py-1 text-xs hover:bg-muted">{e}</button>
+                  ))}
+                </div>
+                <p>Or ask:</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {QUESTIONS.map((e) => (
+                    <button key={e} onClick={() => ask(e)} className="flex items-center gap-1 rounded-md border px-2 py-1 text-xs hover:bg-muted"><Sparkles className="size-3" />{e}</button>
                   ))}
                 </div>
               </div>

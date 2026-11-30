@@ -32,7 +32,7 @@ export async function GET(req: Request) {
     const { hits, mode } = await searchContent({
       query, facilitator, type: type ?? undefined, module: module ?? undefined, pathway: pathway ?? undefined, useCase: useCase ?? undefined,
     })
-    return Response.json({ hits, mode, facilitator })
+    return Response.json({ hits: hits.map(({ text: _text, ...h }) => h), mode, facilitator })
   } catch (e) {
     console.error(new Date().toISOString(), "[search] failed", e)
     return Response.json({ error: e instanceof Error ? e.message : "Search failed" }, { status: 500 })

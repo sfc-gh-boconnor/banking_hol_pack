@@ -209,6 +209,11 @@ The Lab Companion asks the first person with `HOL_ADMIN` how the lab will run (`
 - **Snowflake's system pools** (`SYSTEM_COMPUTE_POOL_CPU`/`_GPU`) are granted to PUBLIC, so attendees can still pick them in the notebook form. They're left as they are (Becky's default, 30 Nov).
   - `REMOVE_ATTENDEE('*')` and teardown drop the extra pools and `HOL_NB_` roles.
   - To test, set `NOTEBOOK_POOL_SIZE` to `2`, re-add the attendees, then delete the key. ylflhs keeps pools 2–4 from the 30 Nov test.
+- **Lab search and Ask** (the search box, `/` or Cmd/Ctrl+K):
+  - Search is Cortex Search on `BANKING_HOL.CONTENT.LAB_CONTENT_SEARCH`, with filters on module, pathway (persona) and use case.
+  - **Ask** (`/api/search/answer`, `lib/content-answer.ts`) is one `AI_COMPLETE` call grounded in a catalogue of every module, pathway and use case (so counts are exact) plus the top 8 search hits, cited as [n].
+  - The model is `SETUP_CONFIG` `CONTENT_ANSWER_MODEL` (default `claude-sonnet-4-6`, falling back to `llama3.3-70b`). The model name can't be a bind variable, so it's checked against a pattern and put into the SQL.
+  - Attendees' answers never see answer keys or catch-ups (the same `AUDIENCE` filter as search).
 - **DE1 has no Fast-forward:** the core analytics catch-up on DA1 builds STG_PAYMENTS and MART_PAYMENT_KPIS only; MART_RM_PERFORMANCE, the nightly task and the Iceberg table are the attendee's Cortex Code work.
 - **Shell heredocs in this IDE get mangled:** write SQL and scripts with the file-writing tool, then run them.
 
