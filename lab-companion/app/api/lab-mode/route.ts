@@ -7,6 +7,7 @@
 import { currentUser } from "@/lib/lab"
 import { callVariant, isUnclaimedSpare, getLabMode, isLabAdmin, isLabHelper, namespaceOf, setLabMode } from "@/lib/lab-mode"
 import { querySnowflake } from "@/lib/snowflake"
+import { applyCapacity } from "@/lib/capacity"
 
 export const dynamic = "force-dynamic"
 
@@ -23,11 +24,23 @@ async function signInLinks(): Promise<{ snowsightUrl: string | null; appUrl: str
     return { snowsightUrl: null, appUrl: null }
   }
 }
+/** Active attendees (0 when the table isn't there yet). */
+async function roomSize(): Promise<number> {
+  try {
+    const [row] = await querySnowflake("SELECT COUNT(*) AS N FROM BANKING_HOL.LAB.ATTENDEES WHERE STATUS = 'ACTIVE'")
+    return Number(row?.N) || 0
+  } catch {
+    return 0
+  }
+}
+
 export async function GET() {
   try {
     const user = await currentUser()
-    const [mode, admin, helper, ns, links, spare] = await Promise.all([getLabMode(), isLabAdmin(), isLabHelper(), namespaceOf(user), signInLinks(), isUnclaimedSpare(user)])
-    return Response.json({ mode, user, admin, helper, unclaimedSpare: spare, namespace: ns, ...links })
+    const [mode, admin, helper, ns, links, spare, room] = await Promise.all([getLabMode(), isLabAdmin(), isLabHelper(), namespaceOf(user), signInLinks(), isUnclaimedSpare(user), roomSize()])
+    // a big room checks in half as often: 300 browsers every 15 s would be ~45 requests a second
+    const pollSeconds = mode === "MULTI" && room >= 100 ? 30 : 15
+    return Response.json({ mode, user, admin, helper, unclaimedSpare: spare, namespace: ns, pollSeconds, ...links })
   } catch (e) {
     console.error(new Date().toISOString(), "[lab-mode] status failed", e)
     return Response.json({ error: e instanceof Error ? e.message : "Failed to read the lab mode" }, { status: 500 })
@@ -65,7 +78,7 @@ export async function POST(req: Request) {
     await setLabMode(mode, user)
     const [active] = await querySnowflake("SELECT COUNT(*) AS N FROM BANKING_HOL.LAB.ATTENDEES WHERE STATUS = 'ACTIVE'").catch(() => [{ N: 0 }])
     const n = mode === "SINGLE" ? 1 : Math.max(1, Math.min(500, Number(attendees) || Number(active?.N) || 1))
-    const capacity = await callVariant("CALL BANKING_HOL.LAB.APPLY_CAPACITY(?)", [n]).catch((e) => ({ error: String(e?.message ?? e) }))
+    const capacity = await applyCapacity(n).catch((e) => ({ error: String(e?.message ?? e) }))
     return Response.json({ mode, disabled, enabled, capacity })
   } catch (e) {
     console.error(new Date().toISOString(), "[lab-mode] change failed", e)

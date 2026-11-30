@@ -10,6 +10,8 @@ export type LabModeInfo = {
   helper: boolean
   /** signed in with a spare seat card nobody has claimed: asked their name first */
   unclaimedSpare?: boolean
+  /** How often attendees' browsers check in: slower in a big room (100+ attendees), so the app isn't flooded. */
+  pollSeconds?: number
   namespace: LabNamespace
   snowsightUrl: string | null
   appUrl: string | null

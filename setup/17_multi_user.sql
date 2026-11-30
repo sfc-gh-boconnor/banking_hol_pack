@@ -51,7 +51,7 @@ DECLARE
 BEGIN
     FOR i IN 0 TO ARRAY_SIZE(:pools) - 1 DO
         BEGIN
-            EXECUTE IMMEDIATE 'GRANT MODIFY, MONITOR ON COMPUTE POOL ' || :pools[i]::VARCHAR || ' TO ROLE HOL_LAB_OPS';
+            EXECUTE IMMEDIATE 'GRANT MODIFY, MONITOR, OPERATE ON COMPUTE POOL ' || :pools[i]::VARCHAR || ' TO ROLE HOL_LAB_OPS';
         EXCEPTION
             WHEN OTHER THEN NULL;   -- pool not in this account
         END;
@@ -66,6 +66,17 @@ GRANT INHERITED CALLER USAGE ON ALL SCHEMAS IN ACCOUNT TO ROLE HOL_ADMIN;
 GRANT INHERITED CALLER MONITOR ON ALL TASKS IN ACCOUNT TO ROLE HOL_ADMIN;
 
 USE ROLE HOL_ADMIN;
+
+-- APPLY_CAPACITY sets the Lab Companion's instance count (more instances for a big room). If this grant
+-- isn't possible on an application service, the Lab Companion makes the change itself (lib/capacity.ts).
+EXECUTE IMMEDIATE $$
+BEGIN
+    GRANT MODIFY, OPERATE, MONITOR ON APPLICATION SERVICE BANKING_HOL.LAB.LAB_COMPANION TO ROLE HOL_LAB_OPS;
+    RETURN 'Lab Companion grants done';
+EXCEPTION
+    WHEN OTHER THEN RETURN 'Lab Companion not granted: ' || LEFT(SQLERRM, 200);
+END;
+$$;
 
 -- -----------------------------------------------------
 -- Tables
@@ -523,15 +534,19 @@ def run(session, user_name, dry_run):
 $$;
 
 -- -----------------------------------------------------
--- LAB.APPLY_CAPACITY(ATTENDEES): size the shared compute for the number of attendees (1 = standalone
--- defaults). A starting point, tune after the load test (setup/tools/multi_user_load_test.mjs):
---   BANKING_WH       multi-cluster, max ceil(n/10) clusters (cap 5; Standard edition stays single)
---   NOTEBOOK_POOL(s) one node per attendee on that pool, plus 2 (every Workspace notebook takes a node)
---   DS_TRAINING_POOL max ceil(n/8) nodes
---   HOL_COMPUTE_POOL_CPU (APP1 apps) max(10, ceil(n/2)) nodes
--- It also sets who can use NOTEBOOK_POOL: everyone (HOL_PARTICIPANT) standalone, only the HOL_NB_ roles
--- multi-user. And it adds up the most nodes the lab could run against Snowflake's limits (750 active or idle
--- nodes per account, 500 per instance family), warning at 90%: ask the account team to raise them.
+-- LAB.APPLY_CAPACITY(ATTENDEES): size the shared compute for the number of attendees (1 = standalone).
+-- Ceilings (MAX_NODES, max instances) cost nothing until used, so they are set for the room, not for who
+-- is online, and in a multi-user lab they only ever go up: lowering MAX_NODES can restart someone's
+-- notebook or fail a training job. They come down on the switch back to standalone.
+--   NOTEBOOK_POOL(s)     the group size + 2 each (NOTEBOOK_POOL_SIZE, default 100): every Workspace notebook takes a node
+--   DS_TRAINING_POOL     ceil(n/4) nodes: an ML Job holds one for a few minutes, so a busy moment queues briefly
+--   HOL_COMPUTE_POOL_CPU 2 in a multi-user lab (nothing runs on it; it's only the notebook form's default)
+--   BANKING_WH           up to ceil(n/30) clusters (cap 10; Standard edition stays single)
+--   LAB_COMPANION        2-10 instances from 40 attendees (ceil(n/40)), so one restart never takes the room offline
+-- Floors stay at 1: LAB.WAKE_LAB warms the notebook pools before each session (setup/05).
+-- Multi-user also takes NOTEBOOK_POOL and HOL_COMPUTE_POOL_CPU from HOL_PARTICIPANT, so attendees only see
+-- their own pool (HOL_NB_<n>); standalone gives them back. The peak estimate is checked against Snowflake's
+-- limits (750 active or idle nodes per account, 500 per instance family), warning at 90%.
 -- -----------------------------------------------------
 CREATE OR REPLACE PROCEDURE BANKING_HOL.LAB.APPLY_CAPACITY(ATTENDEES INTEGER)
 RETURNS VARIANT
@@ -539,45 +554,64 @@ LANGUAGE PYTHON
 RUNTIME_VERSION = '3.11'
 PACKAGES = ('snowflake-snowpark-python')
 HANDLER = 'run'
-COMMENT = 'Multi-user lab: size BANKING_WH and the compute pools for the number of attendees'
+COMMENT = 'Multi-user lab: size BANKING_WH, the compute pools and the Lab Companion for the number of attendees'
 EXECUTE AS OWNER
 AS
 $$
 import json, math, re
 
 ACCOUNT_NODE_LIMIT, FAMILY_NODE_LIMIT, WARN_AT = 750, 500, 0.9
+APP = "BANKING_HOL.LAB.LAB_COMPANION"
+
+
+def config(session, key, default=None):
+    v = session.sql("SELECT MAX(VALUE) FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY = ?", params=[key]).collect()[0][0]
+    return default if v is None else v
+
+
+def app_instances(n, multi):
+    """(min, max) Lab Companion instances: one process can't serve a big room's polling alone."""
+    if not multi:
+        return 1, 1
+    hi = min(10, max(1, math.ceil(n / 40)))
+    lo = 2 if n >= 40 else 1
+    return lo, max(lo, hi)
 
 
 def run(session, attendees):
     n = max(1, int(attendees or 1))
-    mode = session.sql("SELECT MAX(VALUE) FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY = 'LAB_MODE'").collect()[0][0]
-    multi = mode == "MULTI"
-    # attendees per notebook pool (ADD_ATTENDEES gives each one); none yet = everyone on NOTEBOOK_POOL
-    per_pool = {}
-    if multi:
-        for r in session.sql("SELECT COALESCE(NOTEBOOK_POOL, 'NOTEBOOK_POOL') AS P, COUNT(*) AS N FROM BANKING_HOL.LAB.ATTENDEES"
-                             " WHERE STATUS = 'ACTIVE' GROUP BY 1").collect():
-            per_pool[r["P"]] = r["N"]
+    multi = config(session, "LAB_MODE") == "MULTI"
+    try:
+        group = max(1, int(config(session, "NOTEBOOK_POOL_SIZE", 100)))
+    except Exception:
+        group = 100
+    pools = {}
+    try:
+        for r in session.sql("SHOW COMPUTE POOLS").collect():
+            pools[r["name"]] = {"max": int(r["max_nodes"]), "family": r["instance_family"]}
+    except Exception:
+        pass
     # only once attendees have pools (and the facilitator HOL_NB_1) does NOTEBOOK_POOL stop being everyone's
     own_pools = multi and len(session.sql("SHOW ROLES LIKE 'HOL_NB_1'").collect()) > 0
-    if not per_pool:
-        per_pool = {"NOTEBOOK_POOL": n}
-    per_pool.setdefault("NOTEBOOK_POOL", 0)
-    plan = [("BANKING_WH clusters", f"ALTER WAREHOUSE BANKING_WH SET MIN_CLUSTER_COUNT = 1 MAX_CLUSTER_COUNT = {min(5, max(1, math.ceil(n / 10)))} SCALING_POLICY = 'STANDARD'")]
-    nodes = {}
-    for p, count in sorted(per_pool.items()):
-        # every Workspace notebook session takes a whole node: one per attendee, plus the facilitator and a helper
-        nodes[p] = count + 2
-        plan.append((f"{p} nodes", f"ALTER COMPUTE POOL {p} SET MAX_NODES = {nodes[p]}"))
-    nodes["DS_TRAINING_POOL"] = max(1, math.ceil(n / 8))
-    nodes["HOL_COMPUTE_POOL_CPU"] = max(10, math.ceil(n / 2))
-    plan += [
-        ("DS_TRAINING_POOL nodes", f"ALTER COMPUTE POOL DS_TRAINING_POOL SET MAX_NODES = {nodes['DS_TRAINING_POOL']}"),
-        ("HOL_COMPUTE_POOL_CPU nodes", f"ALTER COMPUTE POOL HOL_COMPUTE_POOL_CPU SET MAX_NODES = {nodes['HOL_COMPUTE_POOL_CPU']}"),
-        ("NOTEBOOK_POOL access",
-         "REVOKE USAGE, MONITOR ON COMPUTE POOL NOTEBOOK_POOL FROM ROLE HOL_PARTICIPANT" if own_pools
-         else "GRANT USAGE, MONITOR ON COMPUTE POOL NOTEBOOK_POOL TO ROLE HOL_PARTICIPANT"),
-    ]
+
+    def ceiling(pool, target):
+        # a multi-user lab never lowers a pool's ceiling: that could stop a running notebook or job
+        return max(pools.get(pool, {}).get("max", 0), target) if multi else target
+
+    notebook = sorted(p for p in pools if re.fullmatch(r"NOTEBOOK_POOL(_\d+)?", p)) or ["NOTEBOOK_POOL"]
+    nodes = {p: ceiling(p, group + 2 if multi else n + 2) for p in notebook}
+    nodes["DS_TRAINING_POOL"] = ceiling("DS_TRAINING_POOL", max(1, math.ceil(n / 4)))
+    nodes["HOL_COMPUTE_POOL_CPU"] = 2 if multi else 10   # unused: safe to lower
+    clusters = min(10, max(1, math.ceil(n / 30))) if multi else 1
+    lo, hi = app_instances(n, multi)
+
+    plan = [("BANKING_WH clusters", f"ALTER WAREHOUSE BANKING_WH SET MIN_CLUSTER_COUNT = 1 MAX_CLUSTER_COUNT = {clusters} SCALING_POLICY = 'STANDARD'")]
+    plan += [(f"{p} nodes", f"ALTER COMPUTE POOL {p} SET MAX_NODES = {k}") for p, k in nodes.items()]
+    for pool in ("NOTEBOOK_POOL", "HOL_COMPUTE_POOL_CPU"):
+        plan.append((f"{pool} access", f"REVOKE USAGE, MONITOR ON COMPUTE POOL {pool} FROM ROLE HOL_PARTICIPANT" if own_pools
+                     else f"GRANT USAGE, MONITOR ON COMPUTE POOL {pool} TO ROLE HOL_PARTICIPANT"))
+    # the Lab Companion is owned by HOL_ADMIN: if this role can't change it, the app does (lib/capacity.ts)
+    plan.append(("LAB_COMPANION instances", f"ALTER APPLICATION SERVICE {APP} SET MIN_INSTANCES = {lo} MAX_INSTANCES = {hi}"))
     out = []
     for label, sql in plan:
         try:
@@ -585,16 +619,12 @@ def run(session, attendees):
             out.append({"item": label, "ok": True, "sql": sql})
         except Exception as e:
             out.append({"item": label, "ok": False, "sql": sql, "error": str(e)[:200]})
-    # the most nodes the lab could run at once, against Snowflake's node limits
-    family = {}
-    try:
-        for r in session.sql("SHOW COMPUTE POOLS").collect():
-            family[r["name"]] = r["instance_family"]
-    except Exception:
-        pass
+
+    # the most nodes the lab could run at once, against Snowflake's node limits (App Runtime's own nodes,
+    # for the Lab Companion and attendees' apps, are Snowflake-managed and not counted here)
     by_family = {}
     for p, k in nodes.items():
-        f = family.get(p, "CPU_X64_XS" if p.startswith("NOTEBOOK_POOL") else "unknown")
+        f = pools.get(p, {}).get("family") or ("CPU_X64_XS" if p.startswith("NOTEBOOK_POOL") else "unknown")
         by_family[f] = by_family.get(f, 0) + k
     total = sum(nodes.values())
     warnings = []
@@ -603,13 +633,15 @@ def run(session, attendees):
     for f, k in sorted(by_family.items()):
         if k > FAMILY_NODE_LIMIT * WARN_AT:
             warnings.append(f"At peak the lab could need {k} {f} nodes, over 90% of the {FAMILY_NODE_LIMIT} allowed per instance family. Ask the account team to raise it.")
-    session.sql("DELETE FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY IN ('CAPACITY_ATTENDEES', 'CAPACITY_PEAK')").collect()
-    session.sql("INSERT INTO BANKING_HOL.LAB.SETUP_CONFIG (KEY, VALUE) VALUES ('CAPACITY_ATTENDEES', ?)", params=[str(n)]).collect()
-    result = {"attendees": n, "changes": out, "peak_nodes": total, "node_limit": ACCOUNT_NODE_LIMIT,
-              "nodes_by_pool": nodes, "nodes_by_family": by_family, "warnings": warnings}
+    for key, value in (("CAPACITY_ATTENDEES", str(n)), ("APP_INSTANCES", f"{lo},{hi}")):
+        session.sql("DELETE FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY = ?", params=[key]).collect()
+        session.sql("INSERT INTO BANKING_HOL.LAB.SETUP_CONFIG (KEY, VALUE) VALUES (?, ?)", params=[key, value]).collect()
+    result = {"attendees": n, "changes": out, "peak_nodes": total, "node_limit": ACCOUNT_NODE_LIMIT, "nodes_by_pool": nodes,
+              "nodes_by_family": by_family, "warehouse_clusters": clusters, "app_instances": {"min": lo, "max": hi}, "warnings": warnings}
     # the Admin page's Compute card reads the last estimate
+    session.sql("DELETE FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY = 'CAPACITY_PEAK'").collect()
     session.sql("INSERT INTO BANKING_HOL.LAB.SETUP_CONFIG (KEY, VALUE) VALUES ('CAPACITY_PEAK', ?)",
-                params=[json.dumps({k: result[k] for k in ("attendees", "peak_nodes", "node_limit", "nodes_by_pool", "nodes_by_family", "warnings")})]).collect()
+                params=[json.dumps({k: v for k, v in result.items() if k != "changes"})]).collect()
     return result
 $$;
 
@@ -682,6 +714,109 @@ GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.ADD_ATTENDEES(VARCHAR) TO ROLE HOL_ADMI
 GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.MANAGE_ATTENDEE(VARCHAR, VARCHAR) TO ROLE HOL_ADMIN;
 GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.RESET_ATTENDEE(VARCHAR, BOOLEAN) TO ROLE HOL_ADMIN;
 GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.APPLY_CAPACITY(INTEGER) TO ROLE HOL_ADMIN;
+
+-- -----------------------------------------------------
+-- LAB.ATTENDEE_APPS(ACTION): the apps attendees deploy in APP1 (LAB_<USER>.APPS, and BANKING_HOL.APPS in a
+-- standalone lab). They run on App Runtime's managed compute until suspended, so 300 of them would bill all
+-- night: SLEEP_LAB suspends them after each session (setup/05), and Facilitator > Admin has the buttons.
+--   STATUS  -> how many are running and suspended
+--   SUSPEND -> suspends every running one (an attendee reopens it from Workspaces, or RESUME)
+--   RESUME  -> resumes every suspended one
+-- -----------------------------------------------------
+CREATE OR REPLACE PROCEDURE BANKING_HOL.LAB.ATTENDEE_APPS(ACTION VARCHAR)
+RETURNS VARIANT
+LANGUAGE PYTHON
+RUNTIME_VERSION = '3.11'
+PACKAGES = ('snowflake-snowpark-python')
+HANDLER = 'run'
+COMMENT = 'Multi-user lab: count, suspend or resume the apps attendees deployed in APP1'
+EXECUTE AS OWNER
+AS
+$$
+def run(session, action):
+    action = (action or "STATUS").upper()
+    if action not in ("STATUS", "SUSPEND", "RESUME"):
+        return {"error": "ACTION must be STATUS, SUSPEND or RESUME"}
+    schemas = ["BANKING_HOL.APPS"] + [f"{r['LAB_DB']}.APPS" for r in session.sql(
+        "SELECT DISTINCT LAB_DB FROM BANKING_HOL.LAB.ATTENDEES WHERE LAB_DB IS NOT NULL").collect()]
+    counts, changed, failed = {}, [], []
+    for schema in schemas:
+        try:
+            apps = session.sql(f"SHOW APPLICATION SERVICES IN SCHEMA {schema}").collect()
+        except Exception:
+            continue   # no such database, or nothing this role can see
+        for a in apps:
+            name, status = f'{schema}."{a["name"]}"', str(a["status"]).upper()
+            want = {"SUSPEND": ("RUNNING", "SUSPEND"), "RESUME": ("SUSPENDED", "RESUME")}.get(action)
+            if want and status == want[0]:
+                try:
+                    session.sql(f"ALTER APPLICATION SERVICE {name} {want[1]}").collect()
+                    changed.append(name)
+                    status = "SUSPENDED" if want[1] == "SUSPEND" else "RESUMING"
+                except Exception as e:
+                    failed.append({"app": name, "error": str(e)[:150]})
+            counts[status] = counts.get(status, 0) + 1
+    return {"action": action, "counts": counts, "changed": changed, "failed": failed}
+$$;
+GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.ATTENDEE_APPS(VARCHAR) TO ROLE HOL_ADMIN;
+
+-- -----------------------------------------------------
+-- LAB.SET_POOL_WARMTH(MODE, FRACTION): the scheduled warm-up (setup/05 WAKE_LAB / SETTLE_LAB / SLEEP_LAB).
+--   WARM   each notebook pool resumed with FRACTION of its attendees as running nodes (at least 1, at most
+--          MAX_NODES) and auto-suspend off: a pool with no notebooks yet would otherwise suspend after an
+--          hour, warm nodes and all. New nodes take a few minutes to start, so the first notebooks of the day
+--          don't wait for them.
+--   SETTLE back to 1 node and a 1-hour auto-suspend. Nodes running someone's notebook are never removed.
+-- Multi-user labs only: a standalone lab has one attendee and needs nothing warm.
+-- -----------------------------------------------------
+CREATE OR REPLACE PROCEDURE BANKING_HOL.LAB.SET_POOL_WARMTH(MODE VARCHAR, FRACTION FLOAT)
+RETURNS VARIANT
+LANGUAGE PYTHON
+RUNTIME_VERSION = '3.11'
+PACKAGES = ('snowflake-snowpark-python')
+HANDLER = 'run'
+COMMENT = 'Multi-user lab: warm the notebook pools before a session, or settle them back to 1 node'
+EXECUTE AS OWNER
+AS
+$$
+import math, re
+
+SETTLED_SUSPEND_SECS = 3600
+
+
+def run(session, mode, fraction):
+    mode = (mode or "").upper()
+    if mode not in ("WARM", "SETTLE"):
+        return {"error": "MODE must be WARM or SETTLE"}
+    multi = session.sql("SELECT MAX(VALUE) FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY = 'LAB_MODE'").collect()[0][0] == "MULTI"
+    if mode == "WARM" and not multi:
+        return {"mode": mode, "skipped": "standalone lab"}
+    share = min(1.0, max(0.0, float(fraction or 0)))
+    counts = {r["P"]: r["N"] for r in session.sql(
+        "SELECT COALESCE(NOTEBOOK_POOL, 'NOTEBOOK_POOL') AS P, COUNT(*) AS N FROM BANKING_HOL.LAB.ATTENDEES"
+        " WHERE STATUS = 'ACTIVE' GROUP BY 1").collect()}
+    out = []
+    for r in session.sql("SHOW COMPUTE POOLS LIKE 'NOTEBOOK_POOL%'").collect():
+        pool = r["name"]
+        if not re.fullmatch(r"NOTEBOOK_POOL(_\d+)?", pool):
+            continue
+        if mode == "WARM":
+            warm = min(int(r["max_nodes"]), max(1, math.ceil(counts.get(pool, 0) * share)))
+            steps = [f"ALTER COMPUTE POOL {pool} SET MIN_NODES = {warm} AUTO_SUSPEND_SECS = 0", f"ALTER COMPUTE POOL {pool} RESUME"]
+        else:
+            warm = 1
+            steps = [f"ALTER COMPUTE POOL {pool} SET MIN_NODES = 1 AUTO_SUSPEND_SECS = {SETTLED_SUSPEND_SECS}"]
+        error = None
+        for s in steps:
+            try:
+                session.sql(s).collect()
+            except Exception as e:
+                if "RESUME" not in s:   # RESUME errors when the pool is already running
+                    error = str(e)[:150]
+        out.append({"pool": pool, "min_nodes": warm, "attendees": counts.get(pool, 0), **({"error": error} if error else {})})
+    return {"mode": mode, "fraction": share, "pools": out}
+$$;
+GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.SET_POOL_WARMTH(VARCHAR, FLOAT) TO ROLE HOL_ADMIN;
 
 -- =====================================================
 -- Spare seats for walk-ins

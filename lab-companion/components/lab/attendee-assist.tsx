@@ -36,6 +36,7 @@ export function AttendeeAssist() {
   const multi = info?.mode === "MULTI"
   const module = /^\/module\/([A-Z0-9]+)/.exec(path)?.[1] ?? null
   const last = useRef("")
+  const slow = (info?.pollSeconds ?? 15) / 15   // 2 in a big room: every check-in half as often
 
   // presence: cheap MERGE, only when something changed or every 30 s as a heartbeat
   useEffect(() => {
@@ -44,7 +45,7 @@ export function AttendeeAssist() {
     const send = (force = false) => {
       const s = module ? currentStep() : { step: null, title: null }
       const key = `${path}|${s.step}`
-      if (!force && key === last.current && Date.now() - lastSent < 30_000) return
+      if (!force && key === last.current && Date.now() - lastSent < 30_000 * slow) return
       last.current = key
       lastSent = Date.now()
       fetch("/api/presence", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path, module, ...s }), keepalive: true }).catch(() => {})
@@ -53,15 +54,15 @@ export function AttendeeAssist() {
     let t: ReturnType<typeof setTimeout> | undefined
     const onScroll = () => { clearTimeout(t); t = setTimeout(() => send(), 1500) }
     window.addEventListener("scroll", onScroll, { passive: true })
-    const beat = setInterval(() => document.visibilityState === "visible" && send(true), 30_000)
+    const beat = setInterval(() => document.visibilityState === "visible" && send(true), 30_000 * slow)
     return () => { window.removeEventListener("scroll", onScroll); clearInterval(beat); clearTimeout(t) }
-  }, [info, path, module])
+  }, [info, path, module, slow])
 
   if (!multi || !info || info.unclaimedSpare || path.startsWith("/facilitator")) return null
-  return <AssistBar user={info.user} module={module} />
+  return <AssistBar user={info.user} module={module} slow={slow} />
 }
 
-function AssistBar({ user, module }: { user: string; module: string | null }) {
+function AssistBar({ user, module, slow }: { user: string; module: string | null; slow: number }) {
   const qc = useQueryClient()
   const [open, setOpen] = useState(false)
   const [note, setNote] = useState("")
@@ -74,12 +75,12 @@ function AssistBar({ user, module }: { user: string; module: string | null }) {
   const msgs = useQuery<{ messages: Message[] }>({
     queryKey: ["my-messages"],
     queryFn: async () => (await fetch("/api/messages")).json(),
-    refetchInterval: 15_000,
+    refetchInterval: open ? 10_000 : 15_000 * slow,   // a conversation in progress stays quick
   })
   const help = useQuery<{ request: { STATUS: string; CLAIMED_BY: string | null } | null }>({
     queryKey: ["my-help"],
     queryFn: async () => (await fetch("/api/help")).json(),
-    refetchInterval: 20_000,
+    refetchInterval: 20_000 * slow,
   })
   const messages = msgs.data?.messages ?? []
   const unread = messages.filter((m) => !m.READ && m.FROM_USER !== user)

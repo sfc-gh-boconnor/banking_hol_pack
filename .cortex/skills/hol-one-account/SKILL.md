@@ -185,8 +185,28 @@ The Lab Companion asks the first person with `HOL_ADMIN` how the lab will run (`
   - Each pool's role `HOL_NB_<n>` is the only way to use it, so the Workspace form lists just the attendee's own pool. Multi-user mode takes `USAGE, MONITOR` on `NOTEBOOK_POOL` from `HOL_PARTICIPANT`; standalone (`APPLY_CAPACITY` with `LAB_MODE = SINGLE`) gives it back.
   - `scopeText` rewrites `NOTEBOOK_POOL` in the steps to the attendee's pool.
   - An attendee never changes pool, because their notebook service lives there.
-  - `APPLY_CAPACITY` (run after every add) sizes each pool to its attendees plus 2, and warns at 90% of the 750 nodes per account or the 500 per instance family. Admin shows it on the **Compute** card.
-  - **More than about 400 attendees in one account: ask the account team to raise the node limit before the event.**
+  - `APPLY_CAPACITY` runs after every add and on each mode change, and warns at 90% of the 750 nodes per account or the 500 per instance family. Admin shows it on the **Compute** card.
+  - **More than about 450 attendees in one account: ask the account team to raise the node limit before the event.** App Runtime's own nodes (the Lab Companion, attendees' apps) aren't in that estimate; whether they count against it is unverified.
+- **Sizing for a big room (multi-user), from `APPLY_CAPACITY`:**
+
+  | Workload | Ceiling | Floor |
+  |---|---|---|
+  | Each notebook pool | group size + 2 (102) | 1, or the warm count during warm-up |
+  | `DS_TRAINING_POOL` (ML Jobs, one per node for a few minutes) | ceil(n/4) | 1, auto-suspend after 10 minutes |
+  | `HOL_COMPUTE_POOL_CPU` (nothing runs on it) | 2; attendees can't use it | 1 |
+  | Lab Companion (App Runtime) | ceil(n/40) instances, at most 10 | 2 from 40 attendees |
+  | `BANKING_WH` | ceil(n/30) clusters, at most 10 | 1 |
+
+  - **Ceilings only go up while the lab is multi-user,** because lowering `MAX_NODES` can stop someone's notebook or fail a training job. They're free until used. Standalone sets them exactly.
+  - **The Lab Companion's instances** are set by the app itself, as `HOL_ADMIN`: `HOL_LAB_OPS` can't be granted rights on an application service (`lib/capacity.ts`). `DEPLOY_LAB_COMPANION` and `install_lab_companion.sh` put the saved count (`SETUP_CONFIG` `APP_INSTANCES`) back after a deploy, which resets it to app.yml's 1. Going from 1 to 2–3 instances on 30 Nov kept answering every request.
+  - **From 100 attendees, browsers check in half as often:** `pollSeconds` 30 from `/api/lab-mode`. An open messages panel stays at 10 seconds.
+- **Warm-up per session** (setup/05; Admin > Compute > Sessions, one row per day; DataOps fills them from the event times through `SCHEDULE_LAB`):
+  - `LAB_WAKE_TASK_<date>` runs 20 minutes before the start. It resumes the app and warehouse, and `LAB.SET_POOL_WARMTH('WARM')` gives each notebook pool `MIN_NODES` = ceil(its attendees × warm-up %, default 33%) with `AUTO_SUSPEND_SECS = 0`. A pool with no notebooks suspends after its auto-suspend whatever `MIN_NODES` says, so warm nodes only last while it's off.
+  - `LAB_SETTLE_TASK_<date>` runs an hour after the start: back to 1 node and 3600 seconds. Nodes running notebooks stay.
+  - `LAB_SLEEP_TASK_<date>` runs 30 minutes after the end. It restores the app's auto-suspend, settles the pools and runs `LAB.ATTENDEE_APPS('SUSPEND')`.
+  - Each task suspends itself after running (`RUN_SCHEDULED`). Test one now with `EXECUTE TASK ... AWAIT`. All three were tested on ylflhs on 30 Nov.
+- **Attendee APP1 apps** run on App Runtime's managed compute until suspended. Use `LAB.ATTENDEE_APPS('STATUS' | 'SUSPEND' | 'RESUME')`, or the buttons on the Compute card.
+- **Snowflake's system pools** (`SYSTEM_COMPUTE_POOL_CPU`/`_GPU`) are granted to PUBLIC, so attendees can still pick them in the notebook form. They're left as they are (Becky's default, 30 Nov).
   - `REMOVE_ATTENDEE('*')` and teardown drop the extra pools and `HOL_NB_` roles.
   - To test, set `NOTEBOOK_POOL_SIZE` to `2`, re-add the attendees, then delete the key. ylflhs keeps pools 2–4 from the 30 Nov test.
 - **DE1 has no Fast-forward:** the core analytics catch-up on DA1 builds STG_PAYMENTS and MART_PAYMENT_KPIS only; MART_RM_PERFORMANCE, the nightly task and the Iceberg table are the attendee's Cortex Code work.

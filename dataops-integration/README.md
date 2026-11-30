@@ -35,7 +35,7 @@ EVENT_END_DATETIME='2026-12-02 13:30:00 +00:00' \
 
 ## On the day
 
-The tasks `BANKING_HOL.LAB.LAB_WAKE_TASK` and `LAB_SLEEP_TASK` run once each.
+Each day of the event is a session (`BANKING_HOL.LAB.LAB_SESSIONS`) with three one-shot tasks, `LAB_WAKE_TASK_<date>` (20 minutes before the start: the app, the warehouse and, in a multi-user lab, warm notebook pools), `LAB_SETTLE_TASK_<date>` (an hour after the start) and `LAB_SLEEP_TASK_<date>` (30 minutes after the end). The facilitator can change them in the Lab Companion (Facilitator > Admin > Compute > Sessions).
 Manual override: `CALL BANKING_HOL.LAB.WAKE_LAB();`
 
 ## Event instructions page

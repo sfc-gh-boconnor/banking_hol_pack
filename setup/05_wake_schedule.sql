@@ -4,9 +4,11 @@
 --
 -- Lab accounts are provisioned days in advance and the Lab Companion app
 -- (and warehouse) may be suspended by then. This creates:
---   WAKE_LAB()                      resume app + warehouse, disable auto-suspend
---   SLEEP_LAB()                     re-enable auto-suspend after the lab
---   SCHEDULE_LAB(start, end, lead)  serverless tasks that call them on time
+--   WAKE_LAB()                      resume app + warehouse, disable auto-suspend, warm the notebook pools
+--   SETTLE_LAB()                    after the start: notebook pools back to 1 node
+--   SLEEP_LAB()                     re-enable auto-suspend after the lab, suspend attendees' apps
+--   SCHEDULE_LAB(start, end, lead)  one session per day, each with serverless tasks that call them on time
+--   SCHEDULE_SESSIONS(lead)         (re)make the tasks from LAB_SESSIONS (the Lab Companion's Sessions editor)
 -- Facilitator manual override on the day:  CALL BANKING_HOL.LAB.WAKE_LAB();
 --
 -- Run as ACCOUNTADMIN after 04_lab_companion.sql and the app deploy.
@@ -23,71 +25,191 @@ GRANT EXECUTE MANAGED TASK ON ACCOUNT TO ROLE HOL_ADMIN;
 USE ROLE HOL_ADMIN;
 USE SCHEMA BANKING_HOL.LAB;
 
-CREATE OR REPLACE PROCEDURE WAKE_LAB()
+-- Each session (one per day of the event) gets three one-shot tasks, made by SCHEDULE_SESSIONS:
+--   start - lead  WAKE_LAB    resume the app and warehouse; warm the notebook pools (a share of each pool's
+--                             attendees as running nodes, auto-suspend off, so they are still warm at the start)
+--   start + 60    SETTLE_LAB  pools back to 1 node and a 1-hour auto-suspend (nodes running notebooks stay)
+--   end + 30      SLEEP_LAB   the app's auto-suspend back on, pools settled, attendees' APP1 apps suspended
+-- A warm pool holds its nodes only while its auto-suspend is off: by default an idle notebook pool
+-- suspends after an hour (and DS_TRAINING_POOL after 10 minutes) whatever its MIN_NODES says.
+CREATE TABLE IF NOT EXISTS LAB_SESSIONS (
+    START_AT      TIMESTAMP_TZ NOT NULL,
+    END_AT        TIMESTAMP_TZ NOT NULL,
+    WARM_FRACTION FLOAT DEFAULT 0.33,   -- share of each notebook pool's attendees kept warm at the start
+    UPDATED_AT    TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP()
+) COMMENT = 'Lab sessions (one per day): when to warm the lab up, settle it and put it to sleep';
+
+-- the notebook pools' warmth (setup/17 LAB.SET_POOL_WARMTH; an account without it just skips this)
+CREATE OR REPLACE PROCEDURE POOL_WARMTH(MODE STRING, FRACTION FLOAT)
 RETURNS STRING
 LANGUAGE SQL
-COMMENT = 'Resume the Lab Companion app and lab warehouse, and keep the app awake for the lab'
+COMMENT = 'Warm or settle the notebook pools, if this account has multi-user pools'
 EXECUTE AS OWNER
 AS
 $$
 BEGIN
+    CALL BANKING_HOL.LAB.SET_POOL_WARMTH(:MODE, :FRACTION);
+    RETURN 'pools ' || :MODE;
+EXCEPTION
+    WHEN OTHER THEN RETURN 'pools not changed: ' || LEFT(SQLERRM, 150);
+END;
+$$;
+
+CREATE OR REPLACE PROCEDURE WAKE_LAB()
+RETURNS STRING
+LANGUAGE SQL
+COMMENT = 'Resume the Lab Companion app and lab warehouse, keep the app awake for the lab, and warm the notebook pools'
+EXECUTE AS OWNER
+AS
+$$
+DECLARE
+    fraction FLOAT;
+    pools STRING;
+BEGIN
     ALTER APPLICATION SERVICE IF EXISTS BANKING_HOL.LAB.LAB_COMPANION RESUME;
     ALTER APPLICATION SERVICE IF EXISTS BANKING_HOL.LAB.LAB_COMPANION SET AUTO_SUSPEND_SECS = 0;
     ALTER WAREHOUSE IF EXISTS BANKING_WH RESUME IF SUSPENDED;
-    RETURN 'Lab awake at ' || CURRENT_TIMESTAMP()::STRING;
+    -- today's session (or the next one): how much of each pool to keep warm
+    SELECT COALESCE(MAX(WARM_FRACTION), 0.33) INTO :fraction FROM BANKING_HOL.LAB.LAB_SESSIONS
+        WHERE END_AT >= CURRENT_TIMESTAMP() AND START_AT <= DATEADD('hour', 3, CURRENT_TIMESTAMP());
+    CALL BANKING_HOL.LAB.POOL_WARMTH('WARM', :fraction) INTO :pools;
+    RETURN 'Lab awake at ' || CURRENT_TIMESTAMP()::STRING || '; ' || pools;
+END;
+$$;
+
+CREATE OR REPLACE PROCEDURE SETTLE_LAB()
+RETURNS STRING
+LANGUAGE SQL
+COMMENT = 'After the start of a session: notebook pools back to 1 node and a 1-hour auto-suspend'
+EXECUTE AS OWNER
+AS
+$$
+DECLARE
+    pools STRING;
+BEGIN
+    CALL BANKING_HOL.LAB.POOL_WARMTH('SETTLE', 0) INTO :pools;
+    RETURN 'Lab settled at ' || CURRENT_TIMESTAMP()::STRING || '; ' || pools;
 END;
 $$;
 
 CREATE OR REPLACE PROCEDURE SLEEP_LAB(IDLE_SECS NUMBER DEFAULT 1800)
 RETURNS STRING
 LANGUAGE SQL
-COMMENT = 'Re-enable auto-suspend on the Lab Companion app after the lab'
-EXECUTE AS OWNER
-AS
-$$
-BEGIN
-    ALTER APPLICATION SERVICE IF EXISTS BANKING_HOL.LAB.LAB_COMPANION SET AUTO_SUSPEND_SECS = :IDLE_SECS;
-    -- The cron has day + month, so it would fire again next year: suspend both tasks
-    ALTER TASK IF EXISTS BANKING_HOL.LAB.LAB_WAKE_TASK SUSPEND;
-    ALTER TASK IF EXISTS BANKING_HOL.LAB.LAB_SLEEP_TASK SUSPEND;
-    RETURN 'Auto-suspend set to ' || :IDLE_SECS || 's at ' || CURRENT_TIMESTAMP()::STRING;
-END;
-$$;
-
--- Creates two one-shot serverless tasks from the event times.
--- Cron is computed in UTC, so any input time zone works.
-CREATE OR REPLACE PROCEDURE SCHEDULE_LAB(LAB_START TIMESTAMP_TZ, LAB_END TIMESTAMP_TZ, LEAD_MINUTES NUMBER DEFAULT 30)
-RETURNS STRING
-LANGUAGE SQL
-COMMENT = 'Schedule WAKE_LAB before the lab and SLEEP_LAB after it'
+COMMENT = 'After a session: auto-suspend back on for the Lab Companion and the pools, and attendees'' apps suspended'
 EXECUTE AS OWNER
 AS
 $$
 DECLARE
-    wake_at TIMESTAMP_NTZ;
-    sleep_at TIMESTAMP_NTZ;
-    wake_cron STRING;
-    sleep_cron STRING;
+    pools STRING;
+    apps STRING DEFAULT 'attendee apps not checked';
 BEGIN
-    wake_at  := CONVERT_TIMEZONE('UTC', DATEADD('minute', -1 * :LEAD_MINUTES, :LAB_START))::TIMESTAMP_NTZ;
-    sleep_at := CONVERT_TIMEZONE('UTC', DATEADD('minute', 30, :LAB_END))::TIMESTAMP_NTZ;
-    wake_cron  := 'USING CRON ' || MINUTE(wake_at)  || ' ' || HOUR(wake_at)  || ' ' || DAY(wake_at)  || ' ' || MONTH(wake_at)  || ' * UTC';
-    sleep_cron := 'USING CRON ' || MINUTE(sleep_at) || ' ' || HOUR(sleep_at) || ' ' || DAY(sleep_at) || ' ' || MONTH(sleep_at) || ' * UTC';
+    ALTER APPLICATION SERVICE IF EXISTS BANKING_HOL.LAB.LAB_COMPANION SET AUTO_SUSPEND_SECS = :IDLE_SECS;
+    CALL BANKING_HOL.LAB.POOL_WARMTH('SETTLE', 0) INTO :pools;
+    -- APP1 apps run on managed compute until suspended: don't leave a room's worth running overnight
+    BEGIN
+        CALL BANKING_HOL.LAB.ATTENDEE_APPS('SUSPEND');
+        apps := 'attendee apps suspended';
+    EXCEPTION
+        WHEN OTHER THEN apps := 'attendee apps not suspended: ' || LEFT(SQLERRM, 100);
+    END;
+    RETURN 'Auto-suspend set to ' || :IDLE_SECS || 's at ' || CURRENT_TIMESTAMP()::STRING || '; ' || pools || '; ' || apps;
+END;
+$$;
 
-    EXECUTE IMMEDIATE 'CREATE OR REPLACE TASK BANKING_HOL.LAB.LAB_WAKE_TASK
-        SCHEDULE = ''' || wake_cron || '''
-        USER_TASK_MANAGED_INITIAL_WAREHOUSE_SIZE = ''XSMALL''
-        COMMENT = ''Wakes the Lab Companion ' || :LEAD_MINUTES || ' min before the lab''
-        AS CALL BANKING_HOL.LAB.WAKE_LAB()';
-    EXECUTE IMMEDIATE 'CREATE OR REPLACE TASK BANKING_HOL.LAB.LAB_SLEEP_TASK
-        SCHEDULE = ''' || sleep_cron || '''
-        USER_TASK_MANAGED_INITIAL_WAREHOUSE_SIZE = ''XSMALL''
-        COMMENT = ''Re-enables auto-suspend 30 min after the lab''
-        AS CALL BANKING_HOL.LAB.SLEEP_LAB()';
-    ALTER TASK BANKING_HOL.LAB.LAB_WAKE_TASK RESUME;
-    ALTER TASK BANKING_HOL.LAB.LAB_SLEEP_TASK RESUME;
+-- What a scheduled task runs: the step, then the task suspends itself (its cron has a day and month, so it
+-- would otherwise fire again next year).
+CREATE OR REPLACE PROCEDURE RUN_SCHEDULED(STEP STRING, TASK_NAME STRING)
+RETURNS STRING
+LANGUAGE SQL
+COMMENT = 'Run one scheduled lab step (WAKE, SETTLE or SLEEP), then suspend the task that ran it'
+EXECUTE AS OWNER
+AS
+$$
+DECLARE
+    result STRING;
+BEGIN
+    IF (:STEP = 'WAKE') THEN
+        CALL BANKING_HOL.LAB.WAKE_LAB() INTO :result;
+    ELSEIF (:STEP = 'SETTLE') THEN
+        CALL BANKING_HOL.LAB.SETTLE_LAB() INTO :result;
+    ELSE
+        CALL BANKING_HOL.LAB.SLEEP_LAB() INTO :result;
+    END IF;
+    EXECUTE IMMEDIATE 'ALTER TASK IF EXISTS BANKING_HOL.LAB.' || :TASK_NAME || ' SUSPEND';
+    RETURN result;
+END;
+$$;
 
-    RETURN 'Wake ' || wake_at::STRING || ' UTC (' || wake_cron || '), sleep ' || sleep_at::STRING || ' UTC';
+-- Makes the wake, settle and sleep tasks for every future session in LAB_SESSIONS (dropping the old ones).
+-- Cron is worked out in UTC, so any input time zone works. The Lab Companion calls this when the
+-- facilitator saves the sessions (Facilitator > Admin > Compute).
+CREATE OR REPLACE PROCEDURE SCHEDULE_SESSIONS(LEAD_MINUTES NUMBER DEFAULT 20)
+RETURNS VARIANT
+LANGUAGE PYTHON
+RUNTIME_VERSION = '3.11'
+PACKAGES = ('snowflake-snowpark-python')
+HANDLER = 'run'
+COMMENT = 'Schedule WAKE_LAB, SETTLE_LAB and SLEEP_LAB for each lab session'
+EXECUTE AS OWNER
+AS
+$$
+import datetime as dt
+import re
+
+SCHEMA = "BANKING_HOL.LAB"
+STEPS = (("WAKE", "Warms the lab up before the session"), ("SETTLE", "Pools back to 1 node after the start"),
+         ("SLEEP", "Puts the lab to sleep after the session"))
+
+
+def run(session, lead_minutes):
+    lead = int(lead_minutes or 20)
+    for r in session.sql(f"SHOW TASKS LIKE 'LAB_%' IN SCHEMA {SCHEMA}").collect():
+        if re.fullmatch(r"LAB_(WAKE|SETTLE|SLEEP)_TASK(_\d{8})?", r["name"]):
+            session.sql(f"DROP TASK IF EXISTS {SCHEMA}.{r['name']}").collect()
+    now = session.sql("SELECT SYSDATE()").collect()[0][0]   # UTC, no time zone
+    rows = session.sql(f"SELECT CONVERT_TIMEZONE('UTC', START_AT)::TIMESTAMP_NTZ AS S, CONVERT_TIMEZONE('UTC', END_AT)::TIMESTAMP_NTZ AS E"
+                       f" FROM {SCHEMA}.LAB_SESSIONS WHERE END_AT > START_AT ORDER BY START_AT").collect()
+    made = []
+    for r in rows:
+        start, end = r["S"], r["E"]
+        times = {"WAKE": start - dt.timedelta(minutes=lead), "SETTLE": min(start + dt.timedelta(minutes=60), end),
+                 "SLEEP": end + dt.timedelta(minutes=30)}
+        for step, comment in STEPS:
+            at = times[step]
+            if at <= now + dt.timedelta(minutes=1):
+                continue   # already past
+            name = f"LAB_{step}_TASK_{start:%Y%m%d}"
+            session.sql(f"CREATE OR REPLACE TASK {SCHEMA}.{name} SCHEDULE = 'USING CRON {at.minute} {at.hour} {at.day} {at.month} * UTC'"
+                        f" USER_TASK_MANAGED_INITIAL_WAREHOUSE_SIZE = 'XSMALL' COMMENT = '{comment} ({start:%d %b %Y})'"
+                        f" AS CALL {SCHEMA}.RUN_SCHEDULED('{step}', '{name}')").collect()
+            session.sql(f"ALTER TASK {SCHEMA}.{name} RESUME").collect()
+            made.append({"task": name, "step": step, "at_utc": at.strftime("%Y-%m-%d %H:%M")})
+    return {"sessions": len(rows), "tasks": made}
+$$;
+
+-- One session per day from LAB_START to LAB_END, each from LAB_START's time of day to LAB_END's
+-- (DataOps events and provision_account.sh call this with the event times).
+CREATE OR REPLACE PROCEDURE SCHEDULE_LAB(LAB_START TIMESTAMP_TZ, LAB_END TIMESTAMP_TZ, LEAD_MINUTES NUMBER DEFAULT 20)
+RETURNS STRING
+LANGUAGE SQL
+COMMENT = 'Make one lab session per day of the event and schedule its wake, settle and sleep'
+EXECUTE AS OWNER
+AS
+$$
+DECLARE
+    days NUMBER;
+    scheduled VARIANT;
+BEGIN
+    days := GREATEST(0, DATEDIFF('day', :LAB_START::DATE, :LAB_END::DATE));
+    DELETE FROM BANKING_HOL.LAB.LAB_SESSIONS;
+    INSERT INTO BANKING_HOL.LAB.LAB_SESSIONS (START_AT, END_AT)
+        SELECT DATEADD('day', d.SEQ, :LAB_START),
+               -- the same day as that start, at LAB_END's time of day (LAB_END itself on the last day)
+               DATEADD('day', d.SEQ - :days, :LAB_END)
+        FROM (SELECT SEQ4() AS SEQ FROM TABLE(GENERATOR(ROWCOUNT => 60))) d
+        WHERE d.SEQ <= :days;
+    CALL BANKING_HOL.LAB.SCHEDULE_SESSIONS(:LEAD_MINUTES) INTO :scheduled;
+    RETURN 'Sessions: ' || (:days + 1) || '; tasks: ' || ARRAY_SIZE(:scheduled:tasks);
 END;
 $$;
 

@@ -406,6 +406,14 @@ def run(session):
         time.sleep(10)
 
     spec = SPEC + (BASEMAP_EAI if session.sql("SHOW INTEGRATIONS LIKE 'BASEMAP_ACCESS_INTEGRATION'").collect() else "")
+    # a multi-user lab runs more instances (LAB.APPLY_CAPACITY saves them): a redeploy keeps them
+    try:
+        saved = session.sql(f"SELECT MAX(VALUE) FROM {SCHEMA}.SETUP_CONFIG WHERE KEY = 'APP_INSTANCES'").collect()[0][0]
+        lo, hi = (int(x) for x in (saved or "1,1").split(","))
+        if 1 <= lo <= hi <= 10:
+            spec += f"min_instances: {lo}\nmax_instances: {hi}\n"
+    except Exception:
+        pass
     session.sql(f"""CREATE OR ALTER APPLICATION SERVICE {SERVICE}
         FROM ARTIFACT REPOSITORY {REPO} PACKAGE LAB_COMPANION VERSION LATEST
         SPECIFICATION = '{spec.replace("'", "''")}'""").collect()

@@ -6,6 +6,7 @@
  */
 import { callVariant, isLabAdmin, isLabHelper } from "@/lib/lab-mode"
 import { querySnowflake } from "@/lib/snowflake"
+import { applyCapacity } from "@/lib/capacity"
 
 export const dynamic = "force-dynamic"
 // the response carries one-time passwords: never cache it anywhere
@@ -41,7 +42,7 @@ export async function POST(req: Request) {
     const result = await callVariant("CALL BANKING_HOL.LAB.ADD_ATTENDEES(?)", [JSON.stringify(clean)])
     // resize for the new count: a new notebook pool's nodes, walk-ins and spare seats included
     const [active] = await querySnowflake("SELECT COUNT(*) AS N FROM BANKING_HOL.LAB.ATTENDEES WHERE STATUS = 'ACTIVE'").catch(() => [{ N: 0 }])
-    const capacity = await callVariant("CALL BANKING_HOL.LAB.APPLY_CAPACITY(?)", [Math.max(1, Number(active?.N) || 1)]).catch(() => null)
+    const capacity = await applyCapacity(Number(active?.N) || 1).catch(() => null)
     return Response.json({ ...result, capacityWarnings: capacity?.warnings ?? [] }, { headers: NO_STORE })
   } catch (e) {
     console.error(new Date().toISOString(), "[attendees] add failed") // no details: the input names people
