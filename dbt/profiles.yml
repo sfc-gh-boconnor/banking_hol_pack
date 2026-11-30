@@ -8,8 +8,9 @@ banking_payments:
       type: snowflake
       account: ''
       user: ''
-      role: HOL_PARTICIPANT
-      database: BANKING_HOL
+      # multi-user lab: the Lab Companion passes --vars "{lab_db: LAB_<USER>, lab_role: HOL_U_<USER>}"
+      role: "{{ var('lab_role', 'HOL_PARTICIPANT') }}"
+      database: "{{ var('lab_db', 'BANKING_HOL') }}"
       warehouse: BANKING_WH
       schema: ANALYTICS
       threads: 4

@@ -26,7 +26,7 @@ describe("lab-scope (multi-user lab namespaces)", () => {
     expect(out).toContain(`${ns.db}.ANALYTICS.MART_X`)
     expect(out).toContain("BANKING_HOL.RAW_DATA.PAYMENTS")
     // each attendee runs their own copy of the dbt project, building into their own database
-    expect(out).toContain(`${ns.db}.ANALYTICS.BANKING_DBT ARGS = 'build --vars "{lab_db: ${ns.db}}"'`)
+    expect(out).toContain(`${ns.db}.ANALYTICS.BANKING_DBT ARGS = 'build --vars "{lab_db: ${ns.db}, lab_role: ${ns.role}}"'`)
     expect(out).toContain("BANKING_HOL.SPARK_LAB.PAYMENT_STATUS_UPDATES")
     expect(out).toContain("@BANKING_HOL.ML.JOB_STAGE")
     expect(out).toContain(`${ns.db}.ML.RB_CHURN_FEATURES`)
