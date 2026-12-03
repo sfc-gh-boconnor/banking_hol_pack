@@ -16,7 +16,7 @@ Don't edit the Mermaid block in C2, `content/lab-content.json` or `guide/index.h
 
 ## Step diagrams (HTML pages in a module)
 
-A module step can show a live diagram, as APP2 does (`app2_built_by_agent.html`, `app2_architecture.html`, `app2_multi_user.html`, `app2_scale.html`). Write it as a self-contained HTML page in `media/clips/` and attach it with `Media: <name>.html | caption`. It travels like a clip: `sync-content` checks the file exists, `LOAD_CONTENT` copies it to `CONTENT.MEDIA_STAGE` (as `KIND = 'page'`, never sent to the clip-describing model), and `components/lab/html-diagram.tsx` draws it into the step.
+A module step can show a live diagram, as APP2 does (`app2_built_by_agent.html`, `app2_architecture.html`, `app2_multi_user.html`). Write it as a self-contained HTML page in `media/clips/` and attach it with `Media: <name>.html | caption`. It travels like a clip: `sync-content` checks the file exists, `LOAD_CONTENT` copies it to `CONTENT.MEDIA_STAGE` (as `KIND = 'page'`, never sent to the clip-describing model), and `components/lab/html-diagram.tsx` draws it into the step.
 
 How the app draws it, so you know what works:
 - It is fetched and rendered **in a shadow root inside the page**, not an iframe (iframes gave scroll bars). Its CSS stays inside it.
@@ -33,8 +33,6 @@ Rules for the page:
 - Facts only: counts, model names and features must come from the repo or the Snowflake docs. Put the date and the source of any figure in a comment at the top, so they can be refreshed.
 
 Check it before publishing: render it the way the app does and screenshot it with Playwright from `media/` at a 390 px phone, a 640 px step column in a 1400 px window, and a 1100 px window, in light and dark. Assert there is no sideways scroll and no box whose content is wider than the box. Then `bash setup/tools/load_local_content.sh <conn>` to test in an account before publishing (content changes need no redeploy; a change to `html-diagram.tsx` does).
-
-Multi-user changes affect these diagrams. When the setup changes how a lab runs in a big room (notebook pools per 100 attendees, per-attendee databases, dbt project and restricted role, warm-up and sizing ceilings in `APPLY_CAPACITY`), update `app2_multi_user.html` (who owns what) and `app2_scale.html` (how it scales), taking figures from `setup/17_multi_user.sql`, `setup/05_wake_schedule.sql` and the sizing table in `hol-one-account`.
 
 ## Workflow
 
