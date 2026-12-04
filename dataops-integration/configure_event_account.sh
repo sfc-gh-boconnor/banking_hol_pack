@@ -42,6 +42,9 @@ GRANT CREATE DATABASE, CREATE ROLE, CREATE WAREHOUSE, MANAGE GRANTS, CREATE INTE
 USE ROLE $ROLE;
 CREATE DATABASE IF NOT EXISTS $DB;
 CREATE SCHEMA IF NOT EXISTS $DB.${EVENT_SCHEMA:-DEFAULT_SCHEMA};" > /dev/null
+# The connection opens with no warehouse (DataOps creates none); scripting blocks and DML
+# below need one, so every later command uses the warehouse just made
+export "SNOWFLAKE_CONNECTIONS_$(echo "$CONN" | tr '[:lower:]-' '[:upper:]_')_WAREHOUSE=$WH"
 
 # ---- Attendee login ------------------------------------------------------
 # Created with the event's initial password, then given a random one below.
