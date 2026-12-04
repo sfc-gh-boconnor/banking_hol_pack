@@ -1,0 +1,194 @@
+#!/usr/bin/env bash
+# DataOps event account setup, owned by this repo. The DataOps project only
+# deploys the bare account (warehouse, attendee role, database) and calls this
+# script with a snow CLI connection. Everything else happens here: the attendee
+# login, MFA policy, lab install, grants, password, Workspace, instructions page.
+#
+# usage: configure_event_account.sh <snow-connection-name>
+# env (set by the DataOps project): EVENT_USER_NAME, EVENT_USER_FIRST_NAME,
+#   EVENT_USER_LAST_NAME, EVENT_USER_PASSWORD, EVENT_ATTENDEE_ROLE,
+#   EVENT_WAREHOUSE, EVENT_DATABASE, EVENT_SLUG, HOL_LAB_MODE (SINGLE|MULTI),
+#   WORKSPACE_REPO_URL, WORKSPACE_NAME, HOL_OUTPUT_ENV (dotenv for the
+#   instructions page), HOL_EVENT_ADMIN_TOKEN[_B64]
+set -euo pipefail
+
+CONN="${1:?usage: configure_event_account.sh <snow-connection-name>}"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+EU="${EVENT_USER_NAME:-USER}"
+ROLE="${EVENT_ATTENDEE_ROLE:-ATTENDEE_ROLE}"
+WH="${EVENT_WAREHOUSE:-DEFAULT_WH}"
+DB="${EVENT_DATABASE:-DEFAULT_DATABASE}"
+OUT="${HOL_OUTPUT_ENV:-$ROOT/attendee_account_outputs.env}"
+
+sql() { snow sql -c "$CONN" -q "$1"; }
+sqlfile_checked() { # <file> <log>: fail on any SQL error
+  if ! snow sql -c "$CONN" -f "$1" > "$2" 2>&1 || grep -q "─ Error" "$2"; then
+    grep -A6 "─ Error" "$2" | head -12; return 1
+  fi
+}
+
+echo "Snowflake CLI: $(snow --version)"
+snow connection test -c "$CONN"
+
+# ---- Bare account: warehouse, attendee role, database -----------------------
+sql "USE ROLE ACCOUNTADMIN;
+CREATE WAREHOUSE IF NOT EXISTS $WH AUTO_SUSPEND = 60;
+USE ROLE SECURITYADMIN;
+CREATE ROLE IF NOT EXISTS $ROLE;
+GRANT ROLE $ROLE TO ROLE ACCOUNTADMIN;
+USE ROLE ACCOUNTADMIN;
+GRANT USAGE ON WAREHOUSE $WH TO ROLE $ROLE;
+GRANT CREATE DATABASE, CREATE ROLE, CREATE WAREHOUSE, MANAGE GRANTS, CREATE INTEGRATION, CREATE APPLICATION PACKAGE, CREATE APPLICATION, IMPORT SHARE ON ACCOUNT TO ROLE $ROLE;
+USE ROLE $ROLE;
+CREATE DATABASE IF NOT EXISTS $DB;
+CREATE SCHEMA IF NOT EXISTS $DB.${EVENT_SCHEMA:-DEFAULT_SCHEMA};" > /dev/null
+
+# ---- Attendee login ------------------------------------------------------
+# Created with the event's initial password, then given a random one below.
+# IF NOT EXISTS: a rerun never recreates the user.
+sql "USE ROLE USERADMIN;
+CREATE USER IF NOT EXISTS \"$EU\" PASSWORD = '${EVENT_USER_PASSWORD:-$(python3 -c 'import secrets;print(secrets.token_urlsafe(24)+"aA1")')}'
+  LOGIN_NAME = \"$EU\" FIRST_NAME = '${EVENT_USER_FIRST_NAME:-Attendee}' LAST_NAME = '${EVENT_USER_LAST_NAME:-User}'
+  MUST_CHANGE_PASSWORD = FALSE TYPE = PERSON;
+ALTER USER \"$EU\" SET FIRST_NAME = '${EVENT_USER_FIRST_NAME:-Attendee}' LAST_NAME = '${EVENT_USER_LAST_NAME:-User}';
+USE ROLE SECURITYADMIN;
+GRANT ROLE $ROLE TO USER \"$EU\";
+USE ROLE USERADMIN;
+ALTER USER \"$EU\" SET DEFAULT_ROLE = $ROLE DEFAULT_WAREHOUSE = $WH;" > /dev/null
+
+# ---- No mandatory MFA for event logins ---------------------------------
+sql "USE ROLE ACCOUNTADMIN;
+CREATE DATABASE IF NOT EXISTS policy_db;
+CREATE SCHEMA IF NOT EXISTS policy_db.policies;
+CREATE AUTHENTICATION POLICY IF NOT EXISTS policy_db.policies.event_authentication_policy;
+ALTER AUTHENTICATION POLICY policy_db.policies.event_authentication_policy SET
+  MFA_ENROLLMENT = OPTIONAL CLIENT_TYPES = ('ALL') AUTHENTICATION_METHODS = ('ALL');" > /dev/null
+sql "USE ROLE ACCOUNTADMIN; ALTER ACCOUNT SET AUTHENTICATION POLICY policy_db.policies.event_authentication_policy;" > /dev/null || echo "WARNING: authentication policy already set"
+sql "USE ROLE ACCOUNTADMIN; CREATE OR REPLACE TASK policy_db.policies.MFA_USERS_BYPASS
+  SCHEDULE = '23 HOURS' USER_TASK_MANAGED_INITIAL_WAREHOUSE_SIZE = 'XSMALL'
+  AS EXECUTE IMMEDIATE \$\$
+  DECLARE c RESULTSET; n STRING;
+  BEGIN
+    c := (SELECT NAME FROM SNOWFLAKE.ACCOUNT_USAGE.USERS WHERE DELETED_ON IS NULL AND TYPE = 'PERSON');
+    FOR r IN c DO n := r.NAME; ALTER USER IDENTIFIER(:n) SET MINS_TO_BYPASS_MFA = 1440; END FOR;
+  END; \$\$;
+ALTER TASK policy_db.policies.MFA_USERS_BYPASS RESUME;
+EXECUTE TASK policy_db.policies.MFA_USERS_BYPASS;" > /dev/null
+
+# ---- Cortex for the attendee role ------------------------------------------
+sql "USE ROLE ACCOUNTADMIN;
+ALTER ACCOUNT SET CORTEX_ENABLED_CROSS_REGION = 'ANY_REGION';
+ALTER ACCOUNT SET ENABLE_UNREDACTED_QUERY_SYNTAX_ERROR = TRUE;
+GRANT DATABASE ROLE SNOWFLAKE.CORTEX_USER TO ROLE $ROLE;
+GRANT DATABASE ROLE SNOWFLAKE.CORTEX_USER TO ROLE PUBLIC;" > /dev/null
+
+# ---- The lab ---------------------------------------------------------------
+bash "$ROOT/setup/provision_account.sh" "$CONN"
+
+# The attendee works as HOL_PARTICIPANT from sign-in; no secondary roles so
+# the attendee role's privileges don't leak in
+sql "GRANT ROLE HOL_PARTICIPANT TO USER \"$EU\";
+ALTER USER \"$EU\" SET DEFAULT_ROLE = HOL_PARTICIPANT, DEFAULT_WAREHOUSE = BANKING_WH, DEFAULT_NAMESPACE = BANKING_HOL, DEFAULT_SECONDARY_ROLES = ();
+GRANT MODIFY PROGRAMMATIC AUTHENTICATION METHODS ON USER \"$EU\" TO ROLE HOL_PARTICIPANT;" > /dev/null
+
+# Lab mode. SINGLE (default): one attendee per account. MULTI: the event login
+# is the facilitator and the Lab Companion asks how the lab runs.
+case "${HOL_LAB_MODE:-SINGLE}" in
+  MULTI) sql "GRANT ROLE HOL_ADMIN TO USER \"$EU\";" > /dev/null ;;
+  *) sql "DELETE FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY = 'LAB_MODE'; INSERT INTO BANKING_HOL.LAB.SETUP_CONFIG (KEY, VALUE) VALUES ('LAB_MODE', 'SINGLE');" > /dev/null ;;
+esac
+
+# Lab Companion GOV2 check reads the user's Cortex Code automations via caller's rights
+sql "GRANT INHERITED CALLER USAGE ON ALL DATABASES IN ACCOUNT TO ROLE HOL_ADMIN; GRANT INHERITED CALLER USAGE ON ALL SCHEMAS IN ACCOUNT TO ROLE HOL_ADMIN; GRANT INHERITED CALLER MONITOR ON ALL TASKS IN ACCOUNT TO ROLE HOL_ADMIN;" > /dev/null
+
+# ---- Outputs for the event instructions page ---------------------------------
+touch "$OUT"
+sed -i.bak -e '/^LAB_COMPANION_URL=/d' -e '/^SNOWFLAKE_PASSWORD=/d' "$OUT" && rm -f "$OUT.bak"
+[ -s "$OUT" ] && [ "$(tail -c1 "$OUT")" != "" ] && echo >> "$OUT"
+URL=$(snow sql -c "$CONN" --format json -q "SHOW APPLICATION SERVICES LIKE 'LAB_COMPANION' IN SCHEMA BANKING_HOL.LAB" \
+  | python3 -c "import json,sys; print(json.load(sys.stdin)[0]['url'])")
+echo "LAB_COMPANION_URL=https://$URL" >> "$OUT"
+echo "Lab Companion URL exported: https://$URL"
+
+# Random password on every run, shown on the instructions page, never echoed
+PW=$(python3 -c "
+import secrets, string
+a = string.ascii_letters + string.digits
+while True:
+    p = ''.join(secrets.choice(a) for _ in range(20))
+    if any(c.isupper() for c in p) and any(c.islower() for c in p) and any(c.isdigit() for c in p): print(p); break")
+LOG=$(mktemp)
+if ! snow sql -c "$CONN" -q "ALTER USER \"$EU\" SET PASSWORD = '$PW' MUST_CHANGE_PASSWORD = FALSE" > "$LOG" 2>&1 || grep -q "─ Error" "$LOG"; then
+  echo "FAILED: could not set the attendee password"; grep -A4 "─ Error" "$LOG" | grep -v "$PW" | head -6; rm -f "$LOG"; exit 1
+fi
+rm -f "$LOG"
+echo "SNOWFLAKE_PASSWORD=$PW" >> "$OUT"
+echo "Attendee password set for $EU and exported to the instructions page"
+
+# ---- Event instructions page (needs a masked DataOps token) ----------------
+INSTR="$ROOT/dataops-integration/event_instructions.md"
+if [ -z "${HOL_EVENT_ADMIN_TOKEN:-}" ] && [ -n "${HOL_EVENT_ADMIN_TOKEN_B64:-}" ]; then
+  HOL_EVENT_ADMIN_TOKEN=$(printf '%s' "$HOL_EVENT_ADMIN_TOKEN_B64" | base64 -d 2>/dev/null) && export HOL_EVENT_ADMIN_TOKEN
+fi
+if [ -n "${HOL_EVENT_ADMIN_TOKEN:-}" ] && [ -n "${EVENT_SLUG:-}" ] && [ -f "$INSTR" ]; then
+  python3 - "$EVENT_SLUG" "$INSTR" <<'PY' || echo "WARNING: could not update the event instructions (the lab still works)"
+import json, os, sys, urllib.request
+slug, path = sys.argv[1], sys.argv[2]
+api = f"https://admin.dataops.live/api/v1/event_management/{slug}"
+details = f"https://admin.dataops.live/api/v1/event_management/events/{slug}/details"
+auth = {"Authorization": "Bearer " + os.environ["HOL_EVENT_ADMIN_TOKEN"], "Content-Type": "application/json"}
+want = open(path).read()
+have = json.load(urllib.request.urlopen(urllib.request.Request(details, headers=auth), timeout=30)).get("instructions")
+if have == want:
+    print("Event instructions already up to date")
+else:
+    req = urllib.request.Request(api, data=json.dumps({"instructions": want}).encode(), headers=auth, method="PATCH")
+    urllib.request.urlopen(req, timeout=30)
+    print(f"Event instructions set for {slug}")
+PY
+else
+  echo "Event instructions not managed by this pipeline (no token, EVENT_SLUG or $INSTR)"
+fi
+
+# ---- banking-hol-pack Workspace --------------------------------------------
+if [ -n "${WORKSPACE_REPO_URL:-}" ]; then
+  REPO_BASENAME=$(basename "$WORKSPACE_REPO_URL" .git)
+  WS_NAME="${WORKSPACE_NAME:-banking-hol-pack}"
+  REPO_OWNER_URL=$(dirname "$WORKSPACE_REPO_URL")
+  REPO_IDENTIFIER=$(echo "$WS_NAME" | tr '-' '_' | tr '[:upper:]' '[:lower:]')
+  INTEGRATION_NAME="${REPO_IDENTIFIER}_git_integration"
+  WS_SQL=$(mktemp)
+  cat > "$WS_SQL" <<EOF
+USE ROLE ACCOUNTADMIN;
+CREATE COMPUTE POOL IF NOT EXISTS NOTEBOOK_POOL MIN_NODES = 1 MAX_NODES = 2 INSTANCE_FAMILY = CPU_X64_XS;
+GRANT USAGE, MONITOR ON COMPUTE POOL NOTEBOOK_POOL TO ROLE $ROLE;
+CREATE OR REPLACE API INTEGRATION $INTEGRATION_NAME
+  API_PROVIDER = git_https_api API_ALLOWED_PREFIXES = ('$REPO_OWNER_URL') ENABLED = TRUE;
+GRANT USAGE ON INTEGRATION $INTEGRATION_NAME TO ROLE $ROLE;
+GRANT ROLE HOL_PARTICIPANT TO ROLE $ROLE;
+USE ROLE $ROLE;
+USE DATABASE $DB;
+USE SCHEMA PUBLIC;
+CREATE OR REPLACE GIT REPOSITORY $DB.PUBLIC.$REPO_IDENTIFIER
+  API_INTEGRATION = $INTEGRATION_NAME ORIGIN = '$WORKSPACE_REPO_URL';
+CREATE OR REPLACE WORKSPACE $DB.PUBLIC."$WS_NAME";
+ALTER WORKSPACE $DB.PUBLIC."$WS_NAME" ADD LIVE VERSION FROM LAST;
+COPY FILES INTO snow://workspace/$DB.PUBLIC."$WS_NAME"/versions/live/
+  FROM @$DB.PUBLIC.$REPO_IDENTIFIER/branches/main/;
+ALTER WORKSPACE $DB.PUBLIC."$WS_NAME" COMMIT;
+GRANT READ, WRITE ON WORKSPACE $DB.PUBLIC."$WS_NAME" TO ROLE PUBLIC;
+GRANT OWNERSHIP ON WORKSPACE $DB.PUBLIC."$WS_NAME" TO ROLE HOL_PARTICIPANT COPY CURRENT GRANTS;
+USE ROLE ACCOUNTADMIN;
+GRANT USAGE ON DATABASE $DB TO ROLE HOL_PARTICIPANT;
+GRANT USAGE ON SCHEMA $DB.PUBLIC TO ROLE HOL_PARTICIPANT;
+GRANT USAGE, MONITOR ON COMPUTE POOL NOTEBOOK_POOL TO ROLE HOL_PARTICIPANT;
+USE ROLE HOL_ADMIN;
+DELETE FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY = 'WORKSPACE';
+INSERT INTO BANKING_HOL.LAB.SETUP_CONFIG (KEY, VALUE) VALUES ('WORKSPACE', '$DB.PUBLIC."$WS_NAME"');
+EOF
+  echo "Deploying the $WS_NAME Workspace"
+  LOG=$(mktemp)
+  sqlfile_checked "$WS_SQL" "$LOG" || { echo "FAILED: Workspace deploy"; rm -f "$WS_SQL" "$LOG"; exit 1; }
+  rm -f "$WS_SQL" "$LOG"
+fi
+echo "Banking HOL pack installed."
