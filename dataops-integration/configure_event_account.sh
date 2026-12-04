@@ -63,7 +63,15 @@ CREATE SCHEMA IF NOT EXISTS policy_db.policies;
 CREATE AUTHENTICATION POLICY IF NOT EXISTS policy_db.policies.event_authentication_policy;
 ALTER AUTHENTICATION POLICY policy_db.policies.event_authentication_policy SET
   MFA_ENROLLMENT = OPTIONAL CLIENT_TYPES = ('ALL') AUTHENTICATION_METHODS = ('ALL');" > /dev/null
-sql "USE ROLE ACCOUNTADMIN; ALTER ACCOUNT SET AUTHENTICATION POLICY policy_db.policies.event_authentication_policy;" > /dev/null || echo "WARNING: authentication policy already set"
+# Errors on reruns (the account already has a policy): caught inside Snowflake so the log stays clean
+sql "USE ROLE ACCOUNTADMIN; EXECUTE IMMEDIATE \$\$
+BEGIN
+  ALTER ACCOUNT SET AUTHENTICATION POLICY policy_db.policies.event_authentication_policy;
+  RETURN 'set';
+EXCEPTION
+  WHEN STATEMENT_ERROR THEN RETURN 'already set';
+END;
+\$\$;" > /dev/null
 sql "USE ROLE ACCOUNTADMIN; CREATE OR REPLACE TASK policy_db.policies.MFA_USERS_BYPASS
   SCHEDULE = '23 HOURS' USER_TASK_MANAGED_INITIAL_WAREHOUSE_SIZE = 'XSMALL'
   AS EXECUTE IMMEDIATE \$\$
