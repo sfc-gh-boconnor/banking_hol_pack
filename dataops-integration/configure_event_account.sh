@@ -164,6 +164,53 @@ else
   echo "Event instructions not managed by this pipeline (no token, EVENT_SLUG or $INSTR)"
 fi
 
+# ---- Instructor access (key pair per event) ----------------------------------
+# Each email in the event's Instructors field with a public key at
+# instructor_keys/<slug>/<email>.pub (made by `hol_event.py keygen`) gets a service user
+# HOL_INSTRUCTOR_<NAME> with ACCOUNTADMIN; instructors taken off the event lose theirs.
+# Only public keys are read here; private keys never leave the instructor's laptop.
+KEYS="$ROOT/dataops-integration/instructor_keys/${EVENT_SLUG:-none}"
+if [ -n "${HOL_EVENT_ADMIN_TOKEN:-}" ] && [ -n "${EVENT_SLUG:-}" ]; then
+  INS_SQL=$(mktemp)
+  python3 - "$EVENT_SLUG" "$KEYS" "$CONN" > "$INS_SQL" <<'PY' || { echo "WARNING: instructor access not updated (the lab still works)"; : > "$INS_SQL"; }
+import json, os, re, subprocess, sys, urllib.request
+slug, keys, conn = sys.argv[1:4]
+url = f"https://admin.dataops.live/api/v1/event_management/events/{slug}/details"
+req = urllib.request.Request(url, headers={"Authorization": "Bearer " + os.environ["HOL_EVENT_ADMIN_TOKEN"]})
+emails = [e.strip().lower() for e in json.load(urllib.request.urlopen(req, timeout=30)).get("instructors") or []]
+def name(e): return "HOL_INSTRUCTOR_" + re.sub(r"[^A-Z0-9]", "_", e.split("@")[0].upper())
+want = {}
+for e in emails:
+    p = os.path.join(keys, e + ".pub")
+    if not os.path.isfile(p):
+        print(f"-- no public key for {e} ({p}): skipped", file=sys.stderr); continue
+    body = "".join(l.strip() for l in open(p) if l.strip() and not l.startswith("-----"))
+    if not re.fullmatch(r"[A-Za-z0-9+/=]{200,}", body):
+        print(f"-- {p} is not a public key: skipped", file=sys.stderr); continue
+    want[name(e)] = (e, body)
+out = subprocess.run(["snow", "sql", "-c", conn, "--format", "json", "-q", "SHOW USERS LIKE 'HOL_INSTRUCTOR_%'"],
+                     capture_output=True, text=True, check=True).stdout
+have = {u["name"] for u in json.loads(out)}
+print("USE ROLE ACCOUNTADMIN;")
+for u, (e, body) in want.items():
+    print(f"CREATE USER IF NOT EXISTS {u} TYPE = SERVICE;")
+    print(f"ALTER USER {u} SET TYPE = SERVICE RSA_PUBLIC_KEY = '{body}' DEFAULT_ROLE = ACCOUNTADMIN "
+          f"DEFAULT_WAREHOUSE = BANKING_WH COMMENT = 'HOL instructor {e} (event {slug})';")
+    print(f"GRANT ROLE ACCOUNTADMIN TO USER {u};")
+for u in sorted(have - set(want)):
+    print(f"DROP USER IF EXISTS {u};")
+print(f"instructors with access: {', '.join(e for e, _ in want.values()) or 'none'}", file=sys.stderr)
+PY
+  if [ -s "$INS_SQL" ]; then
+    LOG=$(mktemp)
+    sqlfile_checked "$INS_SQL" "$LOG" || echo "WARNING: instructor access SQL failed (the lab still works)"
+    rm -f "$LOG"
+  fi
+  rm -f "$INS_SQL"
+else
+  echo "Instructor access not managed (no HOL_EVENT_ADMIN_TOKEN or EVENT_SLUG)"
+fi
+
 # ---- banking-hol-pack Workspace --------------------------------------------
 if [ -n "${WORKSPACE_REPO_URL:-}" ]; then
   REPO_BASENAME=$(basename "$WORKSPACE_REPO_URL" .git)

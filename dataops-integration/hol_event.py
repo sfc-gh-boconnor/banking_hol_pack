@@ -18,6 +18,7 @@ import datetime as dt
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -122,9 +123,33 @@ def show_status(slug):
     return rows
 
 
+def set_event_repo(slug, repo):
+    """Record which lab repo this event installs, in the DataOps project's
+    dataops/event/event_repos.txt (read by its Download Repo and Configure jobs)."""
+    if not re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+?(\.git)?", repo):
+        sys.exit(f"--repo must be a public GitHub URL like https://github.com/<owner>/<repo>.git, not {repo}")
+    owner_repo = repo.removeprefix("https://github.com/").removesuffix(".git")
+    # The repo must be public (Download Repo uses no token) and carry the event setup script
+    probe = f"https://raw.githubusercontent.com/{owner_repo}/HEAD/dataops-integration/configure_event_account.sh"
+    try:
+        urllib.request.urlopen(urllib.request.Request(probe, method="HEAD"), timeout=30)
+    except urllib.error.URLError:
+        sys.exit(f"{repo} is not public or has no dataops-integration/configure_event_account.sh (copy it from the pack first)")
+    path = "dataops/event/event_repos.txt"
+    base = f"{GITLAB}/projects/{urllib.parse.quote(PROJECT, safe='')}/repository/files/{urllib.parse.quote(path, safe='')}"
+    text = call("GET", f"{base}/raw?ref=main", gitlab=True, raw=True).decode()
+    lines = [l for l in text.splitlines() if not (l.split() and l.split()[0] == slug)]
+    lines.append(f"{slug} {repo if repo.endswith('.git') else repo + '.git'}")
+    call("PUT", base, {"branch": "main", "content": "\n".join(lines) + "\n",
+                       "commit_message": f"Event {slug}: install {repo}"}, gitlab=True)
+    print(f"Event {slug} will install {repo} (DataOps {PROJECT}: {path})")
+
+
 def cmd_create(args):
     if not INSTRUCTIONS.exists():
         sys.exit(f"Missing {INSTRUCTIONS}")
+    if args.repo and not args.dry_run:
+        set_event_repo(args.slug, args.repo)
     now = dt.datetime.now(dt.timezone.utc)
     start = iso(args.start)
     end = iso(args.end)
@@ -151,6 +176,7 @@ def cmd_create(args):
     if args.passwordless:
         body["passwordless"] = True
     print(json.dumps({k: v for k, v in body.items() if k != "instructions"}, indent=1))
+    print(f"Lab repo: {args.repo or 'the DataOps project default (REMOTE_REPO_URL)'}")
     if args.dry_run:
         return
     print(call("POST", f"{ADMIN}/{args.slug}", body))
@@ -196,6 +222,29 @@ def cmd_end(args):
     show_status(args.slug)
 
 
+def cmd_keygen(args):
+    """Key pair for one instructor of one event. The private key stays on this laptop
+    (~/pems/<slug>/<email>.pem); only the public key goes in the repo, where Configure
+    reads it for every account in the event (configure_event_account.sh)."""
+    email = args.email.strip().lower()
+    pem = Path.home() / "pems" / args.slug / f"{email}.pem"
+    pub = Path(__file__).resolve().parent / "instructor_keys" / args.slug / f"{email}.pub"
+    if (pem.exists() or pub.exists()) and not args.force:
+        sys.exit(f"Key already exists ({pem} or {pub}); use --force to replace it")
+    pem.parent.mkdir(parents=True, exist_ok=True)
+    pub.parent.mkdir(parents=True, exist_ok=True)
+    old = os.umask(0o077)
+    try:
+        subprocess.run(["openssl", "genrsa", "-out", str(pem), "2048"], check=True, capture_output=True)
+    finally:
+        os.umask(old)
+    pem.chmod(0o600)
+    subprocess.run(["openssl", "rsa", "-in", str(pem), "-pubout", "-out", str(pub)], check=True, capture_output=True)
+    print(f"Private key (keep it, never commit or send it): {pem}")
+    print(f"Public key (commit and publish to the pack): {pub}")
+    print(f"Add {email} as an instructor on the event, then rerun Configure.")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -210,6 +259,7 @@ def main():
     c.add_argument("--region", help=f"default {DEFAULTS['snowflake_account_region_group']}")
     c.add_argument("--domains", nargs="*", help="allowed attendee email domains")
     c.add_argument("--passwordless", action="store_true", help="DataOps passwordless event (only settable at creation)")
+    c.add_argument("--repo", help="public GitHub copy of the pack this event installs (default: the project's REMOTE_REPO_URL)")
     c.add_argument("--wait", action="store_true", help="wait until every account is ready")
     c.add_argument("--dry-run", action="store_true")
     for name in ("status", "instructions"):
@@ -220,8 +270,17 @@ def main():
     e = sub.add_parser("end")
     e.add_argument("slug")
     e.add_argument("--yes", action="store_true")
+    k = sub.add_parser("keygen", help="key pair for an event instructor (private key stays local)")
+    k.add_argument("slug")
+    k.add_argument("email")
+    k.add_argument("--force", action="store_true")
+    sr = sub.add_parser("set-repo", help="change which lab repo an existing event installs")
+    sr.add_argument("slug")
+    sr.add_argument("repo")
     args = p.parse_args()
-    if args.cmd in ("create", "rerun") and not (PROJECT and DEFAULTS["organization_account_identifier"]):
+    if args.cmd == "keygen":
+        return cmd_keygen(args)
+    if args.cmd in ("create", "rerun", "set-repo") and not (PROJECT and DEFAULTS["organization_account_identifier"]):
         sys.exit("Set HOL_DATAOPS_PROJECT (the DataOps configure project path) and HOL_DATAOPS_ORG_ACCOUNT first.")
 
     if args.cmd == "create":
@@ -239,10 +298,13 @@ def main():
         ids = [a["id"] for a in live]
         print("Re-running configure for", ", ".join(a["slug"] for a in live))
         print(call("POST", f"{ADMIN}/{args.slug}/rerun_configure_pipeline", {"child_account_ids": ids}))
+    elif args.cmd == "set-repo":
+        set_event_repo(args.slug, args.repo)
     elif args.cmd == "end":
         cmd_end(args)
 
 
 if __name__ == "__main__":
-    TOKEN = token()
+    # keygen is local only: no DataOps token needed
+    TOKEN = None if sys.argv[1:2] == ["keygen"] else token()
     main()

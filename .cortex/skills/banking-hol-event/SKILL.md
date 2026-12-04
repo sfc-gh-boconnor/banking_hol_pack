@@ -14,6 +14,12 @@ Creates a DataOps.live event that provisions attendee accounts with the full lab
   2. the attendee login `USER`, the MFA policy and bypass task, Cortex settings;
   3. `setup/provision_account.sh`: about a minute of setup SQL, then the lab setup started as a background task (`LAB.PROVISION_LAB`), with the Lab Companion built inside Snowflake alongside it (`LAB.DEPLOY_LAB_COMPANION`, on `BANKING_SETUP_WH`);
   4. the attendee grants, lab mode, `LAB_COMPANION_URL` and password export, the event's instructions page and the banking-hol-pack Workspace.
+- **Which repo an event installs:** `dataops/event/event_repos.txt` in the DataOps project maps event slug to repo (written by `create --repo` or `set-repo <slug> <url>`); events not listed use `REMOTE_REPO_URL`. The Workspace comes from the same repo. Team copies don't get pack fixes until they pull them.
+- **Instructor access (key pair per event):** every email in the event's **Instructors** field that has a public key at `dataops-integration/instructor_keys/<slug>/<email>.pub` gets a service user `HOL_INSTRUCTOR_<NAME>` with `ACCOUNTADMIN` in every account, on each Configure run. Instructors removed from the event lose theirs on the next run. Steps:
+  1. The instructor runs the `hol-instructor-key` skill in the event's repo, or `python3 dataops-integration/hol_event.py keygen <slug> <email>`: the private key goes to `~/pems/<slug>/<email>.pem` (mode 600) and must never be committed, sent or pasted; the public key is written into the repo.
+  2. Commit the `.pub`, publish to the public pack, add the email as an instructor on the event, then `hol_event.py rerun <slug>` (or wait for the next Configure).
+  3. Connect: snow connection with `authenticator = SNOWFLAKE_JWT`, user `HOL_INSTRUCTOR_<NAME>`, `private_key_file = ~/pems/<slug>/<email>.pem`.
+  Needs `HOL_EVENT_ADMIN_TOKEN_B64` (it reads the Instructors field from the event API); without it the step is skipped.
 - **Service user:** DataOps creates `EMERGENCY_SERVICE_USER` itself, with the public key matching the local `~/pems/EMERGENCY_SERVICE_USER.pem`; the pipeline gets the private key at run time (`DATAOPS_SNOWFLAKE_KEY_PAIR`). The DataOps SQL template's `CREATE USER IF NOT EXISTS` for it is a no-op. Never set `DATAOPS_DEBUG=1` without deleting those pipelines afterwards: it prints secrets.
 - **`ready` doesn't mean the lab data has loaded.** The background task graph loads it inside the account (about 4 minutes), then builds the executive demo and the DS1/DS4 reference models side by side (about 10 minutes more). The app shows **Setting up your lab** until the lab data is in, then a *Still building in the background* bar until the demo and models are done; progress is in `SELECT * FROM BANKING_HOL.LAB.SETUP_STATUS` (or `SETUP_SUMMARY`). Restart a failed setup with `EXECUTE TASK BANKING_HOL.LAB.PROVISION_LAB`.
 - **Instructions page** (`go.dataops.live/<slug>/instructions`) comes from `dataops-integration/event_instructions.md`. It is stored **per event**: `create` applies it, and every Configure run re-applies it if it differs (masked project variable `HOL_EVENT_ADMIN_TOKEN_B64`, a base64-encoded DataOps token). So edit the file and push, not the page in the DataOps UI. It shows the login and two buttons, **Open Lab Companion** and **Open Snowflake**, and only reads variables from the *Configure Attendee Account* job, captured when an account is **allocated** to an attendee.
@@ -43,6 +49,8 @@ Check the token works before anything else: `python3 dataops-integration/hol_eve
 Ask the user, with `ask_user_question`, for:
 - **slug**: the URL name (`go.dataops.live/<slug>`). Lowercase and hyphens. It must be new, because creating with an existing slug fails.
 - **name**: the display name.
+- **repo**: which public GitHub repo this event installs. The team running the event may have their own copy of the pack (it holds their instructor keys, see the `hol-instructor-key` skill); default is the shared pack. Passed as `--repo`, which records it in the DataOps project's `dataops/event/event_repos.txt` and checks the repo is public and has `dataops-integration/configure_event_account.sh`.
+- **instructors**: their emails go in the event's **Instructors** field; each needs a key in that repo to get access.
 - **pool**: the number of attendee accounts. Expected attendees plus about 10% spare, because a failed account can be rerun but allocations can't be moved.
 - **start / end**: UTC, or ISO with an offset.
 - Optional: **domains** (allowed attendee email domains, e.g. `examplebank.co.uk snowflake.com`), **region** (default `aws_us_west_2`), **build** time (default 24 h before start).
@@ -52,7 +60,7 @@ Ask the user, with `ask_user_question`, for:
 
 ```bash
 python3 dataops-integration/hol_event.py create <slug> --name "<name>" --pool <n> \
-  --start <start> --end <end> [--domains ...] [--region ...] --dry-run
+  --start <start> --end <end> [--repo <github url>] [--domains ...] [--region ...] --dry-run
 ```
 
 Show the printed settings and **stop for confirmation**. Creating an event provisions Snowflake accounts, which cost money, and they can't be deleted, only decommissioned.
