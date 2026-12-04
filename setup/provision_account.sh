@@ -76,6 +76,9 @@ else: print('WAIT|lab '+str(r.get('STEPS_DONE'))+' of '+str(r.get('STEP_TOTAL'))
 
 step "1/5 Roles, database, warehouse, compute pools, Marketplace knowledge extension"
 run_sql setup/00_admin_provision.sql
+# Every later step needs a warehouse; the caller's connection may have none (DataOps
+# builds the account from nothing), so use the one 00 just made
+export "SNOWFLAKE_CONNECTIONS_$(echo "$CONN" | tr '[:lower:]-' '[:upper:]_')_WAREHOUSE=BANKING_WH"
 
 step "2/5 Connect the lab Git repository (the in-account setup reads it)"
 run_sql setup/git_repo.sql
