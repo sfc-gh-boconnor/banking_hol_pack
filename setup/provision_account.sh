@@ -83,8 +83,9 @@ run_sql setup/git_repo.sql
 step "3/5 Setup procedures: data loader, app deploy, Lab Companion prerequisites, wake schedule"
 run_sql setup/11_lab_data_loader.sql
 run_sql setup/11b_catchup_runner.sql
-run_sql setup/17_multi_user.sql
 run_sql setup/04_lab_companion.sql
+# 17 grants HOL_LAB_OPS on LAB_PROGRESS, which 04 creates
+run_sql setup/17_multi_user.sql
 run_sql setup/05_wake_schedule.sql
 
 step "4/5 Record the lab settings (the app shows 'Setting up your lab' from now on)"
