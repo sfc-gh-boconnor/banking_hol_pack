@@ -85,6 +85,12 @@ If an account is in `error`:
 2. Fix the cause in the lab repo: commit to `origin` and publish to the public pack (`git archive` into the `/tmp/banking_hol_pack` clone, commit, push), because the pipeline downloads the public pack's `main`. Account setup no longer lives in the DataOps project.
 3. `python3 dataops-integration/hol_event.py rerun <slug>`
 
+If an account is in `error` with **no** `latest_pipeline_url`, DataOps created the account but couldn't create its pipeline. This only happens after someone edits the DataOps project's job files (`pipelines/includes/...`), never from a lab repo change:
+1. `hol_event.py rerun <slug> --account <SLUG>` for one of them. The answer says why, e.g. `ERR_PIPELINE_CREATE_FAILED ... jobs:download repo:script config should be a string`.
+2. Fix the job file in the DataOps project. That example was an unquoted `: ` in a `script:` line (`- echo "repo: $URL"` is read as a key and value): reword it or quote the whole line.
+3. Rerun all the errored accounts.
+Before committing a change to those job files, check every `script:` line has no unquoted `: `, and rerun one test account straight after.
+
 ### 5. On the day
 
 In each account, the facilitator can run `CALL BANKING_HOL.LAB.WAKE_LAB();`, so the Lab Companion is warm before the start. The pipeline also stores the event times (`BANKING_HOL.LAB.SETUP_CONFIG`), and the background setup's last step makes one session per day from them, each with a wake (20 minutes before; in a multi-user lab it also warms the notebook pools), a settle (an hour in) and a sleep (30 minutes after; suspends attendees' apps). For a MULTI event, check **Facilitator > Admin > Compute > Sessions** the day before.
