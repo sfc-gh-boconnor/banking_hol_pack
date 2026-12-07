@@ -94,10 +94,17 @@ GRANT DATABASE ROLE SNOWFLAKE.CORTEX_USER TO ROLE $ROLE;
 GRANT DATABASE ROLE SNOWFLAKE.CORTEX_USER TO ROLE PUBLIC;" > /dev/null
 
 # ---- The lab ---------------------------------------------------------------
-bash "$ROOT/setup/provision_account.sh" "$CONN"
+# The Lab Companion build (6-10 minutes on a new account) is started here instead, in the
+# background, so the rest of this script runs while it builds
+HOL_APP_DEFERRED=1 bash "$ROOT/setup/provision_account.sh" "$CONN"
 # The rest needs a warehouse and the connection has none; provision_account.sh's own
 # setting ends with that script, so set it again here (BANKING_WH exists from setup 00)
 export "SNOWFLAKE_CONNECTIONS_$(echo "$CONN" | tr '[:lower:]-' '[:upper:]_')_WAREHOUSE=BANKING_WH"
+
+APP_LOG=$(mktemp)
+snow sql -c "$CONN" --role HOL_ADMIN --format json -q "USE WAREHOUSE BANKING_SETUP_WH; CALL BANKING_HOL.LAB.DEPLOY_LAB_COMPANION()" > "$APP_LOG" 2>&1 &
+APP_PID=$!
+echo "==> [$(date -u +%H:%M:%S) UTC] Lab Companion building in the background; setting up the rest of the account meanwhile"
 
 # The attendee works as HOL_PARTICIPANT from sign-in; no secondary roles so
 # the attendee role's privileges don't leak in
@@ -116,13 +123,10 @@ esac
 sql "GRANT INHERITED CALLER USAGE ON ALL DATABASES IN ACCOUNT TO ROLE HOL_ADMIN; GRANT INHERITED CALLER USAGE ON ALL SCHEMAS IN ACCOUNT TO ROLE HOL_ADMIN; GRANT INHERITED CALLER MONITOR ON ALL TASKS IN ACCOUNT TO ROLE HOL_ADMIN;" > /dev/null
 
 # ---- Outputs for the event instructions page ---------------------------------
+# The password now; the Lab Companion URL at the end, once its build is done
 touch "$OUT"
 sed -i.bak -e '/^LAB_COMPANION_URL=/d' -e '/^SNOWFLAKE_PASSWORD=/d' "$OUT" && rm -f "$OUT.bak"
 [ -s "$OUT" ] && [ "$(tail -c1 "$OUT")" != "" ] && echo >> "$OUT"
-URL=$(snow sql -c "$CONN" --format json -q "SHOW APPLICATION SERVICES LIKE 'LAB_COMPANION' IN SCHEMA BANKING_HOL.LAB" \
-  | python3 -c "import json,sys; print(json.load(sys.stdin)[0]['url'])")
-echo "LAB_COMPANION_URL=https://$URL" >> "$OUT"
-echo "Lab Companion URL exported: https://$URL"
 
 # Random password on every run, shown on the instructions page, never echoed
 PW=$(python3 -c "
@@ -254,4 +258,17 @@ EOF
   sqlfile_checked "$WS_SQL" "$LOG" || { echo "FAILED: Workspace deploy"; rm -f "$WS_SQL" "$LOG"; exit 1; }
   rm -f "$WS_SQL" "$LOG"
 fi
+
+# ---- Lab Companion: wait for the build, then export its URL ---------------------
+# Last, because the instructions page needs the URL and the job must not end without it
+if ! wait "$APP_PID" || grep -q "─ Error" "$APP_LOG"; then
+  echo "FAILED: Lab Companion build. Fallback: setup/install_lab_companion.sh $CONN"
+  grep -A8 "─ Error\|Error" "$APP_LOG" | head -12; rm -f "$APP_LOG"; exit 1
+fi
+rm -f "$APP_LOG"
+URL=$(snow sql -c "$CONN" --format json -q "SHOW APPLICATION SERVICES LIKE 'LAB_COMPANION' IN SCHEMA BANKING_HOL.LAB" \
+  | python3 -c "import json,sys; print(json.load(sys.stdin)[0]['url'])")
+[[ -n "$URL" ]] || { echo "FAILED: the Lab Companion has no URL yet"; exit 1; }
+echo "LAB_COMPANION_URL=https://$URL" >> "$OUT"
+echo "==> [$(date -u +%H:%M:%S) UTC] Lab Companion URL exported: https://$URL"
 echo "Banking HOL pack installed."

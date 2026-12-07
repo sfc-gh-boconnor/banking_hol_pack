@@ -125,12 +125,19 @@ snow sql -c "$CONN" --role HOL_ADMIN -q "EXECUTE TASK BANKING_HOL.LAB.PROVISION_
 echo "  Lab setup started in the background. Follow it in Snowsight: SELECT * FROM BANKING_HOL.LAB.SETUP_STATUS;"
 # The app on its own warehouse: the load holds BANKING_WH, and the deploy's build checks would queue
 # behind it. Not part of the task: the app's remote build authenticates as this session, which a task can't.
+# HOL_APP_DEFERRED=1: the caller builds the app itself, alongside its own remaining steps
+# (dataops-integration/configure_event_account.sh does, so the DataOps job ends sooner).
+if [[ "${HOL_APP_DEFERRED:-0}" == "1" ]]; then
+  URL="(building: started by the caller)"
+  echo "  Lab Companion build left to the caller (HOL_APP_DEFERRED=1)"
+else
 snow sql -c "$CONN" --role HOL_ADMIN --format json -q "USE WAREHOUSE BANKING_SETUP_WH; CALL BANKING_HOL.LAB.DEPLOY_LAB_COMPANION()" \
   > /tmp/hol_app.log 2>&1 && ! grep -q "─ Error" /tmp/hol_app.log \
   || { echo "FAILED: Lab Companion build (see /tmp/hol_app.log). Fallback: setup/install_lab_companion.sh $CONN"; grep -A8 "─ Error\|Error" /tmp/hol_app.log | head -12; exit 1; }
 URL=$(grep -o 'https://[a-z0-9.-]*snowflakecomputing\.app' /tmp/hol_app.log | tail -1)
 [[ -n "$URL" ]] || { echo "FAILED: no Lab Companion URL in /tmp/hol_app.log"; exit 1; }
 printf "[%s UTC] Lab Companion: %s\n" "$(date -u +%H:%M:%S)" "$URL"
+fi
 # The guide Streamlit app is only for accounts that can't run the Lab Companion (INSTALL.sql builds it
 # there); remove one left by an earlier provisioning
 snow sql -c "$CONN" --role HOL_ADMIN -q "DROP STREAMLIT IF EXISTS BANKING_HOL.LAB.LAB_GUIDE; DELETE FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY = 'GUIDE'" > /tmp/hol_guide_drop.log 2>&1 \
