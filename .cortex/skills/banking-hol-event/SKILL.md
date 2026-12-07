@@ -33,6 +33,7 @@ Creates a DataOps.live event that provisions attendee accounts with the full lab
   - `SINGLE` (default): one attendee per account. Configure sets `LAB_MODE = SINGLE`, so the Lab Companion never asks.
   - `MULTI`: one account for a room or a hackathon (pool 1, or one per team). Configure grants `HOL_ADMIN` to `USER`, which makes the event login the facilitator. On first sign-in the Lab Companion asks how the lab runs and they upload the attendee CSV there (`setup/17_multi_user.sql`). Attendees then sign in to Snowsight with their own user names and one-time passwords, not through DataOps. That login is now an admin, so tell the facilitator not to share its password. For walk-ins, the facilitator makes **Spare seats** (printed QR cards) in Facilitator > Admin and can put a QR code on the projector. Attendees sign in on their laptop and choose an authenticator app for MFA.
     - Large rooms: the Lab Companion makes a notebook pool per 100 attendees (`NOTEBOOK_POOL_2`, ...) by itself. For more than about 450 attendees in one account, ask the account team to raise the account's compute pool node limit (750) before build day.
+    - Hackathon: after multi-user is chosen, the facilitator switches on **Facilitator > Hackathon** (teams, judges, mentors, judging). Setup is already in the build (`setup/18*`). See the `hol-hackathon` skill.
 
 ## Prerequisites
 

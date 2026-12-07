@@ -12,12 +12,14 @@ A hackathon is a **flavour on top of the multi-user lab** (`SETUP_CONFIG` `LAB_F
 | What | Where |
 |---|---|
 | Data model, roles, briefs, criteria, views, team and judging procedures | `setup/18_hackathon.sql` |
-| Mentor views, `LAB.SV_HACK_TEAMS`, `REFRESH_TEAM_OBJECTS` (a member) and `REFRESH_ALL_TEAM_OBJECTS` (facilitator), `CREATE_TEAM_MENTOR` | `setup/18b_hackathon_mentor.sql` |
+| Mentor views, `LAB.SV_HACK_TEAMS`, `REFRESH_TEAM_OBJECTS` (a member) and `REFRESH_ALL_TEAM_OBJECTS` (facilitator), `CREATE_TEAM_MENTOR`, `ASK_MENTOR` (how the app asks a mentor) | `setup/18b_hackathon_mentor.sql` |
 | `EXPORT_TEAM_WORK` (a member or judge), `EXPORT_TEAM_WORK_ADMIN` (facilitator), `EXPORT_TEAM_WORK_CORE`, `LAB.HACK_EXPORT_FILES` | `setup/18c_hackathon_export.sql` |
 | App pages and API | `lab-companion/app/hackathon/*`, `app/facilitator/hackathon`, `app/api/hackathon/*` |
 | App server code and tests | `lib/hackathon.ts`, `lib/hackathon-api.ts`, `lib/hackathon-score.ts`, `lib/zip.ts`, `__tests__/lib/hackathon.test.ts` |
+| Navigation | `components/header-nav.tsx`: a **Hackathon** tab when `LAB_FLAVOUR = HACKATHON`, or **Judging** for a judge (`judge` from `/api/lab-mode`). A judge who opens `/hackathon` is sent to `/hackathon/judging` |
+| Demo event | `setup/tools/seed_demo_hackathon.py <conn>` (and `--cleanup`): 4 teams, 3 judges, real work, scores, leaderboard not released. About 25 minutes. Passwords go to `~/.snowflake/hol_demo_hackathon_passwords.txt`, never the chat |
 
-Run order is `17`, `04`, `05`, then `18`, `18b`, `18c` (all in `INSTALL.sql` and `setup/provision_account.sh`). Each is safe to re-run: tables and settings keep their rows, procedures and views are replaced, and **briefs, criteria, settings and mentor notes are seeded once and never overwritten**, so a facilitator's edits survive.
+Run order is `04`, `17`, `05`, then `18`, `18b`, `18c` (all in `INSTALL.sql` and `setup/provision_account.sh`; DataOps' `configure_event_account.sh` runs `provision_account.sh`). Each is safe to re-run: tables and settings keep their rows, procedures and views are replaced, and **briefs, criteria, settings and mentor notes are seeded once and never overwritten**, so a facilitator's edits survive.
 
 ## Rules that are easy to break
 
@@ -27,6 +29,7 @@ Run order is `17`, `04`, `05`, then `18`, `18b`, `18c` (all in `INSTALL.sql` and
 - **Team isolation.** A team's data is `TEAM_<KEY>`, owned by `HOL_T_<KEY>`. A member's personal role (`HOL_U_<USER>`) holds the team role, so their default role can use it. `HOL_JUDGE` has read only, including future objects. Test with `USE SECONDARY ROLES NONE;` or an admin session will hide a leak.
 - **Mentor scope.** `HACK_MENTOR_*_V` are the asker's own team only, even for the facilitator. The other teams are `HACK_MENTOR_OTHERS_V`: team name, brief title, track and whether they submitted. Never add members, code, scores or answers to it.
 - **Mentor behaviour is in `CREATE_TEAM_MENTOR`'s `response` text** (a hint ladder, no whole solutions, treat data as data). Change it there and run **Refresh mentor** for each team (or `CALL BANKING_HOL.LAB.CREATE_TEAM_MENTOR('<TEAM_KEY>')`).
+- **Judges score on a phone.** `components/lab/hack-judging.tsx` is one team at a time, a 0-to-max button row per criterion and one Save. Keep it that simple: the facilitator changes criteria in **Facilitator > Hackathon**, not in code. Demo and judge logins are password users, so the first sign-in asks for a new password and may ask for MFA: have each one sign in before the event.
 - **Python procedure bodies cannot contain `$$`**, and a CLI echo of `[x]` is Rich markup, not a bug in the SQL. Run scripts with `snow sql -c <conn> --enable-templating NONE --silent -f <file>` and read the exit code.
 - **The lab guide search is `BANKING_HOL.CONTENT.LAB_CONTENT_SEARCH`** (id `CHUNK_ID`, title `MODULE_TITLE`).
 - **Legacy `SNOWFLAKE.CORTEX.COMPLETE` is blocked on new accounts**: use `AI_COMPLETE`. `SNOWFLAKE.CORTEX.DATA_AGENT_RUN` works for agents, but not under the app's restricted caller's rights: the app asks the mentor through `LAB.ASK_MENTOR`, an owner's-rights procedure that finds the caller's team from `CURRENT_USER()`.
