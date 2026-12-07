@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """Seed (or remove) a demo hackathon so the whole thing can be shown without a room of people.
 
-  python3 setup/tools/seed_demo_hackathon.py <snow-connection>            seed it
-  python3 setup/tools/seed_demo_hackathon.py <snow-connection> --cleanup  remove only what this script made
+  python3 setup/tools/seed_demo_hackathon.py <snow-connection>            seed the demo event
+  python3 setup/tools/seed_demo_hackathon.py <snow-connection> --cleanup  remove only what the demo made
+
+  python3 setup/tools/seed_demo_hackathon.py <snow-connection> --config people.json [--reset]
+        real teams, leaders and judges from a JSON file (no fake work or scores); adds to what is there,
+        or with --reset first removes those teams and people. --cleanup with --config removes them.
+        Passwords go to ~/.snowflake/hol_hackathon_passwords_<connection>.txt (appended, mode 600).
 
 What it makes, on top of an account where setup/18, 18b and 18c have run:
   * the lab in hackathon mode, four teams of three (a leader each), two judges, all with real users
@@ -22,7 +27,10 @@ import sys
 
 CONN = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("-") else None
 CLEANUP = "--cleanup" in sys.argv
-PASSWORDS = os.path.expanduser("~/.snowflake/hol_demo_hackathon_passwords.txt")
+RESET = "--reset" in sys.argv
+CONFIG = sys.argv[sys.argv.index("--config") + 1] if "--config" in sys.argv and sys.argv.index("--config") + 1 < len(sys.argv) else None
+DEMO = CONFIG is None
+PASSWORDS = os.path.expanduser("~/.snowflake/hol_demo_hackathon_passwords.txt" if DEMO else f"~/.snowflake/hol_hackathon_passwords_{CONN}.txt")
 
 TEAMS = {
     "Scam Stoppers": dict(brief="APP_SCAM", members=[("Priya", "Nair", True), ("Tom", "Becker", False), ("Aisha", "Khan", False)]),
@@ -74,6 +82,37 @@ PROGRESS = {
     "Retention Rangers": ["c0_estate_published", "ds1_features", "ds1_experiment", "ds1_model_registered", "ds1_scored"],
 }
 MODULE_OF = lambda cid: cid.split("_")[0].upper()
+UNAMES, EMAILS = {}, {}
+
+
+def load_config(path):
+    """Real people instead of the demo: teams, members and judges from a JSON file (see the hol-hackathon-seed skill)."""
+    global TEAMS, JUDGES, PROFILES
+    cfg = json.load(open(path))
+    TEAMS, JUDGES, PROFILES = {}, [], {}
+    for t in cfg.get("teams", []):
+        members = []
+        for m in t.get("members", []):
+            f, l = m["first_name"].strip(), m.get("last_name", "").strip()
+            members.append((f, l, bool(m.get("leader"))))
+            EMAILS[(f, l)] = m["email"].strip()
+            UNAMES[(f, l)] = (m.get("username") or m["email"].split("@")[0]).upper()
+            if any(m.get(k) for k in ("skills", "superpower", "role")):
+                PROFILES[(f, l)] = (m.get("skills", ""), m.get("superpower", ""), m.get("role", ""))
+        if not any(x[2] for x in members):
+            raise SystemExit(f"Team {t['name']} needs a leader (\"leader\": true on one member)")
+        TEAMS[t["name"].strip()] = dict(brief=t.get("brief"), members=members)
+    for j in cfg.get("judges", []):
+        f, l = j["first_name"].strip(), j.get("last_name", "").strip()
+        JUDGES.append((f, l))
+        EMAILS[(f, l)] = j["email"].strip()
+        UNAMES[(f, l)] = (j.get("username") or j["email"].split("@")[0]).upper()
+    if not TEAMS and not JUDGES:
+        raise SystemExit("The config has no teams and no judges")
+
+
+def email(f, l):
+    return EMAILS.get((f, l)) or f"{f}.{l}@example.com".lower()
 
 
 def key(s):
@@ -81,7 +120,7 @@ def key(s):
 
 
 def user(first, last):
-    return f"DEMO.{first}.{last}".upper()
+    return UNAMES.get((first, last)) or f"DEMO.{first}.{last}".upper()
 
 
 def run(sql, role="HOL_ADMIN"):
@@ -116,7 +155,7 @@ def cleanup():
     run(f"DELETE FROM BANKING_HOL.LAB.HACK_TEAMS WHERE TEAM_KEY IN ({tk})")
     for u in users:
         run(f"CALL BANKING_HOL.LAB.REMOVE_ATTENDEE({q(u)})")
-    print("removed the demo hackathon")
+    print("removed those teams and people")
 
 
 def objects():
@@ -177,21 +216,26 @@ def objects():
 
 
 def seed():
-    cleanup()
+    if DEMO or RESET:
+        cleanup()
+    briefs = {r["BRIEF_ID"] for r in run("SELECT BRIEF_ID FROM BANKING_HOL.LAB.HACK_BRIEFS")}
+    unknown = [t["brief"] for t in TEAMS.values() if t.get("brief") and t["brief"] not in briefs]
+    if unknown:
+        raise SystemExit(f"Unknown brief ids: {unknown}. Choose from {sorted(briefs)} or leave brief out.")
     print("switching the lab to hackathon mode ...")
     r = run("CALL BANKING_HOL.LAB.SET_FLAVOUR('HACKATHON')")
     if "error" in json.dumps(r).lower():
         raise SystemExit(f"Could not switch on hackathon mode: {r}")
-    for k, v in (("LEADERBOARD_VISIBLE", "FALSE"), ("SUBMISSIONS_OPEN", "TRUE"), ("SUBMISSION_DEADLINE", ""), ("BLIND_JUDGING", "FALSE")):
+    for k, v in ((("LEADERBOARD_VISIBLE", "FALSE"), ("SUBMISSIONS_OPEN", "TRUE"), ("SUBMISSION_DEADLINE", ""), ("BLIND_JUDGING", "FALSE")) if DEMO else ()):
         run(f"CALL BANKING_HOL.LAB.SET_HACK_SETTING({q(k)}, {q(v)})")
 
     rows = []
     for team, t in TEAMS.items():
         for f, l, lead in t["members"]:
-            rows.append({"first_name": f, "last_name": l, "email": f"{f}.{l}@example.com".lower(), "username": user(f, l), "team": team, "leader": lead})
+            rows.append({"first_name": f, "last_name": l, "email": email(f, l), "username": user(f, l), "team": team, "leader": lead})
     for f, l in JUDGES:
-        rows.append({"first_name": f, "last_name": l, "email": f"{f}.{l}@example.com".lower(), "username": user(f, l), "judge": True})
-    print(f"creating {len(rows)} people, four teams and their mentors (a few minutes) ...")
+        rows.append({"first_name": f, "last_name": l, "email": email(f, l), "username": user(f, l), "judge": True})
+    print(f"creating {len(rows)} people, {len(TEAMS)} teams and their mentors (about a minute a person) ...")
     out = run(f"CALL BANKING_HOL.LAB.CREATE_HACK_TEAMS($${json.dumps(rows)}$$)")
     v = list(out[0].values())[0]
     res = json.loads(v) if isinstance(v, str) else v
@@ -200,23 +244,31 @@ def seed():
     failed = [a for a in res.get("results", []) if a.get("status") in ("failed", "skipped")]
     if failed:
         raise SystemExit(f"Some people were not created: {failed}")
-    fd = os.open(PASSWORDS, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as fh:
-        fh.write("Demo hackathon users on %s. One-time passwords: they must be changed at first sign-in.\n" % CONN)
+    fd = os.open(PASSWORDS, os.O_WRONLY | os.O_CREAT | (os.O_TRUNC if DEMO else os.O_APPEND), 0o600)
+    with os.fdopen(fd, "w" if DEMO else "a") as fh:
+        fh.write("Hackathon users on %s. One-time passwords: they must be changed at first sign-in.\n" % CONN)
         for a in res["results"]:
             fh.write(f"{a['username']}\t{a.get('password') or '(unchanged)'}\t{'judge' if a.get('judge') else a.get('team')}{' (leader)' if a.get('leader') else ''}\n")
 
-    print("briefs, profiles, objects and mentors ...")
+    print("briefs, profiles and mentors ...")
     for team, t in TEAMS.items():
-        run(f"UPDATE BANKING_HOL.LAB.HACK_TEAMS SET BRIEF_ID = {q(t['brief'])} WHERE TEAM_KEY = {q(key(team))}")
+        if t.get("brief"):
+            run(f"UPDATE BANKING_HOL.LAB.HACK_TEAMS SET BRIEF_ID = {q(t['brief'])} WHERE TEAM_KEY = {q(key(team))}")
         for f, l, _ in t["members"]:
+            if (f, l) not in PROFILES:
+                continue
             sk, sp, rp = PROFILES[(f, l)]
             run(f"UPDATE BANKING_HOL.LAB.HACK_MEMBERS SET SKILLS = {q(sk)}, SUPERPOWER = {q(sp)}, ROLE_PREF = {q(rp)} WHERE USER_NAME = {q(user(f, l))}")
-    for tkey, stmts in objects().items():
-        for s in stmts:
-            run(s)
+    if DEMO:
+        for tkey, stmts in objects().items():
+            for s in stmts:
+                run(s)
     for team in TEAMS:
         run(f"CALL BANKING_HOL.LAB.CREATE_TEAM_MENTOR({q(key(team))})")
+    if not DEMO:
+        run("CALL BANKING_HOL.LAB.SYNC_JUDGE_ACCESS()")
+        print(f"done: {len(TEAMS)} teams, {len(JUDGES)} judges. One-time passwords: {PASSWORDS}")
+        return
 
     print("submissions, scores and lab progress ...")
     for team, (title, summary, by) in SUBMISSIONS.items():
@@ -244,4 +296,6 @@ def seed():
 if __name__ == "__main__":
     if not CONN:
         raise SystemExit(__doc__)
+    if CONFIG:
+        load_config(CONFIG)
     cleanup() if CLEANUP else seed()

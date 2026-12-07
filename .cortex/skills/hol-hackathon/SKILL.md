@@ -17,7 +17,7 @@ A hackathon is a **flavour on top of the multi-user lab** (`SETUP_CONFIG` `LAB_F
 | App pages and API | `lab-companion/app/hackathon/*`, `app/facilitator/hackathon`, `app/api/hackathon/*` |
 | App server code and tests | `lib/hackathon.ts`, `lib/hackathon-api.ts`, `lib/hackathon-score.ts`, `lib/zip.ts`, `__tests__/lib/hackathon.test.ts` |
 | Navigation | `components/header-nav.tsx`: a **Hackathon** tab when `LAB_FLAVOUR = HACKATHON`, or **Judging** for a judge (`judge` from `/api/lab-mode`). A judge who opens `/hackathon` is sent to `/hackathon/judging` |
-| Demo event | `setup/tools/seed_demo_hackathon.py <conn>` (and `--cleanup`): 4 teams, 3 judges, real work, scores, leaderboard not released. About 25 minutes. Passwords go to `~/.snowflake/hol_demo_hackathon_passwords.txt`, never the chat |
+| Demo event | `setup/tools/seed_demo_hackathon.py <conn>` (and `--cleanup`): 4 teams, 3 judges, real work, scores, leaderboard not released. About 25 minutes. Passwords go to `~/.snowflake/hol_demo_hackathon_passwords.txt`, never the chat. With `--config people.json` it loads real teams and judges instead: use the `hol-hackathon-seed` skill |
 
 Run order is `04`, `17`, `05`, then `18`, `18b`, `18c` (all in `INSTALL.sql` and `setup/provision_account.sh`; DataOps' `configure_event_account.sh` runs `provision_account.sh`). Each is safe to re-run: tables and settings keep their rows, procedures and views are replaced, and **briefs, criteria, settings and mentor notes are seeded once and never overwritten**, so a facilitator's edits survive.
 

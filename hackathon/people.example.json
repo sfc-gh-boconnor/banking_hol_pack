@@ -1,0 +1,21 @@
+{
+  "teams": [
+    {
+      "name": "Blue Herons",
+      "brief": "APP_SCAM",
+      "members": [
+        { "first_name": "Ada", "last_name": "Lovelace", "email": "ada.lovelace@example.com", "leader": true, "skills": "SQL, fraud rules", "role": "Planner" },
+        { "first_name": "Alan", "last_name": "Turing", "email": "alan.turing@example.com" }
+      ]
+    },
+    {
+      "name": "Red Kites",
+      "members": [
+        { "first_name": "Grace", "last_name": "Hopper", "email": "grace.hopper@example.com", "leader": true }
+      ]
+    }
+  ],
+  "judges": [
+    { "first_name": "Joan", "last_name": "Clarke", "email": "joan.clarke@example.com" }
+  ]
+}

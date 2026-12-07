@@ -31,6 +31,8 @@ It switches the lab to hackathon mode and makes four teams of three (Scam Stoppe
 
 To see the team view yourself, sign in as a demo leader such as `DEMO.PRIYA.NAIR` (password from that file; Snowflake asks for a new one at first sign-in, and may ask for MFA). The facilitator and judging pages work from your own facilitator sign-in.
 
+The same script loads real teams, leaders and judges from a JSON file, with no fake work or scores: `--config people.json` (shaped like [`people.example.json`](people.example.json)). In Cortex Code, the `hol-hackathon-seed` skill walks through it.
+
 ## Before the event
 
 1. Install the lab as usual. `INSTALL.sql` and `setup/provision_account.sh` run the three hackathon scripts after step 17. On an account that already has the lab, run them as ACCOUNTADMIN, in order: `18_hackathon.sql`, `18b_hackathon_mentor.sql`, `18c_hackathon_export.sql`. They are safe to re-run.
