@@ -78,6 +78,8 @@ The Lab Companion's top bar sections live in one list, `SECTIONS` in `lab-compan
 
 To add a section: add a page under `lab-companion/app/<name>/page.tsx` (use `PageHeader` like `app/architecture/page.tsx`), add one entry to `SECTIONS`, and link it from the welcome panel (`components/lab/welcome.tsx`) if attendees should find it on day one. The logo always goes to Labs. Tabs show from `md` width up; keep labels to one or two words so four or five fit.
 
+Two tabs are added outside `SECTIONS`, by who is looking: **Facilitator** for helpers and facilitators, and in hackathon mode **Hackathon** (after Labs), or **Judging** for a judge. Both come from `/api/lab-mode` (`flavour`, `judge`); see the `hol-hackathon` skill.
+
 ## Stopping points
 
 - ✋ Step 1, before adding or renaming a lane
