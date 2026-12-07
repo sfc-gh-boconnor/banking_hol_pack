@@ -5,6 +5,10 @@ import type { LabNamespace } from "@/lib/lab-scope"
 
 export type LabModeInfo = {
   mode: "SINGLE" | "MULTI" | null
+  /** HACKATHON when the facilitator has switched the multi-user lab to hackathon mode (setup/18_hackathon.sql) */
+  flavour?: "LAB" | "HACKATHON"
+  /** a hackathon judge: the Hackathon tab opens the judging page */
+  judge?: boolean
   user: string
   admin: boolean
   helper: boolean

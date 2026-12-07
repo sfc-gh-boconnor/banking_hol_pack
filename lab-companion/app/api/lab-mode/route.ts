@@ -8,6 +8,7 @@ import { currentUser } from "@/lib/lab"
 import { callVariant, isUnclaimedSpare, getLabMode, isLabAdmin, isLabHelper, namespaceOf, setLabMode } from "@/lib/lab-mode"
 import { querySnowflake } from "@/lib/snowflake"
 import { applyCapacity } from "@/lib/capacity"
+import { getLabFlavour } from "@/lib/hackathon"
 
 export const dynamic = "force-dynamic"
 
@@ -34,13 +35,24 @@ async function roomSize(): Promise<number> {
   }
 }
 
+/** A hackathon judge (LAB.HACK_MEMBERS): the app takes them straight to judging. */
+async function isJudge(user: string): Promise<boolean> {
+  try {
+    const [row] = await querySnowflake("SELECT 1 AS Y FROM BANKING_HOL.LAB.HACK_MEMBERS WHERE USER_NAME = ? AND IS_JUDGE", { binds: [user.toUpperCase()] })
+    return !!row
+  } catch {
+    return false // an account set up before hackathon mode
+  }
+}
+
 export async function GET() {
   try {
     const user = await currentUser()
-    const [mode, admin, helper, ns, links, spare, room] = await Promise.all([getLabMode(), isLabAdmin(), isLabHelper(), namespaceOf(user), signInLinks(), isUnclaimedSpare(user), roomSize()])
+    const [mode, admin, helper, ns, links, spare, room, flavour] = await Promise.all([getLabMode(), isLabAdmin(), isLabHelper(), namespaceOf(user), signInLinks(), isUnclaimedSpare(user), roomSize(), getLabFlavour()])
+    const judge = flavour === "HACKATHON" ? await isJudge(user) : false
     // a big room checks in half as often: 300 browsers every 15 s would be ~45 requests a second
     const pollSeconds = mode === "MULTI" && room >= 100 ? 30 : 15
-    return Response.json({ mode, user, admin, helper, unclaimedSpare: spare, namespace: ns, pollSeconds, ...links })
+    return Response.json({ mode, flavour, judge, user, admin, helper, unclaimedSpare: spare, namespace: ns, pollSeconds, ...links })
   } catch (e) {
     console.error(new Date().toISOString(), "[lab-mode] status failed", e)
     return Response.json({ error: e instanceof Error ? e.message : "Failed to read the lab mode" }, { status: 500 })

@@ -22,9 +22,14 @@ export function HeaderNav() {
   // attendee replies a helper hasn't seen: a count on the Facilitator tab, on every page
   const unread = useHelperInbox(!!(info?.admin || info?.helper)).unread.length
   // facilitators and helpers also get their console (lab mode, attendees, helper view)
-  const sections = info?.admin || info?.helper
-    ? [...SECTIONS, { href: "/facilitator", label: "Facilitator", match: (p: string) => p.startsWith("/facilitator") }]
+  const base = info?.flavour === "HACKATHON"
+    ? [SECTIONS[0], info.judge
+        ? { href: "/hackathon/judging", label: "Judging", match: (p: string) => p.startsWith("/hackathon") }
+        : { href: "/hackathon", label: "Hackathon", match: (p: string) => p.startsWith("/hackathon") }, ...SECTIONS.slice(1)]
     : SECTIONS
+  const sections = info?.admin || info?.helper
+    ? [...base, { href: "/facilitator", label: "Facilitator", match: (p: string) => p.startsWith("/facilitator") }]
+    : base
   return (
     <nav aria-label="Sections" className="hidden items-center gap-1 md:flex">
       {sections.map((s) => {

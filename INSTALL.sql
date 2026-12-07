@@ -50,6 +50,9 @@ EXECUTE IMMEDIATE FROM @BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/setup/04
 -- 17 grants HOL_LAB_OPS on LAB_PROGRESS, which 04 creates
 EXECUTE IMMEDIATE FROM @BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/setup/17_multi_user.sql;
 EXECUTE IMMEDIATE FROM @BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/setup/05_wake_schedule.sql;
+EXECUTE IMMEDIATE FROM @BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/setup/18_hackathon.sql;
+EXECUTE IMMEDIATE FROM @BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/setup/18b_hackathon_mentor.sql;
+EXECUTE IMMEDIATE FROM @BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/setup/18c_hackathon_export.sql;
 
 -- -----------------------------------------------------
 -- 3. Switch on AI (models from any region, as DataOps events do), then check it

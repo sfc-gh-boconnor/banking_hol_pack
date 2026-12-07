@@ -28,7 +28,12 @@ export default async function FacilitatorPage() {
         eyebrow="Facilitator"
         title="Helper console"
         description="Who is where, who is stuck and who has a hand up. Message one attendee or the whole room, and open the step they're on."
-        actions={admin ? <Button asChild variant="outline" size="sm"><Link href="/facilitator/admin"><Settings className="h-4 w-4" />Admin</Link></Button> : undefined}
+        actions={admin ? (
+          <>
+            <Button asChild variant="outline" size="sm"><Link href="/facilitator/hackathon">Hackathon</Link></Button>
+            <Button asChild variant="outline" size="sm"><Link href="/facilitator/admin"><Settings className="h-4 w-4" />Admin</Link></Button>
+          </>
+        ) : undefined}
       />
       <HelperConsole />
       <FacilitatorBoard modules={modules} />

@@ -48,6 +48,25 @@ EXCEPTION
 END;
 $$;
 
+-- Hackathon mode (setup/18): each team's database, role and mentor agent. Read the list before BANKING_HOL goes.
+EXECUTE IMMEDIATE $$
+DECLARE
+    c CURSOR FOR SELECT TEAM_DB, TEAM_ROLE, MENTOR_AGENT FROM BANKING_HOL.LAB.HACK_TEAMS;
+BEGIN
+    FOR t IN c DO
+        IF (t.MENTOR_AGENT IS NOT NULL) THEN
+            EXECUTE IMMEDIATE 'DROP AGENT IF EXISTS ' || t.MENTOR_AGENT;
+        END IF;
+        EXECUTE IMMEDIATE 'DROP DATABASE IF EXISTS ' || t.TEAM_DB;
+        EXECUTE IMMEDIATE 'DROP ROLE IF EXISTS ' || t.TEAM_ROLE;
+    END FOR;
+    RETURN 'hackathon teams removed';
+EXCEPTION
+    WHEN OTHER THEN RETURN 'no hackathon teams';   -- setup/18 never ran
+END;
+$$;
+DROP ROLE IF EXISTS HOL_JUDGE;
+
 -- Multi-user notebook pools: NOTEBOOK_POOL_2, _3, ... (one per 100 attendees) and their HOL_NB_ roles.
 -- NOTEBOOK_POOL itself belongs to the event platform and stays.
 EXECUTE IMMEDIATE $$

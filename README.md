@@ -182,6 +182,10 @@ Every account gets the **Lab Companion**, a React app on Snowflake App Runtime (
 
 The provisioning script prints the app URL at the end.
 
+## Hackathon mode
+
+On top of the multi-user lab, **Facilitator > Hackathon** turns the lab into a team event: teams with a leader and a shared database, a library of banking briefs, an AI mentor (a Cortex Agent) for every team that knows its brief and members, judging you configure, and a zip of each team's work to deploy in its own account. See [`hackathon/README.md`](hackathon/README.md).
+
 ## Attendee start
 
 1. Log in and switch to role `HOL_PARTICIPANT`.

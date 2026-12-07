@@ -83,13 +83,16 @@ export "SNOWFLAKE_CONNECTIONS_$(echo "$CONN" | tr '[:lower:]-' '[:upper:]_')_WAR
 step "2/5 Connect the lab Git repository (the in-account setup reads it)"
 run_sql setup/git_repo.sql
 
-step "3/5 Setup procedures: data loader, app deploy, Lab Companion prerequisites, wake schedule"
+step "3/5 Setup procedures: data loader, app deploy, Lab Companion prerequisites, wake schedule, hackathon mode"
 run_sql setup/11_lab_data_loader.sql
 run_sql setup/11b_catchup_runner.sql
 run_sql setup/04_lab_companion.sql
 # 17 grants HOL_LAB_OPS on LAB_PROGRESS, which 04 creates
 run_sql setup/17_multi_user.sql
 run_sql setup/05_wake_schedule.sql
+run_sql setup/18_hackathon.sql
+run_sql setup/18b_hackathon_mentor.sql
+run_sql setup/18c_hackathon_export.sql
 
 step "4/5 Record the lab settings (the app shows 'Setting up your lab' from now on)"
 LAB_START="${LAB_START:-${EVENT_START_DATETIME:-}}"
