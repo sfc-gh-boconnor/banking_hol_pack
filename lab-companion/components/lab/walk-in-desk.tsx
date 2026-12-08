@@ -85,7 +85,7 @@ export function WalkInDesk({ onAdded }: { onAdded: () => void }) {
             <>
               <DialogHeader>
                 <DialogTitle>Welcome, {form.first_name}</DialogTitle>
-                <DialogDescription>Sign in on the laptop you&apos;ll use for the lab (scan with its camera or type the link). Choose a new password, and for MFA pick <b>Authenticator app</b>, not a passkey on your phone.</DialogDescription>
+                <DialogDescription>Sign in on the laptop you&apos;ll use for the lab (scan with its camera or type the link). For MFA pick <b>Authenticator app</b>, not a passkey on your phone.</DialogDescription>
               </DialogHeader>
               <div className="flex flex-col items-center gap-4">
                 {snowsight && <div className="rounded-lg bg-white p-3"><QRCodeSVG value={snowsight} size={200} marginSize={1} /></div>}
@@ -280,7 +280,7 @@ export function ProjectorQr() {
             <h1 className="text-5xl font-bold tracking-tight">Join the lab</h1>
             <ol className="list-decimal space-y-3 pl-8 text-2xl">
               <li>On your <b>laptop</b>, open the link below (or scan the code with the laptop camera)</li>
-              <li>Sign in with the user name and password on your card, and choose a new password</li>
+              <li>Sign in with the user name and password on your card</li>
               <li>For MFA, choose <b>Authenticator app</b> and scan its code with your phone</li>
             </ol>
             <p className="text-lg text-muted-foreground">No card? Ask a helper for a spare seat.</p>

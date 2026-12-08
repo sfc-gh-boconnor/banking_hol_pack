@@ -12,7 +12,7 @@ const QR = 34
 
 export const CARD_STEPS = [
   "1. On the laptop you'll use for the lab, scan the code or type the link below.",
-  "2. Choose a new password. For MFA pick Authenticator app.",
+  "2. Sign in with the user name and password above. For MFA pick Authenticator app.",
   "3. Enter your first name, last name and work email, then select Start the lab.",
 ]
 

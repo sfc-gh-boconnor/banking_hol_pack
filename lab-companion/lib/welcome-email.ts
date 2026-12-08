@@ -17,7 +17,7 @@ export function welcomeBody(d: WelcomeDetails): string {
     "",
     "1. On the laptop you'll use for the lab (not your phone), open:",
     `   ${d.app || d.snowsight}`,
-    "2. Sign in with the details above and choose a new password.",
+    "2. Sign in with the details above.",
     "3. When asked to set up MFA, choose Authenticator app and scan the code with your phone.",
     "   Avoid saving a passkey on your phone: it's awkward to use from the laptop.",
     "",

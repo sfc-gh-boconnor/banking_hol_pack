@@ -423,7 +423,7 @@ def run(session, rows_json):
             else:
                 pw = password()
                 session.sql(
-                    f"CREATE USER {q(user)} LOGIN_NAME = {lit(user)} PASSWORD = {lit(pw)} MUST_CHANGE_PASSWORD = TRUE"
+                    f"CREATE USER {q(user)} LOGIN_NAME = {lit(user)} PASSWORD = {lit(pw)} MUST_CHANGE_PASSWORD = FALSE"
                     f" FIRST_NAME = {lit(r.get('first_name', ''))} LAST_NAME = {lit(r.get('last_name', ''))}"
                     + (f" EMAIL = {lit(email)}" if email else "")
                     + f" DEFAULT_WAREHOUSE = BANKING_WH DEFAULT_ROLE = HOL_U_{k} DEFAULT_NAMESPACE = LAB_{k}"
@@ -519,7 +519,7 @@ def run(session, user_name, action):
     sql = lambda s: session.sql(s).collect()
     if action == "RESET_PASSWORD":
         pw = password()
-        sql(f"ALTER USER {q(user)} SET PASSWORD = {lit(pw)} MUST_CHANGE_PASSWORD = TRUE DISABLED = FALSE")
+        sql(f"ALTER USER {q(user)} SET PASSWORD = {lit(pw)} MUST_CHANGE_PASSWORD = FALSE DISABLED = FALSE")
         return {"username": user, "password": pw}
     if action in ("DISABLE", "ENABLE"):
         sql(f"ALTER USER {q(user)} SET DISABLED = {'TRUE' if action == 'DISABLE' else 'FALSE'}")
@@ -842,7 +842,7 @@ def run(session, users_json):
             out.append({"username": u, "status": "skipped", "message": "Not a lab attendee"})
             continue
         pw = password()
-        jobs.append((u, pw, session.sql(f"ALTER USER {q(u)} SET PASSWORD = {lit(pw)} MUST_CHANGE_PASSWORD = TRUE DISABLED = FALSE").collect_nowait()))
+        jobs.append((u, pw, session.sql(f"ALTER USER {q(u)} SET PASSWORD = {lit(pw)} MUST_CHANGE_PASSWORD = FALSE DISABLED = FALSE").collect_nowait()))
     for u, pw, job in jobs:
         try:
             job.result("no_result")   # waits; a plain result() would run a RESULT_SCAN for each
@@ -857,8 +857,8 @@ $$;
 -- (MFA and the password-change flag are user settings, not role settings).
 --   MINUTES               lets them sign in with their password alone for that long (1 to 1440: Snowflake's
 --                         maximum is 24 hours, tested 8 Dec 2026). 0 ends it now. Run it again each lab day.
---   SKIP_PASSWORD_CHANGE  TRUE keeps the one-time password from the card as their password; FALSE asks for a
---                         new one at first sign-in again.
+--   SKIP_PASSWORD_CHANGE  TRUE also clears any older 'change your password at first sign-in' flag. Attendees are
+--                         never asked to change the password on their card (8 Dec 2026), so FALSE leaves it as it is.
 -- Only users in LAB.ATTENDEES, never the facilitator or anyone else in the account.
 -- -----------------------------------------------------
 CREATE OR REPLACE PROCEDURE BANKING_HOL.LAB.EASY_SIGN_IN(USERS_JSON VARCHAR, MINUTES INTEGER, SKIP_PASSWORD_CHANGE BOOLEAN)
@@ -888,7 +888,7 @@ def run(session, users_json, minutes, skip_change):
     known = {r["USER_NAME"] for r in session.sql(
         "SELECT USER_NAME FROM BANKING_HOL.LAB.ATTENDEES WHERE ARRAY_CONTAINS(USER_NAME::VARIANT, PARSE_JSON(?))",
         params=[json.dumps(want)]).collect()}
-    settings = (f"MINS_TO_BYPASS_MFA = {mins}" if mins else "") + (" MUST_CHANGE_PASSWORD = FALSE" if skip_change else " MUST_CHANGE_PASSWORD = TRUE")
+    settings = (f"MINS_TO_BYPASS_MFA = {mins}" if mins else "") + (" MUST_CHANGE_PASSWORD = FALSE" if skip_change else "")
     jobs, out = [], []
     for u in want:
         if u not in known:
@@ -896,7 +896,7 @@ def run(session, users_json, minutes, skip_change):
             continue
         sql = f"ALTER USER {q(u)} SET {settings.strip()}"
         if not mins:
-            sql = f"ALTER USER {q(u)} UNSET MINS_TO_BYPASS_MFA; ALTER USER {q(u)} SET{settings}"
+            sql = f"ALTER USER {q(u)} UNSET MINS_TO_BYPASS_MFA" + (f"; ALTER USER {q(u)} SET{settings}" if settings.strip() else "")
         jobs.append((u, [session.sql(s).collect_nowait() for s in sql.split("; ")]))
     for u, js in jobs:
         try:

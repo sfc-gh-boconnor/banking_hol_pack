@@ -139,7 +139,7 @@ function AddMembers({ onDone }: { onDone: () => void }) {
       {added.map((a) => (
         <Notice key={a.username} tone={a.status === "failed" || a.status === "skipped" ? "error" : "info"}>
           <span className="font-mono">{a.username}</span>: {a.message}
-          {a.password && <> One-time password <span className="rounded bg-muted px-1 font-mono">{a.password}</span>. Copy it now: it is never shown again, and they must change it at first sign-in.</>}
+          {a.password && <> Password <span className="rounded bg-muted px-1 font-mono">{a.password}</span>. Copy it now: it is never shown again.</>}
         </Notice>
       ))}
     </div>

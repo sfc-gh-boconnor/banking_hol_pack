@@ -36,7 +36,6 @@ export function AdminPanel() {
   const [deleting, setDeleting] = useState<{ done: number; total: number; verb: string } | null>(null)
   const [cards, setCards] = useState<{ username: string; password: string; status: string; message: string }[] | null>(null)
   const [easyHours, setEasyHours] = useState(24)
-  const [easySkip, setEasySkip] = useState(true)
 
   const list = useQuery<{ attendees: Attendee[] }>({
     queryKey: ["attendees"],
@@ -66,7 +65,7 @@ export function AdminPanel() {
   }
 
   function confirmEasy(users: string[]) {
-    setEasyHours(24); setEasySkip(true)
+    setEasyHours(24)
     setConfirm({
       title: `Easy sign-in for ${users.length}?`,
       body: "They sign in with the password on their card and no MFA for the time you choose (Snowflake allows 24 hours at most: run it again each lab day). Choose None to turn it off and ask for MFA again.",
@@ -84,7 +83,7 @@ export function AdminPanel() {
     try {
       await runBatches(
         batches(users, 100),
-        (group) => postJson<any>("/api/attendees", { users: group, action: "EASY_SIGN_IN", minutes: easyHours * 60, skipPasswordChange: easySkip }, "PATCH")
+        (group) => postJson<any>("/api/attendees", { users: group, action: "EASY_SIGN_IN", minutes: easyHours * 60, skipPasswordChange: true }, "PATCH")
           .then((r) => {
             for (const x of r?.results ?? []) (x.status === "done" ? done++ : failed.push(x.username))
           })
@@ -93,8 +92,8 @@ export function AdminPanel() {
       )
       const until = new Date(Date.now() + easyHours * 3600_000).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })
       setMessage(easyHours
-        ? `Easy sign-in on for ${done} until about ${until}: password only, no MFA${easySkip ? ", and they keep the password on their card" : ""}.${failed.length ? ` Not changed: ${failed.join(", ")}.` : ""}`
-        : `Easy sign-in off for ${done}: they need MFA${easySkip ? "" : " and a new password"} at their next sign-in.${failed.length ? ` Not changed: ${failed.join(", ")}.` : ""}`)
+        ? `Easy sign-in on for ${done} until about ${until}: password only, no MFA.${failed.length ? ` Not changed: ${failed.join(", ")}.` : ""}`
+        : `Easy sign-in off for ${done}: they need MFA at their next sign-in.${failed.length ? ` Not changed: ${failed.join(", ")}.` : ""}`)
     } finally {
       setBusy(false); setDeleting(null); setConfirm(null)
     }
@@ -103,7 +102,7 @@ export function AdminPanel() {
   function confirmResetMany(users: string[]) {
     setConfirm({
       title: `New one-time passwords for ${users.length}?`,
-      body: "Their current passwords stop working, including anyone who has already signed in and set their own. Each signs in with the new one-time password and sets a new one; their MFA and their work stay. The new passwords are shown once, as seat cards (PDF or CSV).",
+      body: "Their current passwords stop working, including anyone who has already signed in. Each signs in with the new password from their card; their MFA and their work stay. The new passwords are shown once, as seat cards (PDF or CSV).",
       action: "RESET_MANY", user: users[0], users, danger: true,
       preview: users.length > 1 ? users : undefined,
     })
@@ -317,7 +316,7 @@ export function AdminPanel() {
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap justify-end gap-1">
-                        <Button size="sm" variant="ghost" disabled={busy} title="New one-time password" aria-label={`New one-time password for ${a.USER_NAME}`} onClick={() => setConfirm({ title: `New password for ${a.USER_NAME}?`, body: "Their current password stops working. You'll see the new one-time password once.", action: "RESET_PASSWORD", user: a.USER_NAME })}><KeyRound className="h-4 w-4" /></Button>
+                        <Button size="sm" variant="ghost" disabled={busy} title="New one-time password" aria-label={`New one-time password for ${a.USER_NAME}`} onClick={() => setConfirm({ title: `New password for ${a.USER_NAME}?`, body: "Their current password stops working. You'll see the new password once.", action: "RESET_PASSWORD", user: a.USER_NAME })}><KeyRound className="h-4 w-4" /></Button>
                         <Button size="sm" variant="ghost" disabled={busy} title={a.IS_HELPER ? "Remove helper" : "Make helper"} aria-label={`${a.IS_HELPER ? "Remove helper" : "Make helper"}: ${a.USER_NAME}`} onClick={() => run(a.USER_NAME, a.IS_HELPER ? "HELPER_OFF" : "HELPER_ON")}><ShieldCheck className="h-4 w-4" /></Button>
                         <Button size="sm" variant="ghost" disabled={busy} title="Reset their work" aria-label={`Reset ${a.USER_NAME}'s work`} onClick={() => previewReset(a.USER_NAME)}><RotateCcw className="h-4 w-4" /></Button>
                         <Button size="sm" variant="ghost" disabled={busy} title={a.STATUS === "ACTIVE" ? "Disable sign-in" : "Enable sign-in"} aria-label={`${a.STATUS === "ACTIVE" ? "Disable" : "Enable"} sign-in for ${a.USER_NAME}`} onClick={() => a.STATUS === "ACTIVE"
@@ -357,10 +356,6 @@ export function AdminPanel() {
                   <option value={1}>1 hour</option>
                   <option value={0}>None: turn easy sign-in off</option>
                 </select>
-              </label>
-              <label className="flex cursor-pointer items-start gap-2">
-                <input type="checkbox" className="mt-1" checked={easySkip} onChange={(e) => setEasySkip(e.target.checked)} />
-                <span>Keep the password on their card (no new password at first sign-in)</span>
               </label>
               <p className="text-xs text-muted-foreground">Only for a test or a short, supervised session: anyone holding a card can sign in as that seat while this is on.</p>
             </div>
@@ -409,7 +404,7 @@ export function AdminPanel() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>New one-time password for {secret?.user}</DialogTitle>
-            <DialogDescription>Shown once. They change it the first time they sign in. Share it privately.</DialogDescription>
+            <DialogDescription>Shown once. They keep it: no change at first sign-in. Share it privately.</DialogDescription>
           </DialogHeader>
           <p className="rounded border bg-muted/40 p-3 text-center font-mono text-base">{secret?.password}</p>
           <DialogFooter>

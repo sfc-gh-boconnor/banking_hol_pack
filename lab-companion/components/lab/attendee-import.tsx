@@ -155,7 +155,7 @@ export function AttendeeImport({ onDone }: { onDone?: (created: number) => void 
       <div className="space-y-4">
         <p className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">
           <span className="font-semibold">Save these passwords now.</span> They are shown once and are not stored anywhere.
-          Each attendee changes theirs the first time they sign in. Share them privately, not in a group chat.
+          Each attendee keeps this password: there's no change at first sign-in. Share them privately, not in a group chat.
         </p>
         <div className="flex flex-wrap gap-2">
           <Button onClick={download}><Download className="h-4 w-4" />Download CSV</Button>
