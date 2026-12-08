@@ -27,3 +27,6 @@ media/config.json
 # Private keys never belong in the repo (instructor keys: only the .pub is committed)
 *.pem
 *.p8
+
+# local attendee lists and load-test output (passwords, keys)
+loadtest/

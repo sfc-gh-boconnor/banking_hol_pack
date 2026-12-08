@@ -2,23 +2,25 @@
 
 import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { KeyRound, Mail, RotateCcw, ShieldCheck, UserMinus, UserPlus } from "lucide-react"
+import { DoorOpen, KeyRound, Mail, RotateCcw, ShieldCheck, Trash2, UserMinus, UserPlus } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Progress } from "@/components/ui/progress"
+import { batches, runBatches } from "@/lib/spare-seats"
 import { AttendeeImport } from "@/components/lab/attendee-import"
 import { ComputeCard } from "@/components/lab/compute-card"
 import { ModeWizard } from "@/components/lab/lab-mode-gate"
-import { ProjectorQr, SpareSeats, WalkInDesk } from "@/components/lab/walk-in-desk"
+import { ProjectorQr, SeatCards, SpareSeats, WalkInDesk } from "@/components/lab/walk-in-desk"
 import { postJson, useLabMode } from "@/components/lab/use-lab-mode"
 import { cn } from "@/lib/utils"
 import { welcomeMailto } from "@/lib/welcome-email"
 
 type Attendee = { USER_NAME: string; FIRST_NAME: string; LAST_NAME: string; EMAIL: string; TEAM: string; LAB_DB: string; STATUS: string; IS_HELPER: boolean; IS_SPARE?: boolean; NOTEBOOK_POOL?: string | null }
-type Confirm = { title: string; body: string; action: string; user: string; danger?: boolean; preview?: string[] }
+type Confirm = { title: string; body: string; action: string; user: string; danger?: boolean; preview?: string[]; users?: string[] }
 
 export function AdminPanel() {
   const qc = useQueryClient()
@@ -30,6 +32,11 @@ export function AdminPanel() {
   const [message, setMessage] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [deleteAll, setDeleteAll] = useState(false)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [deleting, setDeleting] = useState<{ done: number; total: number; verb: string } | null>(null)
+  const [cards, setCards] = useState<{ username: string; password: string; status: string; message: string }[] | null>(null)
+  const [easyHours, setEasyHours] = useState(24)
+  const [easySkip, setEasySkip] = useState(true)
 
   const list = useQuery<{ attendees: Attendee[] }>({
     queryKey: ["attendees"],
@@ -42,6 +49,111 @@ export function AdminPanel() {
   const attendees = list.data?.attendees ?? []
   const activeCount = attendees.filter((a) => a.STATUS === "ACTIVE" && !a.IS_HELPER).length
   const refresh = () => { qc.invalidateQueries({ queryKey: ["attendees"] }); qc.invalidateQueries({ queryKey: ["lab-mode"] }); qc.invalidateQueries({ queryKey: ["capacity"] }) }
+  const unusedSpares = attendees.filter((a) => a.IS_SPARE && !a.IS_HELPER).map((a) => a.USER_NAME)
+  const toggle = (users: string[], on: boolean) => setSelected((s) => {
+    const n = new Set(s)
+    users.forEach((u) => (on ? n.add(u) : n.delete(u)))
+    return n
+  })
+
+  function confirmDelete(users: string[], title: string) {
+    setConfirm({
+      title,
+      body: `Removes ${users.length === 1 ? "their" : `these ${users.length}`} sign-in${users.length === 1 ? "" : "s"}, role${users.length === 1 ? "" : "s"}, lab database${users.length === 1 ? "" : "s"}, CoWork agents and progress. This can't be undone.`,
+      action: "DELETE_MANY", user: users[0], users, danger: true,
+      preview: users.length > 1 ? users : undefined,
+    })
+  }
+
+  function confirmEasy(users: string[]) {
+    setEasyHours(24); setEasySkip(true)
+    setConfirm({
+      title: `Easy sign-in for ${users.length}?`,
+      body: "They sign in with the password on their card and no MFA for the time you choose (Snowflake allows 24 hours at most: run it again each lab day). Choose None to turn it off and ask for MFA again.",
+      action: "EASY_MANY", user: users[0], users,
+      preview: users.length > 1 ? users : undefined,
+    })
+  }
+
+  /** LAB.EASY_SIGN_IN in batches of 100 */
+  async function easyMany(users: string[]) {
+    setBusy(true); setMessage(null)
+    let done = 0
+    const failed: string[] = []
+    setDeleting({ done: 0, total: users.length, verb: "updated" })
+    try {
+      await runBatches(
+        batches(users, 100),
+        (group) => postJson<any>("/api/attendees", { users: group, action: "EASY_SIGN_IN", minutes: easyHours * 60, skipPasswordChange: easySkip }, "PATCH")
+          .then((r) => {
+            for (const x of r?.results ?? []) (x.status === "done" ? done++ : failed.push(x.username))
+          })
+          .catch(() => { failed.push(...group) }),
+        (group) => setDeleting((d) => d && { ...d, done: d.done + group.length }),
+      )
+      const until = new Date(Date.now() + easyHours * 3600_000).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })
+      setMessage(easyHours
+        ? `Easy sign-in on for ${done} until about ${until}: password only, no MFA${easySkip ? ", and they keep the password on their card" : ""}.${failed.length ? ` Not changed: ${failed.join(", ")}.` : ""}`
+        : `Easy sign-in off for ${done}: they need MFA${easySkip ? "" : " and a new password"} at their next sign-in.${failed.length ? ` Not changed: ${failed.join(", ")}.` : ""}`)
+    } finally {
+      setBusy(false); setDeleting(null); setConfirm(null)
+    }
+  }
+
+  function confirmResetMany(users: string[]) {
+    setConfirm({
+      title: `New one-time passwords for ${users.length}?`,
+      body: "Their current passwords stop working, including anyone who has already signed in and set their own. Each signs in with the new one-time password and sets a new one; their MFA and their work stay. The new passwords are shown once, as seat cards (PDF or CSV).",
+      action: "RESET_MANY", user: users[0], users, danger: true,
+      preview: users.length > 1 ? users : undefined,
+    })
+  }
+
+  /** LAB.RESET_PASSWORDS in batches of 25, four at a time; the new passwords open as seat cards */
+  async function resetMany(users: string[]) {
+    setBusy(true); setMessage(null)
+    const made: { username: string; password: string; status: string; message: string }[] = []
+    const failed: string[] = []
+    setDeleting({ done: 0, total: users.length, verb: "reset" })
+    try {
+      await runBatches(
+        batches(users, 25),
+        (group) => postJson<any>("/api/attendees", { users: group, action: "RESET_PASSWORDS" }, "PATCH")
+          .then((r) => {
+            const got = new Map<string, string>((r?.results ?? []).filter((x: any) => x.password).map((x: any) => [x.username, x.password]))
+            for (const u of group) {
+              const pw = got.get(u.toUpperCase())
+              if (pw) made.push({ username: u.toUpperCase(), password: pw, status: "created", message: "" }); else failed.push(u)
+            }
+          })
+          .catch(() => { failed.push(...group) }),
+        (group) => setDeleting((d) => d && { ...d, done: d.done + group.length }),
+      )
+      made.sort((a, b) => a.username.localeCompare(b.username))
+      setMessage(`New passwords for ${made.length} of ${users.length}.${failed.length ? ` Not reset: ${failed.join(", ")}. Try again.` : ""}`)
+      if (made.length) setCards(made)
+    } finally {
+      setBusy(false); setDeleting(null); setConfirm(null)
+    }
+  }
+
+  /** one REMOVE_ATTENDEE call each (a few seconds apiece), four at a time, with a progress bar */
+  async function deleteMany(users: string[]) {
+    setBusy(true); setMessage(null)
+    const failed: string[] = []
+    setDeleting({ done: 0, total: users.length, verb: "deleted" })
+    try {
+      await runBatches(
+        users.map((u) => [u]),
+        ([u]) => postJson("/api/attendees", { user: u, action: "DELETE" }, "PATCH").catch(() => { failed.push(u) }),
+        () => setDeleting((d) => d && { ...d, done: d.done + 1 }),
+      )
+      setMessage(`Deleted ${users.length - failed.length} of ${users.length}.${failed.length ? ` Not deleted: ${failed.join(", ")}. Try again.` : ""}`)
+      setSelected((s) => { const n = new Set(s); users.forEach((u) => !failed.includes(u) && n.delete(u)); return n })
+    } finally {
+      setBusy(false); setDeleting(null); setConfirm(null); refresh()
+    }
+  }
 
   async function run(user: string, action: string) {
     setBusy(true); setMessage(null)
@@ -144,7 +256,11 @@ export function AdminPanel() {
             <CardTitle>Attendees</CardTitle>
             <CardDescription>Helpers see the helper console and can message attendees. Only you can add, reset or disable attendees.</CardDescription>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {selected.size > 0 && <Button variant="outline" size="sm" disabled={busy} onClick={() => confirmEasy([...selected])}><DoorOpen className="h-4 w-4" />Easy sign-in for selected ({selected.size})</Button>}
+            {selected.size > 0 && <Button variant="outline" size="sm" disabled={busy} onClick={() => confirmResetMany([...selected])}><KeyRound className="h-4 w-4" />New passwords for selected ({selected.size})</Button>}
+            {selected.size > 0 && <Button variant="destructive" size="sm" disabled={busy} onClick={() => confirmDelete([...selected], `Delete ${selected.size} selected?`)}><Trash2 className="h-4 w-4" />Delete selected ({selected.size})</Button>}
+            {unusedSpares.length > 0 && <Button variant="outline" size="sm" disabled={busy} onClick={() => confirmDelete(unusedSpares, `Delete ${unusedSpares.length} unused spare seat${unusedSpares.length === 1 ? "" : "s"}?`)}><Trash2 className="h-4 w-4" />Delete unused spare seats ({unusedSpares.length})</Button>}
             {attendees.length > 0 && <Button variant="outline" size="sm" disabled={busy} onClick={() => previewReset("*")}><RotateCcw className="h-4 w-4" />Reset everyone</Button>}
             <ProjectorQr />
             <SpareSeats existing={attendees.map((a) => a.USER_NAME)} onAdded={refresh} />
@@ -179,11 +295,17 @@ export function AdminPanel() {
             <h3 className="text-sm font-semibold">{g.title} ({g.rows.length}){g.note && <span className="ml-2 font-normal text-muted-foreground">{g.note}</span>}</h3>
             <Table bordered>
               <TableHeader>
-                <TableRow><TableHead>User name</TableHead><TableHead>Name</TableHead><TableHead>Team</TableHead><TableHead>Lab database</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Actions</TableHead></TableRow>
+                <TableRow>
+                  <TableHead className="w-8">
+                    <input type="checkbox" aria-label={`Select all ${g.title.toLowerCase()}`} checked={g.rows.every((a) => selected.has(a.USER_NAME))}
+                      onChange={(e) => toggle(g.rows.map((a) => a.USER_NAME), e.target.checked)} />
+                  </TableHead>
+                  <TableHead>User name</TableHead><TableHead>Name</TableHead><TableHead>Team</TableHead><TableHead>Lab database</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Actions</TableHead></TableRow>
               </TableHeader>
               <TableBody>
                 {g.rows.map((a) => (
                   <TableRow key={a.USER_NAME}>
+                    <TableCell><input type="checkbox" aria-label={`Select ${a.USER_NAME}`} checked={selected.has(a.USER_NAME)} onChange={(e) => toggle([a.USER_NAME], e.target.checked)} /></TableCell>
                     <TableCell className="font-mono text-xs">{a.USER_NAME}</TableCell>
                     <TableCell className="text-xs">{a.FIRST_NAME} {a.LAST_NAME}<div className="text-muted-foreground">{a.EMAIL}</div></TableCell>
                     <TableCell className="text-xs">{a.TEAM || "-"}</TableCell>
@@ -201,6 +323,7 @@ export function AdminPanel() {
                         <Button size="sm" variant="ghost" disabled={busy} title={a.STATUS === "ACTIVE" ? "Disable sign-in" : "Enable sign-in"} aria-label={`${a.STATUS === "ACTIVE" ? "Disable" : "Enable"} sign-in for ${a.USER_NAME}`} onClick={() => a.STATUS === "ACTIVE"
                           ? setConfirm({ title: `Disable ${a.USER_NAME}'s sign-in?`, body: "They are signed out and can't sign in until you enable them again. Their database and work stay.", action: "DISABLE", user: a.USER_NAME, danger: true })
                           : run(a.USER_NAME, "ENABLE")}><UserMinus className="h-4 w-4" /></Button>
+                        <Button size="sm" variant="ghost" disabled={busy} title="Delete" aria-label={`Delete ${a.USER_NAME}`} onClick={() => confirmDelete([a.USER_NAME], `Delete ${a.USER_NAME}?`)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -213,7 +336,7 @@ export function AdminPanel() {
         </CardContent>
       </Card>
 
-      <Dialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)}>
+      <Dialog open={!!confirm} onOpenChange={(o) => !o && !deleting && setConfirm(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{confirm?.title}</DialogTitle>
@@ -221,6 +344,26 @@ export function AdminPanel() {
           </DialogHeader>
           {confirm?.preview && confirm.preview.length > 0 && (
             <ul className="max-h-48 overflow-auto rounded border bg-muted/40 p-2 font-mono text-[11px]">{confirm.preview.map((s) => <li key={s}>{s}</li>)}</ul>
+          )}
+          {confirm?.action === "EASY_MANY" && (
+            <div className="space-y-3 text-sm">
+              <label className="flex items-center gap-2">
+                <span className="w-40 text-muted-foreground">Skip MFA for</span>
+                <select className="h-9 rounded-md border bg-background px-2" value={easyHours} onChange={(e) => setEasyHours(Number(e.target.value))}>
+                  <option value={24}>24 hours (the most Snowflake allows)</option>
+                  <option value={12}>12 hours</option>
+                  <option value={8}>8 hours</option>
+                  <option value={4}>4 hours</option>
+                  <option value={1}>1 hour</option>
+                  <option value={0}>None: turn easy sign-in off</option>
+                </select>
+              </label>
+              <label className="flex cursor-pointer items-start gap-2">
+                <input type="checkbox" className="mt-1" checked={easySkip} onChange={(e) => setEasySkip(e.target.checked)} />
+                <span>Keep the password on their card (no new password at first sign-in)</span>
+              </label>
+              <p className="text-xs text-muted-foreground">Only for a test or a short, supervised session: anyone holding a card can sign in as that seat while this is on.</p>
+            </div>
           )}
           {confirm?.action === "SWITCH_SINGLE" && attendees.length > 0 && (
             <div className="space-y-2 text-sm">
@@ -234,14 +377,18 @@ export function AdminPanel() {
               </label>
             </div>
           )}
+          {deleting && <Progress value={deleting.done} max={deleting.total} label={`${deleting.done} of ${deleting.total} ${deleting.verb}. Keep this page open.`} />}
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setConfirm(null)}>Cancel</Button>
+            <Button variant="ghost" disabled={!!deleting} onClick={() => setConfirm(null)}>Cancel</Button>
             <Button
               variant={confirm?.danger ? "destructive" : "default"}
               disabled={busy}
               onClick={async () => {
                 if (!confirm) return
-                if (confirm.action === "SWITCH_SINGLE") {
+                if (confirm.action === "DELETE_MANY" && confirm.users) deleteMany(confirm.users)
+                else if (confirm.action === "RESET_MANY" && confirm.users) resetMany(confirm.users)
+                else if (confirm.action === "EASY_MANY" && confirm.users) easyMany(confirm.users)
+                else if (confirm.action === "SWITCH_SINGLE") {
                   setBusy(true)
                   try {
                     await postJson("/api/lab-mode", { mode: "SINGLE", deleteAttendees: deleteAll })
@@ -251,10 +398,12 @@ export function AdminPanel() {
                   finally { setBusy(false); setConfirm(null); refresh() }
                 } else run(confirm.user, confirm.action)
               }}
-            >{confirm?.action === "SWITCH_SINGLE" && deleteAll ? "Delete and switch" : "Confirm"}</Button>
+            >{confirm?.action === "SWITCH_SINGLE" && deleteAll ? "Delete and switch" : confirm?.action === "DELETE_MANY" ? (deleting ? "Deleting..." : "Delete") : confirm?.action === "RESET_MANY" ? (deleting ? "Resetting..." : "Reset passwords") : confirm?.action === "EASY_MANY" ? (deleting ? "Updating..." : easyHours ? "Turn on" : "Turn off") : "Confirm"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {cards && <SeatCards cards={cards} onClose={() => setCards(null)} />}
 
       <Dialog open={!!secret} onOpenChange={(o) => !o && setSecret(null)}>
         <DialogContent>

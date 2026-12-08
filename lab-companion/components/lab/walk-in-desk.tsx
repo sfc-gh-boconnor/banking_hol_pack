@@ -1,13 +1,16 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { QRCodeSVG } from "qrcode.react"
-import { Mail, MonitorUp, Printer, QrCode, UserPlus, X } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { QRCodeCanvas, QRCodeSVG } from "qrcode.react"
+import { Download, FileText, Mail, MonitorUp, Printer, QrCode, UserPlus, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { postJson, useLabMode } from "@/components/lab/use-lab-mode"
 import { cn } from "@/lib/utils"
+import { Progress } from "@/components/ui/progress"
 import { welcomeMailto } from "@/lib/welcome-email"
+import { CARD_STEPS, seatCardsPdf } from "@/lib/seat-cards-pdf"
+import { MAX_SEATS, SEAT_BATCH, batches, downloadFile, nextSeatNames, runBatches, seatsCsv } from "@/lib/spare-seats"
 
 function Input({ className, ...p }: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input {...p} className={cn("h-9 rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring", className)} />
@@ -120,32 +123,47 @@ export function SpareSeats({ existing, onAdded }: { existing: string[]; onAdded:
   const [open, setOpen] = useState(false)
   const [count, setCount] = useState(10)
   const [busy, setBusy] = useState(false)
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [cards, setCards] = useState<Result[] | null>(null)
-  const target = info?.appUrl ?? info?.snowsightUrl ?? ""
 
   async function create() {
     setBusy(true); setError(null)
+    const made: Result[] = []
     try {
-      const taken = new Set(existing.map((u) => u.toUpperCase()))
-      const names: string[] = []
-      for (let i = 1; names.length < count && i < 1000; i++) {
-        const u = `WALKIN_${String(i).padStart(2, "0")}`
-        if (!taken.has(u)) names.push(u)
-      }
-      const r = await postJson<{ results?: Result[]; error?: string }>("/api/attendees", {
-        rows: names.map((username) => ({ username, first_name: "Walk-in", last_name: username.slice(7), spare: true })),
-      })
-      const made = (r.results ?? []).filter((x) => x.password)
-      if (!made.length) throw new Error(r.results?.[0]?.message || r.error || "No seats were created")
+      const names = nextSeatNames(existing, count)
+      const groups = batches(names)
+      let first: string | undefined
+      let failedSeats = 0
+      setProgress({ done: 0, total: names.length })
+      await runBatches(
+        groups,
+        // compute is sized once at the end; a failed batch doesn't stop the rest
+        (group) => postJson<{ results?: Result[]; error?: string }>("/api/attendees", {
+          rows: group.map((username) => ({ username, first_name: "Spare", last_name: "seat", spare: true })),
+          skipCapacity: true,
+        }).catch((e) => ({ results: [] as Result[], error: e instanceof Error ? e.message : String(e) })),
+        (group, r) => {
+          const ok = (r.results ?? []).filter((x) => x.password)
+          made.push(...ok)
+          failedSeats += group.length - ok.length
+          first ??= r.results?.find((x) => !x.password)?.message || r.error
+          setProgress((p) => ({ done: (p?.done ?? 0) + group.length, total: names.length }))
+        },
+      )
+      made.sort((a, b) => a.username.localeCompare(b.username))
+      if (!made.length) throw new Error(first || "No seats were created")
       // spare seats build in their own databases: the lab must be multi-user, and sized for them
-      await postJson("/api/lab-mode", { mode: "MULTI" })
+      await postJson("/api/lab-mode", { mode: "MULTI" }).catch(() => {})
+      if (failedSeats) setError(`${failedSeats} seat${failedSeats === 1 ? "" : "s"} weren't made (${first ?? "request failed"}). Make more afterwards: the numbers carry on`)
       setCards(made)
       onAdded()
     } catch (e) {
+      // a later batch failing must not lose the passwords of the seats already made
+      if (made.length) { setCards(made); onAdded() }
       setError(e instanceof Error ? e.message : String(e))
     } finally {
-      setBusy(false)
+      setBusy(false); setProgress(null)
     }
   }
 
@@ -157,49 +175,81 @@ export function SpareSeats({ existing, onAdded }: { existing: string[]; onAdded:
       <Dialog open={open && !cards} onOpenChange={(o) => !o && close()}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Make spare seats for walk-ins</DialogTitle>
+            <DialogTitle>Make spare seats</DialogTitle>
             <DialogDescription>
-              Each seat is a sign-in (WALKIN_01, WALKIN_02, ...) with its own lab database, printed as a card with a QR code. Hand a card to
-              anyone not on your list: they sign in, set up MFA on their phone and enter their name. Unused seats can be deleted afterwards.
+              Each seat is a sign-in (ATTENDEE_001, ATTENDEE_002, ...) with its own lab database, printed as a card with a QR code.
+              Hand a card to each attendee: they sign in, set up MFA and enter their name. Run out on the day? Make more: the numbers
+              carry on. Afterwards, <b>Delete unused spare seats</b> removes the ones nobody claimed.
             </DialogDescription>
           </DialogHeader>
           <label className="space-y-1 text-sm"><span className="text-xs text-muted-foreground">How many seats</span>
-            <Input type="number" min={1} max={50} className="w-full" value={count} onChange={(e) => setCount(Math.max(1, Math.min(50, Number(e.target.value) || 1)))} /></label>
+            <Input type="number" min={1} max={MAX_SEATS} className="w-full" value={count} onChange={(e) => setCount(Math.max(1, Math.min(MAX_SEATS, Number(e.target.value) || 1)))} /></label>
+          {count > SEAT_BATCH && !progress && <p className="text-xs text-muted-foreground">Allow about {Math.max(1, Math.ceil((count * 7) / 60))} minute{count * 7 > 60 ? "s" : ""} (about 7 seconds a seat). Keep this page open until it finishes.</p>}
+          {progress && <Progress value={progress.done} max={progress.total} label={`${progress.done} of ${progress.total} seats set up. Keep this page open.`} />}
           {info?.mode !== "MULTI" && <p className="text-xs text-muted-foreground">The lab is standalone now: making spare seats switches it to multi-user.</p>}
           {error && <p className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
             <Button variant="ghost" onClick={close}>Cancel</Button>
-            <Button disabled={busy} onClick={create}>{busy ? `Creating ${count} seats...` : `Create ${count} seats`}</Button>
+            <Button disabled={busy} onClick={create}>{busy ? "Creating seats..." : `Create ${count} seats`}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {cards && (
-        <div className="spare-cards fixed inset-0 z-50 overflow-auto bg-background p-6">
-          {/* print the cards only, not the page behind them */}
-          <style>{"@media print { body * { visibility: hidden } .spare-cards, .spare-cards * { visibility: visible } .spare-cards { position: absolute; inset: 0; overflow: visible; padding: 0 } .spare-card { break-inside: avoid } }"}</style>
-          <div className="mb-4 flex flex-wrap items-center gap-3 print:hidden">
-            <p className="flex-1 text-sm"><span className="font-semibold">Print these now.</span> The passwords are shown once and not stored anywhere.</p>
-            <Button onClick={() => window.print()}><Printer className="h-4 w-4" />Print cards</Button>
-            <Button variant="ghost" onClick={close}>Done</Button>
-          </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 print:grid-cols-2">
-            {cards.map((c) => (
-              <div key={c.username} className="spare-card flex gap-4 rounded-lg border border-dashed p-4">
-                {target && <div className="shrink-0 rounded bg-white p-2"><QRCodeSVG value={target} size={120} marginSize={1} /></div>}
-                <div className="min-w-0 space-y-1 text-sm">
-                  <div className="font-semibold">Banking lab: your seat</div>
-                  <div><span className="text-xs text-muted-foreground">User name </span><span className="font-mono">{c.username}</span></div>
-                  <div><span className="text-xs text-muted-foreground">Password </span><span className="font-mono">{c.password}</span></div>
-                  <p className="text-xs text-muted-foreground">Sign in on the laptop you&apos;ll use for the lab (scan the code with the laptop camera, or type the link). Choose a new password, and for MFA pick <b>Authenticator app</b>: its 6-digit codes work on any device. Then tell the lab your name.</p>
-                  <p className="break-all font-mono text-[10px] text-muted-foreground">{target}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {cards && <SeatCards cards={cards} error={error} onClose={close} />}
     </>
+  )
+}
+
+/**
+ * The seat cards, shown once: print them, or download them as a PDF (eight to an A4 page) or a CSV.
+ * The passwords are in this browser only and gone when it closes.
+ */
+export function SeatCards({ cards, error, onClose }: { cards: Result[]; error?: string | null; onClose: () => void }) {
+  const info = useLabMode().data
+  const target = info?.appUrl ?? info?.snowsightUrl ?? ""
+  const qr = useRef<HTMLDivElement>(null)
+  const [pdfBusy, setPdfBusy] = useState(false)
+  const stamp = new Date().toISOString().slice(0, 10)
+
+  async function pdf() {
+    setPdfBusy(true)
+    try {
+      const png = qr.current?.querySelector("canvas")?.toDataURL("image/png") ?? null
+      downloadFile(`lab-seat-cards-${stamp}.pdf`, await seatCardsPdf(cards, target, png), "application/pdf")
+    } finally {
+      setPdfBusy(false)
+    }
+  }
+
+  return (
+    <div className="spare-cards fixed inset-0 z-50 overflow-auto bg-background p-6">
+      {/* print the cards only, not the page behind them */}
+      <style>{"@media print { body * { visibility: hidden } .spare-cards, .spare-cards * { visibility: visible } .spare-cards { position: absolute; inset: 0; overflow: visible; padding: 0 } .spare-card { break-inside: avoid } }"}</style>
+      {/* the PDF's QR image, drawn here in the browser */}
+      {target && <div ref={qr} className="hidden"><QRCodeCanvas value={target} size={480} marginSize={1} /></div>}
+      <div className="mb-4 flex flex-wrap items-center gap-3 print:hidden">
+        <p className="flex-1 text-sm"><span className="font-semibold">Save these now: {cards.length} seat{cards.length === 1 ? "" : "s"}.</span> The passwords are shown once and not stored anywhere.</p>
+        <Button onClick={pdf} disabled={pdfBusy}><FileText className="h-4 w-4" />{pdfBusy ? "Making PDF..." : "Download PDF"}</Button>
+        <Button variant="outline" onClick={() => downloadFile(`lab-seats-${stamp}.csv`, seatsCsv(cards, info?.snowsightUrl ?? "", target), "text/csv")}><Download className="h-4 w-4" />Download CSV</Button>
+        <Button variant="outline" onClick={() => window.print()}><Printer className="h-4 w-4" />Print cards</Button>
+        <Button variant="ghost" onClick={onClose}>Done</Button>
+      </div>
+      {error && <p className="mb-4 text-sm text-destructive print:hidden">Some seats weren&apos;t made: {error}. The ones below were: save them, then make the rest.</p>}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 print:grid-cols-2">
+        {cards.map((c) => (
+          <div key={c.username} className="spare-card flex gap-4 rounded-lg border border-dashed p-4">
+            {target && <div className="shrink-0 rounded bg-white p-2"><QRCodeSVG value={target} size={120} marginSize={1} /></div>}
+            <div className="min-w-0 space-y-1 text-sm">
+              <div className="font-semibold">Banking lab: your seat</div>
+              <div><span className="text-xs text-muted-foreground">User name </span><span className="font-mono">{c.username}</span></div>
+              <div><span className="text-xs text-muted-foreground">Password </span><span className="font-mono">{c.password}</span></div>
+              {CARD_STEPS.map((s) => <p key={s} className="text-xs text-muted-foreground">{s}</p>)}
+              <p className="break-all font-mono text-[10px] text-muted-foreground">{target}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   )
 }
 

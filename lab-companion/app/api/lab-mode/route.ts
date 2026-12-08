@@ -8,6 +8,7 @@ import { currentUser } from "@/lib/lab"
 import { callVariant, isUnclaimedSpare, getLabMode, isLabAdmin, isLabHelper, namespaceOf, setLabMode } from "@/lib/lab-mode"
 import { querySnowflake } from "@/lib/snowflake"
 import { applyCapacity } from "@/lib/capacity"
+import { removeAttendee } from "@/lib/remove-attendee"
 import { getLabFlavour } from "@/lib/hackathon"
 
 export const dynamic = "force-dynamic"
@@ -69,7 +70,7 @@ export async function POST(req: Request) {
     let enabled: string[] = []
     if (mode === "SINGLE" && deleteAttendees === true) {
       // delete for good: users, roles, lab databases, agents and their progress
-      const r = await callVariant("CALL BANKING_HOL.LAB.REMOVE_ATTENDEE('*')", []).catch(() => ({ removed: [] }))
+      const r = await removeAttendee("*").catch(() => ({ removed: [] }))
       disabled = Array.isArray(r?.removed) ? r.removed : []
       await querySnowflake("DELETE FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY = 'DISABLED_BY_MODE'")
     } else if (mode === "SINGLE") {
@@ -90,7 +91,7 @@ export async function POST(req: Request) {
     await setLabMode(mode, user)
     const [active] = await querySnowflake("SELECT COUNT(*) AS N FROM BANKING_HOL.LAB.ATTENDEES WHERE STATUS = 'ACTIVE'").catch(() => [{ N: 0 }])
     const n = mode === "SINGLE" ? 1 : Math.max(1, Math.min(500, Number(attendees) || Number(active?.N) || 1))
-    const capacity = await applyCapacity(n).catch((e) => ({ error: String(e?.message ?? e) }))
+    const capacity = await applyCapacity(n, { allowDown: mode === "SINGLE" }).catch((e) => ({ error: String(e?.message ?? e) }))
     return Response.json({ mode, disabled, enabled, capacity })
   } catch (e) {
     console.error(new Date().toISOString(), "[lab-mode] change failed", e)

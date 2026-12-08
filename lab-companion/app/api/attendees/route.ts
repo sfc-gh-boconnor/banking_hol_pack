@@ -7,6 +7,7 @@
 import { callVariant, isLabAdmin, isLabHelper } from "@/lib/lab-mode"
 import { querySnowflake } from "@/lib/snowflake"
 import { applyCapacity } from "@/lib/capacity"
+import { removeAttendee } from "@/lib/remove-attendee"
 
 export const dynamic = "force-dynamic"
 // the response carries one-time passwords: never cache it anywhere
@@ -30,7 +31,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   if (!(await isLabAdmin())) return Response.json({ error: "Only facilitators (HOL_ADMIN) can add attendees" }, { status: 403 })
-  const { rows } = (await req.json().catch(() => ({}))) as { rows?: unknown }
+  const { rows, skipCapacity } = (await req.json().catch(() => ({}))) as { rows?: unknown; skipCapacity?: unknown }
   if (!Array.isArray(rows) || !rows.length || rows.length > 500) return Response.json({ error: "rows must be a list of 1 to 500 attendees" }, { status: 400 })
   const clean = rows.map((r) => {
     const o = (r ?? {}) as Record<string, unknown>
@@ -40,6 +41,8 @@ export async function POST(req: Request) {
   })
   try {
     const result = await callVariant("CALL BANKING_HOL.LAB.ADD_ATTENDEES(?)", [JSON.stringify(clean)])
+    // a big list goes up as several batches at once: the page sizes compute once at the end (POST /api/lab-mode)
+    if (skipCapacity === true) return Response.json({ ...result, capacityWarnings: [] }, { headers: NO_STORE })
     // resize for the new count: a new notebook pool's nodes, walk-ins and spare seats included
     const [active] = await querySnowflake("SELECT COUNT(*) AS N FROM BANKING_HOL.LAB.ATTENDEES WHERE STATUS = 'ACTIVE'").catch(() => [{ N: 0 }])
     const capacity = await applyCapacity(Number(active?.N) || 1).catch(() => null)
@@ -52,13 +55,40 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   if (!(await isLabAdmin())) return Response.json({ error: "Only facilitators (HOL_ADMIN) can manage attendees" }, { status: 403 })
-  const { user, action } = (await req.json().catch(() => ({}))) as { user?: unknown; action?: unknown }
+  const { user, users, action, minutes, skipPasswordChange } = (await req.json().catch(() => ({}))) as {
+    user?: unknown; users?: unknown; action?: unknown; minutes?: unknown; skipPasswordChange?: unknown
+  }
+  const validUsers = Array.isArray(users) && users.length > 0 && users.length <= 500 &&
+    users.every((u) => typeof u === "string" && /^[A-Za-z0-9_.@-]{1,120}$/.test(u))
+  // skip MFA (up to 24 hours) and optionally the password change for many attendees (Admin > Easy sign-in)
+  if (action === "EASY_SIGN_IN") {
+    if (!validUsers) return Response.json({ error: "users must be a list of 1 to 500 user names" }, { status: 400 })
+    const mins = Math.max(0, Math.min(1440, Math.round(Number(minutes) || 0)))
+    try {
+      return Response.json(await callVariant("CALL BANKING_HOL.LAB.EASY_SIGN_IN(?, ?, ?)", [JSON.stringify(users), mins, skipPasswordChange === true]))
+    } catch (e) {
+      console.error(new Date().toISOString(), "[attendees] easy sign-in failed")
+      return Response.json({ error: e instanceof Error ? e.message : "Failed" }, { status: 500 })
+    }
+  }
+  // many new one-time passwords in one procedure call (Admin > New passwords for selected)
+  if (action === "RESET_PASSWORDS") {
+    if (!validUsers) {
+      return Response.json({ error: "users must be a list of 1 to 500 user names" }, { status: 400 })
+    }
+    try {
+      return Response.json(await callVariant("CALL BANKING_HOL.LAB.RESET_PASSWORDS(?)", [JSON.stringify(users)]), { headers: NO_STORE })
+    } catch (e) {
+      console.error(new Date().toISOString(), "[attendees] bulk password reset failed")
+      return Response.json({ error: e instanceof Error ? e.message : "Failed" }, { status: 500, headers: NO_STORE })
+    }
+  }
   if (typeof user !== "string" || !/^[A-Za-z0-9_.@*-]{1,120}$/.test(user)) return Response.json({ error: "user is required" }, { status: 400 })
   if (!ACTIONS.includes(action as (typeof ACTIONS)[number])) return Response.json({ error: `action must be one of ${ACTIONS.join(", ")}` }, { status: 400 })
   try {
     const result =
       action === "DELETE"
-        ? await callVariant("CALL BANKING_HOL.LAB.REMOVE_ATTENDEE(?)", [user])
+        ? await removeAttendee(user)
         : action === "RESET_WORK" || action === "PREVIEW_RESET"
         ? await callVariant("CALL BANKING_HOL.LAB.RESET_ATTENDEE(?, ?)", [user, action === "PREVIEW_RESET"])
         : await callVariant("CALL BANKING_HOL.LAB.MANAGE_ATTENDEE(?, ?)", [user, action])

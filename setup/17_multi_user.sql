@@ -159,6 +159,9 @@ GRANT SELECT, DELETE ON TABLE BANKING_HOL.LAB.CATCHUP_LOG TO ROLE HOL_LAB_OPS;
 GRANT SELECT, DELETE ON TABLE BANKING_HOL.LAB.CATCHUP_OBJECTS TO ROLE HOL_LAB_OPS;
 GRANT SELECT, DELETE ON TABLE BANKING_HOL.LAB.PRESENCE TO ROLE HOL_LAB_OPS;
 GRANT SELECT, DELETE ON TABLE BANKING_HOL.LAB.HELP_REQUESTS TO ROLE HOL_LAB_OPS;
+-- REMOVE_ATTENDEE clears messages to and from them, and what they read
+GRANT SELECT, DELETE ON TABLE BANKING_HOL.LAB.MESSAGES TO ROLE HOL_LAB_OPS;
+GRANT SELECT, DELETE ON TABLE BANKING_HOL.LAB.MESSAGE_READS TO ROLE HOL_LAB_OPS;
 
 USE ROLE HOL_LAB_OPS;
 
@@ -201,23 +204,62 @@ def key(user):
 
 
 def password():
-    # Snowflake's default policy: 14+ characters with an upper, a lower and a digit
-    alphabet = string.ascii_letters + string.digits
-    while True:
-        p = "".join(secrets.choice(alphabet) for _ in range(18))
-        if any(c.isupper() for c in p) and any(c.islower() for c in p) and any(c.isdigit() for c in p):
-            return p
-
+    # easy to copy from a card: Word-Word-Word-NN (14 to 23 characters, words of 6 letters at most). Passes Snowflake's default policy
+    # (14+ characters, an upper, a lower and a digit); 146 words x3 and 2 digits is about 28 bits, fine for a
+    # one-time password that must be changed at first sign-in, with MFA and Snowflake's lockout behind it
+    words = ["Amber", "Anchor", "Apple", "Arrow", "Badger", "Basket", "Beacon", "Berry", "Birch", "Bison",
+             "Breeze", "Bridge", "Brook", "Cabin", "Candle", "Canoe", "Canyon", "Castle", "Cedar", "Cherry",
+             "Cliff", "Clover", "Cobalt", "Comet", "Copper", "Coral", "Cotton", "Crane", "Crown", "Daisy",
+             "Delta", "Desert", "Dragon", "Eagle", "Ember", "Falcon", "Fern", "Finch", "Forest", "Fossil", "Fox",
+             "Garden", "Garnet", "Ginger", "Harbor", "Hazel", "Heron", "Honey", "Island", "Ivory", "Jasper",
+             "Jungle", "Kettle", "Kite", "Lagoon", "Lemon", "Lotus", "Magnet", "Mango", "Maple", "Marble",
+             "Meadow", "Melon", "Meteor", "Mint", "Monkey", "Moose", "Nectar", "Nutmeg", "Oasis", "Ocean",
+             "Olive", "Orbit", "Otter", "Panda", "Parrot", "Peach", "Pebble", "Pepper", "Pine", "Planet", "Plum",
+             "Pony", "Quartz", "Rabbit", "Raven", "Reef", "River", "Robin", "Rocket", "Saddle", "Salmon",
+             "Shadow", "Silver", "Spruce", "Stone", "Summit", "Sunset", "Tiger", "Topaz", "Tulip", "Valley",
+             "Velvet", "Violet", "Walnut", "Willow", "Winter", "Wolf", "Yarrow", "Zebra", "Zephyr", "Acorn",
+             "Bamboo", "Banjo", "Bloom", "Cactus", "Cloud", "Dune", "Fable", "Flint", "Frost", "Grove", "Hollow",
+             "Jade", "Kiwi", "Lark", "Lilac", "Lynx", "Mesa", "Moss", "Nova", "Opal", "Orchid", "Pearl", "Puffin",
+             "Quill", "Ridge", "Sage", "Shell", "Spark", "Storm", "Swan", "Tide", "Trout", "Tundra", "Wren"]
+    return "-".join(secrets.choice(words) for _ in range(3)) + "-" + f"{secrets.randbelow(90) + 10}"
 
 def exists(session, sql):
     return len(session.sql(sql).collect()) > 0
 
 
-def ensure_dbt(session, db, role):
-    # DE1's dbt project, the attendee's own: the shared one runs as HOL_PARTICIPANT, which can't build into LAB_<USER>
-    session.sql(f"CREATE DBT PROJECT IF NOT EXISTS {db}.ANALYTICS.BANKING_DBT FROM '@BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/dbt'"
-                " COMMENT = 'Banking HOL dbt project (this attendee''s copy)'").collect()
-    session.sql(f"GRANT OWNERSHIP ON DBT PROJECT {db}.ANALYTICS.BANKING_DBT TO ROLE {role} COPY CURRENT GRANTS").collect()
+def ensure_dbt_all(session, labs):
+    """DE1's dbt project, each attendee's own (the shared one runs as HOL_PARTICIPANT, which can't build into
+    LAB_<USER>), made for a whole batch at once: each takes about 15 seconds, almost all of it server-side.
+    A procedure must wait for its child jobs, so every one is collected. Returns the databases still without
+    one (no lab repo or dbt projects in this account means only DE1/DE2 miss it)."""
+    def wait(jobs):
+        bad = []
+        for key, job in jobs:
+            try:
+                job.result("no_result")   # a plain result() runs an extra RESULT_SCAN for each
+            except Exception:
+                bad.append(key)
+        return bad
+
+    def create(db):
+        return session.sql(f"CREATE DBT PROJECT IF NOT EXISTS {db}.ANALYTICS.BANKING_DBT FROM '@BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/dbt'"
+                           " COMMENT = 'Banking HOL dbt project (this attendee''s copy)'")
+
+    role_of = dict(labs)
+    failed = wait([(db, create(db).collect_nowait()) for db, _ in labs])
+    # with four imports side by side all 150 failed on 8 Dec ("Failed to upload file" while compiling): one
+    # at a time they work, so retry each failure on its own
+    for _ in range(2):
+        still = []
+        for db in failed:
+            try:
+                create(db).collect()
+            except Exception:
+                still.append(db)
+        failed = still
+    wait([(db, session.sql(f"GRANT OWNERSHIP ON DBT PROJECT {db}.ANALYTICS.BANKING_DBT TO ROLE {role_of[db]} COPY CURRENT GRANTS").collect_nowait())
+          for db, _ in labs if db not in failed])
+    return failed
 
 
 def grant_restricted(session, db, restricted):
@@ -274,18 +316,23 @@ class Pools:
 
     def __init__(self, session):
         self.session, self.size, self.ready = session, pool_size(session), set()
-        self.counts = {}
-        for r in session.sql("SELECT NOTEBOOK_POOL AS P, COUNT(*) AS N FROM BANKING_HOL.LAB.ATTENDEES"
-                             " WHERE NOTEBOOK_POOL IS NOT NULL GROUP BY 1").collect():
-            i = pool_index(r["P"])
-            if i:
-                self.counts[i] = r["N"]
+        self.recount()
         # in multi-user mode notebook access comes only from the HOL_NB_ roles (standalone keeps it on HOL_PARTICIPANT)
         self.ensure(1)
         try:
             session.sql("REVOKE USAGE, MONITOR ON COMPUTE POOL NOTEBOOK_POOL FROM ROLE HOL_PARTICIPANT").collect()
         except Exception:
             pass
+
+    def recount(self):
+        # read again before each new seat: the Lab Companion adds big lists as several calls at once, and each
+        # call's attendees are in LAB.ATTENDEES as soon as they're made (pools have 2 nodes' headroom for a race)
+        self.counts = {}
+        for r in self.session.sql("SELECT NOTEBOOK_POOL AS P, COUNT(*) AS N FROM BANKING_HOL.LAB.ATTENDEES"
+                                  " WHERE NOTEBOOK_POOL IS NOT NULL GROUP BY 1").collect():
+            i = pool_index(r["P"])
+            if i:
+                self.counts[i] = r["N"]
 
     def ensure(self, i):
         if i not in self.ready:
@@ -295,6 +342,7 @@ class Pools:
     def assign(self, current):
         i = pool_index(current)
         if not i:
+            self.recount()
             i = 1
             while self.counts.get(i, 0) >= self.size:
                 i += 1
@@ -323,10 +371,7 @@ def ensure_lab(session, user, k):
     run(f"GRANT ROLE {restricted} TO ROLE {role}")
     run(f"GRANT ROLE {restricted} TO ROLE HOL_ADMIN")
     grant_restricted(session, db, restricted)
-    try:
-        ensure_dbt(session, db, role)
-    except Exception:
-        pass  # no lab repo or dbt projects in this account: only DE1/DE2 need it
+    # the dbt project (about 15 seconds each) is made for the whole batch at once at the end: see ensure_dbt_all
     # APP1: the attendee's app (owned by their role) reads its own APPS schema with caller's rights
     for g in (f"CALLER USAGE ON DATABASE {db}", f"CALLER USAGE ON SCHEMA {db}.APPS",
               f"INHERITED CALLER SELECT ON ALL TABLES IN SCHEMA {db}.APPS",
@@ -350,7 +395,7 @@ def run(session, rows_json):
         pools = Pools(session)
     except Exception as e:
         pools, pool_error = None, str(e)[:200]   # no CREATE COMPUTE POOL: attendees keep the shared NOTEBOOK_POOL
-    out = []
+    out, labs = [], []   # labs: (database, role) of each one set up, for their dbt projects at the end
     for r in rows:
         r = {str(k).strip().lower(): ("" if v is None else str(v).strip()) for k, v in (r or {}).items()}
         helper = r.get("helper", "").lower() in ("true", "yes", "y", "1", "helper")
@@ -410,8 +455,13 @@ def run(session, rows_json):
                 params=[user.upper(), r.get("first_name", ""), r.get("last_name", ""), email, r.get("team", ""), db, role, helper, spare, pool, me],
             ).collect()
             out.append({**res, "username": user.upper(), "password": pw, "lab_db": db, "notebook_pool": pool, "helper": helper, "status": status, "message": message})
+            labs.append((db, role))
         except Exception as e:
             out.append({**res, "status": "failed", "message": str(e)[:300]})
+    no_dbt = set(ensure_dbt_all(session, labs))
+    for o in out:
+        if o.get("lab_db") in no_dbt:
+            o["message"] = (o.get("message") or "") + "; no dbt project yet (DE1/DE2): add them again to retry"
     return {"results": out} if pools else {"results": out, "notebook_pool_warning": pool_error}
 $$;
 
@@ -441,12 +491,24 @@ def lit(s):
 
 
 def password():
-    alphabet = string.ascii_letters + string.digits
-    while True:
-        p = "".join(secrets.choice(alphabet) for _ in range(18))
-        if any(c.isupper() for c in p) and any(c.islower() for c in p) and any(c.isdigit() for c in p):
-            return p
-
+    # easy to copy from a card: Word-Word-Word-NN (14 to 23 characters, words of 6 letters at most). Passes Snowflake's default policy
+    # (14+ characters, an upper, a lower and a digit); 146 words x3 and 2 digits is about 28 bits, fine for a
+    # one-time password that must be changed at first sign-in, with MFA and Snowflake's lockout behind it
+    words = ["Amber", "Anchor", "Apple", "Arrow", "Badger", "Basket", "Beacon", "Berry", "Birch", "Bison",
+             "Breeze", "Bridge", "Brook", "Cabin", "Candle", "Canoe", "Canyon", "Castle", "Cedar", "Cherry",
+             "Cliff", "Clover", "Cobalt", "Comet", "Copper", "Coral", "Cotton", "Crane", "Crown", "Daisy",
+             "Delta", "Desert", "Dragon", "Eagle", "Ember", "Falcon", "Fern", "Finch", "Forest", "Fossil", "Fox",
+             "Garden", "Garnet", "Ginger", "Harbor", "Hazel", "Heron", "Honey", "Island", "Ivory", "Jasper",
+             "Jungle", "Kettle", "Kite", "Lagoon", "Lemon", "Lotus", "Magnet", "Mango", "Maple", "Marble",
+             "Meadow", "Melon", "Meteor", "Mint", "Monkey", "Moose", "Nectar", "Nutmeg", "Oasis", "Ocean",
+             "Olive", "Orbit", "Otter", "Panda", "Parrot", "Peach", "Pebble", "Pepper", "Pine", "Planet", "Plum",
+             "Pony", "Quartz", "Rabbit", "Raven", "Reef", "River", "Robin", "Rocket", "Saddle", "Salmon",
+             "Shadow", "Silver", "Spruce", "Stone", "Summit", "Sunset", "Tiger", "Topaz", "Tulip", "Valley",
+             "Velvet", "Violet", "Walnut", "Willow", "Winter", "Wolf", "Yarrow", "Zebra", "Zephyr", "Acorn",
+             "Bamboo", "Banjo", "Bloom", "Cactus", "Cloud", "Dune", "Fable", "Flint", "Frost", "Grove", "Hollow",
+             "Jade", "Kiwi", "Lark", "Lilac", "Lynx", "Mesa", "Moss", "Nova", "Opal", "Orchid", "Pearl", "Puffin",
+             "Quill", "Ridge", "Sage", "Shell", "Spark", "Storm", "Swan", "Tide", "Trout", "Tundra", "Wren"]
+    return "-".join(secrets.choice(words) for _ in range(3)) + "-" + f"{secrets.randbelow(90) + 10}"
 
 def run(session, user_name, action):
     user = (user_name or "").upper()
@@ -647,7 +709,8 @@ $$;
 
 -- -----------------------------------------------------
 -- LAB.REMOVE_ATTENDEE(USER): delete an attendee for good (or '*' for every one): their user, role,
--- lab database, CoWork agents, Fast-forward task copy and every row about them. Can't be undone.
+-- lab database, CoWork agents, messages and every row about them. Can't be undone. Their Fast-forward task
+-- copy (RUN_CATCHUP_TASK_<USER>) belongs to HOL_ADMIN, so the Lab Companion drops it (app/api/attendees).
 -- -----------------------------------------------------
 CREATE OR REPLACE PROCEDURE BANKING_HOL.LAB.REMOVE_ATTENDEE(USER_NAME VARCHAR)
 RETURNS VARIANT
@@ -661,6 +724,10 @@ AS
 $$
 def q(ident):
     return '"' + ident.replace('"', '""') + '"'
+
+
+def lit(s):
+    return "'" + str(s).replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
 def run(session, user_name):
@@ -686,8 +753,16 @@ def run(session, user_name):
                 session.sql(s).collect()
             except Exception:
                 pass  # already gone
-        for t in ("LAB_PROGRESS", "CATCHUP_LOG", "CATCHUP_OBJECTS", "PRESENCE", "HELP_REQUESTS", "ATTENDEES"):
+        # dropping a user doesn't drop their personal database (Workspace files, Cortex Code automations):
+        # Snowflake renames it DROPPED_USER$<USER>_<n>, owned by the role that dropped the user (this one)
+        try:
+            for d in session.sql(f"SHOW DATABASES STARTS WITH {lit('DROPPED_USER$' + user + '_')}").collect():
+                session.sql(f"DROP DATABASE IF EXISTS {q(d['name'])}").collect()
+        except Exception:
+            pass
+        for t in ("LAB_PROGRESS", "CATCHUP_LOG", "CATCHUP_OBJECTS", "PRESENCE", "HELP_REQUESTS", "MESSAGE_READS", "ATTENDEES"):
             session.sql(f"DELETE FROM BANKING_HOL.LAB.{t} WHERE USER_NAME = ?", params=[user]).collect()
+        session.sql("DELETE FROM BANKING_HOL.LAB.MESSAGES WHERE TO_USER = ? OR FROM_USER = ?", params=[user, user]).collect()
         removed.append(user)
     if who == "*":
         # everyone gone: drop the extra notebook pools and the HOL_NB_ roles, and share NOTEBOOK_POOL again
@@ -708,10 +783,137 @@ def run(session, user_name):
     return {"removed": removed}
 $$;
 
+-- -----------------------------------------------------
+-- LAB.RESET_PASSWORDS(USERS_JSON): new one-time passwords for many attendees in one call (["ATTENDEE_001", ...]).
+-- MANAGE_ATTENDEE once each spends ~4 s per person starting the procedure for a half-second ALTER USER; this
+-- pays that once and runs the ALTERs side by side. Only users in LAB.ATTENDEES. Passwords only in the result.
+-- -----------------------------------------------------
+CREATE OR REPLACE PROCEDURE BANKING_HOL.LAB.RESET_PASSWORDS(USERS_JSON VARCHAR)
+RETURNS VARIANT
+LANGUAGE PYTHON
+RUNTIME_VERSION = '3.11'
+PACKAGES = ('snowflake-snowpark-python')
+HANDLER = 'run'
+COMMENT = 'Multi-user lab: new one-time passwords for a list of attendees'
+EXECUTE AS OWNER
+AS
+$$
+import json, secrets, string
+
+
+def q(ident):
+    return '"' + ident.replace('"', '""') + '"'
+
+
+def lit(s):
+    return "'" + str(s).replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def password():
+    # easy to copy from a card: Word-Word-Word-NN (14 to 23 characters, words of 6 letters at most). Passes Snowflake's default policy
+    # (14+ characters, an upper, a lower and a digit); 146 words x3 and 2 digits is about 28 bits, fine for a
+    # one-time password that must be changed at first sign-in, with MFA and Snowflake's lockout behind it
+    words = ["Amber", "Anchor", "Apple", "Arrow", "Badger", "Basket", "Beacon", "Berry", "Birch", "Bison",
+             "Breeze", "Bridge", "Brook", "Cabin", "Candle", "Canoe", "Canyon", "Castle", "Cedar", "Cherry",
+             "Cliff", "Clover", "Cobalt", "Comet", "Copper", "Coral", "Cotton", "Crane", "Crown", "Daisy",
+             "Delta", "Desert", "Dragon", "Eagle", "Ember", "Falcon", "Fern", "Finch", "Forest", "Fossil", "Fox",
+             "Garden", "Garnet", "Ginger", "Harbor", "Hazel", "Heron", "Honey", "Island", "Ivory", "Jasper",
+             "Jungle", "Kettle", "Kite", "Lagoon", "Lemon", "Lotus", "Magnet", "Mango", "Maple", "Marble",
+             "Meadow", "Melon", "Meteor", "Mint", "Monkey", "Moose", "Nectar", "Nutmeg", "Oasis", "Ocean",
+             "Olive", "Orbit", "Otter", "Panda", "Parrot", "Peach", "Pebble", "Pepper", "Pine", "Planet", "Plum",
+             "Pony", "Quartz", "Rabbit", "Raven", "Reef", "River", "Robin", "Rocket", "Saddle", "Salmon",
+             "Shadow", "Silver", "Spruce", "Stone", "Summit", "Sunset", "Tiger", "Topaz", "Tulip", "Valley",
+             "Velvet", "Violet", "Walnut", "Willow", "Winter", "Wolf", "Yarrow", "Zebra", "Zephyr", "Acorn",
+             "Bamboo", "Banjo", "Bloom", "Cactus", "Cloud", "Dune", "Fable", "Flint", "Frost", "Grove", "Hollow",
+             "Jade", "Kiwi", "Lark", "Lilac", "Lynx", "Mesa", "Moss", "Nova", "Opal", "Orchid", "Pearl", "Puffin",
+             "Quill", "Ridge", "Sage", "Shell", "Spark", "Storm", "Swan", "Tide", "Trout", "Tundra", "Wren"]
+    return "-".join(secrets.choice(words) for _ in range(3)) + "-" + f"{secrets.randbelow(90) + 10}"
+
+def run(session, users_json):
+    want = [str(u).upper() for u in (json.loads(users_json or "[]") or [])][:500]
+    if not want:
+        return {"error": "No attendees in the list"}
+    known = {r["USER_NAME"] for r in session.sql(
+        "SELECT USER_NAME FROM BANKING_HOL.LAB.ATTENDEES WHERE ARRAY_CONTAINS(USER_NAME::VARIANT, PARSE_JSON(?))",
+        params=[json.dumps(want)]).collect()}
+    jobs, out = [], []
+    for u in want:
+        if u not in known:
+            out.append({"username": u, "status": "skipped", "message": "Not a lab attendee"})
+            continue
+        pw = password()
+        jobs.append((u, pw, session.sql(f"ALTER USER {q(u)} SET PASSWORD = {lit(pw)} MUST_CHANGE_PASSWORD = TRUE DISABLED = FALSE").collect_nowait()))
+    for u, pw, job in jobs:
+        try:
+            job.result("no_result")   # waits; a plain result() would run a RESULT_SCAN for each
+            out.append({"username": u, "password": pw, "status": "reset", "message": "New one-time password"})
+        except Exception as e:
+            out.append({"username": u, "status": "failed", "message": str(e)[:200]})
+    return {"results": out}
+$$;
+
+-- -----------------------------------------------------
+-- LAB.EASY_SIGN_IN(USERS_JSON, MINUTES, SKIP_PASSWORD_CHANGE): make sign-in quicker for a room, per user
+-- (MFA and the password-change flag are user settings, not role settings).
+--   MINUTES               lets them sign in with their password alone for that long (1 to 1440: Snowflake's
+--                         maximum is 24 hours, tested 8 Dec 2026). 0 ends it now. Run it again each lab day.
+--   SKIP_PASSWORD_CHANGE  TRUE keeps the one-time password from the card as their password; FALSE asks for a
+--                         new one at first sign-in again.
+-- Only users in LAB.ATTENDEES, never the facilitator or anyone else in the account.
+-- -----------------------------------------------------
+CREATE OR REPLACE PROCEDURE BANKING_HOL.LAB.EASY_SIGN_IN(USERS_JSON VARCHAR, MINUTES INTEGER, SKIP_PASSWORD_CHANGE BOOLEAN)
+RETURNS VARIANT
+LANGUAGE PYTHON
+RUNTIME_VERSION = '3.11'
+PACKAGES = ('snowflake-snowpark-python')
+HANDLER = 'run'
+COMMENT = 'Multi-user lab: skip MFA for up to 24 hours and optionally the password change, for a list of attendees'
+EXECUTE AS OWNER
+AS
+$$
+import json
+
+MAX_MINUTES = 1440
+
+
+def q(ident):
+    return '"' + ident.replace('"', '""') + '"'
+
+
+def run(session, users_json, minutes, skip_change):
+    want = [str(u).upper() for u in (json.loads(users_json or "[]") or [])][:500]
+    if not want:
+        return {"error": "No attendees in the list"}
+    mins = max(0, min(MAX_MINUTES, int(minutes or 0)))
+    known = {r["USER_NAME"] for r in session.sql(
+        "SELECT USER_NAME FROM BANKING_HOL.LAB.ATTENDEES WHERE ARRAY_CONTAINS(USER_NAME::VARIANT, PARSE_JSON(?))",
+        params=[json.dumps(want)]).collect()}
+    settings = (f"MINS_TO_BYPASS_MFA = {mins}" if mins else "") + (" MUST_CHANGE_PASSWORD = FALSE" if skip_change else " MUST_CHANGE_PASSWORD = TRUE")
+    jobs, out = [], []
+    for u in want:
+        if u not in known:
+            out.append({"username": u, "status": "skipped", "message": "Not a lab attendee"})
+            continue
+        sql = f"ALTER USER {q(u)} SET {settings.strip()}"
+        if not mins:
+            sql = f"ALTER USER {q(u)} UNSET MINS_TO_BYPASS_MFA; ALTER USER {q(u)} SET{settings}"
+        jobs.append((u, [session.sql(s).collect_nowait() for s in sql.split("; ")]))
+    for u, js in jobs:
+        try:
+            for j in js:
+                j.result("no_result")
+            out.append({"username": u, "status": "done"})
+        except Exception as e:
+            out.append({"username": u, "status": "failed", "message": str(e)[:200]})
+    return {"minutes": mins, "skip_password_change": bool(skip_change), "results": out}
+$$;
+
 -- the facilitator calls these (through the Lab Companion, which runs as HOL_ADMIN)
 GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.REMOVE_ATTENDEE(VARCHAR) TO ROLE HOL_ADMIN;
 GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.ADD_ATTENDEES(VARCHAR) TO ROLE HOL_ADMIN;
 GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.MANAGE_ATTENDEE(VARCHAR, VARCHAR) TO ROLE HOL_ADMIN;
+GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.RESET_PASSWORDS(VARCHAR) TO ROLE HOL_ADMIN;
+GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.EASY_SIGN_IN(VARCHAR, INTEGER, BOOLEAN) TO ROLE HOL_ADMIN;
 GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.RESET_ATTENDEE(VARCHAR, BOOLEAN) TO ROLE HOL_ADMIN;
 GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.APPLY_CAPACITY(INTEGER) TO ROLE HOL_ADMIN;
 
@@ -821,7 +1023,7 @@ GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.SET_POOL_WARMTH(VARCHAR, FLOAT) TO ROLE
 -- =====================================================
 -- Spare seats for walk-ins
 --
--- Before the event the facilitator makes a few spare seats (WALKIN_01, WALKIN_02, ...) in Facilitator >
+-- Before the event the facilitator makes a few spare seats (ATTENDEE_001, ATTENDEE_002, ...) in Facilitator >
 -- Admin and prints one card per seat: a QR code to the Lab Companion, the user name and a one-time
 -- password. A walk-in takes a card, signs in (enrolling their own MFA, which Snowflake requires for every
 -- password sign-in, so one shared login can't work), and the Lab Companion asks their name and email
