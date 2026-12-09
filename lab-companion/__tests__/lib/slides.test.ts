@@ -53,3 +53,92 @@ describe("photo checks", () => {
     expect(checkJpegBase64(undefined, 100, "Photo").ok).toBe(false)
   })
 })
+
+import { LIMITS, TYPE, detailLines, isAgendaLabel, lintDeck, paginate, paginateSlide, shortBlurb, titleSize, wrapLines } from "@/lib/slide-layout"
+
+const layoutData = {
+  pathways: Array.from({ length: 7 }, (_, k) => ({ name: `Pathway ${k}`, blurb: "A role based route through the lab with several modules to build and check." })),
+  useCases: Array.from({ length: 8 }, (_, k) => ({ title: `Use case number ${k} for a bank`, business: "Payments" })),
+  people: [{ role: "FACILITATOR" }, { role: "HELPER" }, { role: "HELPER" }],
+}
+
+describe("projector type scale", () => {
+  it("never goes below 24 px for any text", () => {
+    for (const [k, v] of Object.entries(TYPE)) {
+      if (k === "kicker") continue
+      const sizes = Array.isArray(v) ? v : [v]
+      for (const px of sizes) expect(px, k).toBeGreaterThanOrEqual(24)
+    }
+    expect(TYPE.kicker).toBeGreaterThanOrEqual(24)
+    expect(TYPE.body).toBeGreaterThanOrEqual(28)
+  })
+})
+
+describe("layout rules", () => {
+  it("the built-in deck follows the brand and layout rules", () => {
+    expect(lintDeck(defaultDeck().slides)).toEqual([])
+  })
+  it("the built-in deck fits: every page stays on one slide or continues", () => {
+    const pages = paginate(defaultDeck().slides, layoutData)
+    expect(pages.length).toBeGreaterThanOrEqual(defaultDeck().slides.length)
+    expect(pages.at(-1)?.layout).toBe("signin")
+  })
+  it("a long agenda continues on a second slide with the same title and nothing is lost", () => {
+    const items = Array.from({ length: 8 }, (_, k) => ({ title: `Session number ${k + 1} with a fairly long title`, body: `${9 + k}:00` }))
+    const pages = paginateSlide({ id: "agenda", layout: "agenda", kicker: "Today", title: "Agenda", items }, layoutData)
+    expect(pages.length).toBeGreaterThan(1)
+    expect(pages.flatMap((p) => p.items ?? [])).toHaveLength(8)
+    expect(new Set(pages.map((p) => p.title))).toEqual(new Set(["Agenda"]))
+    expect(pages.map((p) => p.part?.n)).toEqual(pages.map((_, k) => k + 1))
+    expect(new Set(pages.map((p) => p.id)).size).toBe(pages.length)
+  })
+  it("a short list stays on one slide", () => {
+    const pages = paginateSlide({ id: "b", layout: "bullets", title: "Short", items: [{ title: "One", body: "Detail" }, { title: "Two", body: "Detail" }] }, layoutData)
+    expect(pages).toHaveLength(1)
+    expect(pages[0].part).toBeUndefined()
+  })
+  it("many pathways continue instead of clipping", () => {
+    const many = { ...layoutData, pathways: Array.from({ length: 24 }, (_, k) => ({ name: `Pathway ${k}`, blurb: "A role based route through the lab. With more detail that goes on." })) }
+    const pages = paginateSlide({ id: "p", layout: "pathways", title: "Pick" }, many)
+    expect(pages.length).toBeGreaterThan(1)
+    expect(pages.reduce((n, p) => n + ((p.part?.to ?? 0) - (p.part?.from ?? 0)), 0)).toBe(24)
+  })
+  it("turns a sentence run into bullets, titles stay separate", () => {
+    expect(detailLines("Raise your hand. A helper comes over. Check the step")).toEqual(["Raise your hand", "A helper comes over", "Check the step"])
+    expect(detailLines("- One\n- Two")).toEqual(["One", "Two"])
+  })
+  it("shrinks long titles to fit two lines, and no smaller than 52", () => {
+    expect(titleSize("Short")).toBe(64)
+    expect(titleSize("A much longer headline that needs more room to fit")).toBeGreaterThanOrEqual(52)
+    expect(wrapLines("word ".repeat(60), 28, 1380)).toBeGreaterThan(1)
+  })
+  it("lint rejects emoji, long titles, long bullets and too many bullets", () => {
+    const sign = defaultDeck().slides.at(-1)!
+    const bad = lintDeck([
+      { id: "a", layout: "cards", title: "A very long headline that goes on and on and on and on and on and on and on and on", items: [{ title: "Fine \u{1F600}", body: "x".repeat(LIMITS.detail + 10) }] },
+      { id: "b", layout: "bullets", title: "Ok", items: [{ title: "T", body: "One\nTwo\nThree\nFour\nFive" }] },
+      sign,
+    ])
+    expect(bad.join(" ")).toMatch(/emoji/)
+    expect(bad.join(" ")).toMatch(/title is/)
+    expect(bad.join(" ")).toMatch(/longer than/)
+    expect(bad.join(" ")).toMatch(/bullets/)
+  })
+  it("shortens a long pathway blurb to its first sentence", () => {
+    expect(shortBlurb("First sentence here. Second sentence follows.")).toBe("First sentence here")
+    expect(shortBlurb("word ".repeat(60)).length).toBeLessThanOrEqual(90)
+  })
+  it("an agenda row with a long description is measured as detail, so it continues instead of overflowing", () => {
+    expect(isAgendaLabel("9:30")).toBe(true)
+    expect(isAgendaLabel("Ingest and model raw payments and client data into trusted data products.")).toBe(false)
+    const items = Array.from({ length: 4 }, (_, k) => ({ title: `Session ${k + 1}`, body: "Ingest and model raw payments and client data into trusted data products. Then check it." }))
+    const pages = paginateSlide({ id: "agenda", layout: "agenda", kicker: "Today", title: "What we will cover", items }, layoutData)
+    expect(pages.length).toBeGreaterThan(1)
+    expect(pages.flatMap((p) => p.items ?? [])).toHaveLength(4)
+  })
+  it("keeps dots inside words: Next.js, 3.5 and e.g. don't start a new sentence", () => {
+    expect(detailLines("Deploy apps (Streamlit and Next.js on App Runtime). Then share them")).toEqual(["Deploy apps (Streamlit and Next.js on App Runtime)", "Then share them"])
+    expect(shortBlurb("Build with Next.js on Snowflake. Second.")).toBe("Build with Next.js on Snowflake")
+    expect(detailLines("Use model 3.5 for e.g. summaries")).toEqual(["Use model 3.5 for e.g. summaries"])
+  })
+})

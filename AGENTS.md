@@ -80,6 +80,34 @@ Before deployment:
 - Run focused tests for changed behavior.
 - Review the generated diff for accidental content or media churn.
 
+## Slides: Brand And Layout Rules
+
+These apply to the opening slides (`lab-companion/lib/slides.ts`, `slide-layout.ts`, `components/lab/slide-deck.tsx`), to any deck the chat editor writes and to any new slide layout. Source of truth: https://www.snowflake.com/brand-guidelines/. The rules are enforced in code (`lintDeck`, `paginate`) and tested in `lab-companion/__tests__/lib/slides.test.ts`: change the code and the tests together, never only this list.
+
+Snowflake brand:
+
+- Use the real Snowflake logo from `lab-companion/public/brand/` (colour on white, white on Midnight, Mid Blue or Snowflake Blue). Never redraw it, recolour it or put anything inside its clear space.
+- Headlines and overlines are Texta Black in ALL CAPS; body text, subheadings and bullets are Lato Regular in sentence case. Never substitute another font. Texta and Lato are loaded in `app/globals.css`.
+- Primary palette first: Snowflake Blue `#29B5E8`, Mid Blue `#11567F`, Midnight `#000000`, white. Secondary colours (Star Blue, Valencia Orange, Purple Moon, First Light, Windy City) are small accents only and always alongside Snowflake Blue. Tertiary colours are not used on slides.
+- Text on Midnight or Mid Blue is white. Text on white is Midnight or Mid Blue. Use Midnight for body text, not grey: grey body text is unreadable on a projector.
+- Title and statement slides are centred. Lists, cards and agendas are left aligned.
+- UK spelling, plain English, no emoji, no exclamation marks.
+
+Projector legibility:
+
+- The stage is 1600 x 900 and scales to the screen. Body text is 28 px and nothing is smaller than 24 px. Slide titles are 64 px, stepping down to 52 px at most; title-slide headlines run 72 to 120 px. Do not shrink text below these sizes to make it fit.
+- Keep a 110 px side and 90 px top and bottom margin. Content never goes outside that safe area or over the logo.
+- Write less. A slide is read from the back of a room: 3 to 6 items per list, a title of 60 characters or fewer on at most two lines, an overline of 40 or fewer.
+
+Structure:
+
+- Titles first, detail second. Each item has a short title (40 characters or fewer) and its detail as clear bullets, one idea per bullet, no more than 4 per item, each 110 characters or fewer, one per line in `body`. Never a paragraph.
+- Text must never bleed outside the page. If a list is too long for one slide, it continues on the next slide with the same title and a "2 of 3" overline. The renderer does this (`paginate`); do not clip, scroll or shrink. Do not fix a long list by squeezing several ideas into one item.
+- The sign-in slide stays last and is never hidden. Dark slides are only the title and sign-in slides.
+- A new layout must be added to `LAYOUTS`, `heights()` and `paginateSlide()` in `slide-layout.ts`, drawn in `slide-deck.tsx` and covered by a test, so it follows these rules from the first day.
+
+Before you finish slide work: run `npx vitest run __tests__/lib/slides.test.ts`, `npx tsc --noEmit`, open `/facilitator/slides/edit` and check no thumbnail shows the red "Too much text" label.
+
 ## Module Renaming
 
 Use `.cortex/skills/hol-module-rename/` for module-code swaps. Run its dry run first and run the swap once only. A second run reverses the first. Regenerate content and the guide after the rename.

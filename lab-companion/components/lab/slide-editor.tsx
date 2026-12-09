@@ -4,7 +4,7 @@ import { useRef, useState } from "react"
 import Link from "next/link"
 import { ArrowDown, ArrowLeft, ArrowUp, Eye, EyeOff, Presentation, RotateCcw, Send, Undo2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { SlideThumb, type DeckData } from "@/components/lab/slide-deck"
+import { SlideThumb, pagesOf, type DeckData } from "@/components/lab/slide-deck"
 import type { DeckState } from "@/lib/slides-store"
 import type { DeckSpec } from "@/lib/slides"
 import { cn } from "@/lib/utils"
@@ -25,7 +25,10 @@ export function SlideEditor({ initial, data }: { initial: DeckState; data: DeckD
   const [turns, setTurns] = useState<Turn[]>([{ role: "editor", text: "Tell me what to change. I can reword slides, add or remove them, and hide ones you don't want today. The sign-in slide always stays last." }])
   const log = useRef<HTMLDivElement>(null)
   const deck = state.deck
-  const slide = deck.slides[Math.min(sel, deck.slides.length - 1)]
+  // the slides as they will be drawn: a slide with more than fits continues on the next page
+  const pages = pagesOf(deck.slides, data)
+  const page = pages[Math.min(sel, pages.length - 1)]
+  const srcIndex = (id: string) => deck.slides.findIndex((s) => s.id === id)
 
   const say = (t: Turn) => {
     setTurns((x) => [...x, t])
@@ -71,7 +74,7 @@ export function SlideEditor({ initial, data }: { initial: DeckState; data: DeckD
     if (j < 0 || j >= deck.slides.length - 1 || isSignin(i)) return
     const slides = [...deck.slides]
     ;[slides[i], slides[j]] = [slides[j], slides[i]]
-    setSel(j)
+    setSel(pagesOf(slides.slice(0, j), data).length)
     act("SET", { slides }, "Moved the slide.")
   }
   const toggle = (i: number) => {
@@ -115,22 +118,27 @@ export function SlideEditor({ initial, data }: { initial: DeckState; data: DeckD
         </section>
 
         <section className="flex min-h-0 flex-col gap-3">
-          <div className="overflow-hidden rounded-lg border shadow-sm"><SlideThumb slide={slide} data={data} /></div>
-          <p className="text-xs text-muted-foreground">Slide {sel + 1} of {deck.slides.length}{slide.hidden ? " (hidden)" : ""}. {state.isDefault ? "Showing the built-in deck." : `Saved as version ${state.version}.`}</p>
+          <div className="overflow-hidden rounded-lg border shadow-sm"><SlideThumb slide={page} data={data} /></div>
+          <p className="text-xs text-muted-foreground">Slide {Math.min(sel, pages.length - 1) + 1} of {pages.length}{page.hidden ? " (hidden)" : ""}{page.part && page.part.of > 1 ? `. This slide continues over ${page.part.of} pages because it has more than fits one` : ""}. {state.isDefault ? "Showing the built-in deck." : `Saved as version ${state.version}.`}</p>
           <ol className="grid min-h-0 flex-1 grid-cols-2 content-start gap-3 overflow-auto pr-1 md:grid-cols-3 xl:grid-cols-4">
-            {deck.slides.map((s, i) => (
-              <li key={s.id} className={cn("rounded-md border p-1.5", i === sel && "border-[var(--sf-blue)] ring-1 ring-[var(--sf-blue)]")}>
-                <button className={cn("block w-full overflow-hidden rounded", s.hidden && "opacity-40")} onClick={() => setSel(i)} aria-label={`Show slide ${i + 1}`}><SlideThumb slide={s} data={data} /></button>
-                <div className="mt-1 flex items-center justify-between text-xs">
-                  <span className="truncate text-muted-foreground">{i + 1}. {s.layout}</span>
-                  <span className="flex shrink-0">
-                    <Button size="icon" variant="ghost" className="h-6 w-6" aria-label="Move up" disabled={busy || i === 0 || isSignin(i)} onClick={() => move(i, -1)}><ArrowUp className="h-3.5 w-3.5" /></Button>
-                    <Button size="icon" variant="ghost" className="h-6 w-6" aria-label="Move down" disabled={busy || i >= deck.slides.length - 2 || isSignin(i)} onClick={() => move(i, 1)}><ArrowDown className="h-3.5 w-3.5" /></Button>
-                    <Button size="icon" variant="ghost" className="h-6 w-6" aria-label={s.hidden ? "Show" : "Hide"} disabled={busy || isSignin(i)} onClick={() => toggle(i)}>{s.hidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}</Button>
-                  </span>
-                </div>
-              </li>
-            ))}
+            {pages.map((pg, n) => {
+              const i = srcIndex(pg.sourceId)
+              return (
+                <li key={pg.id} className={cn("rounded-md border p-1.5", n === sel && "border-[var(--sf-blue)] ring-1 ring-[var(--sf-blue)]")}>
+                  <button className={cn("block w-full overflow-hidden rounded", pg.hidden && "opacity-40")} onClick={() => setSel(n)} aria-label={`Show slide ${n + 1}`}><SlideThumb slide={pg} data={data} /></button>
+                  <div className="mt-1 flex items-center justify-between text-xs">
+                    <span className="truncate text-muted-foreground">{n + 1}. {pg.layout}{pg.part && pg.part.of > 1 ? ` (${pg.part.n}/${pg.part.of})` : ""}</span>
+                    {(!pg.part || pg.part.n === 1) && (
+                      <span className="flex shrink-0">
+                        <Button size="icon" variant="ghost" className="h-6 w-6" aria-label="Move up" disabled={busy || i === 0 || isSignin(i)} onClick={() => move(i, -1)}><ArrowUp className="h-3.5 w-3.5" /></Button>
+                        <Button size="icon" variant="ghost" className="h-6 w-6" aria-label="Move down" disabled={busy || i >= deck.slides.length - 2 || isSignin(i)} onClick={() => move(i, 1)}><ArrowDown className="h-3.5 w-3.5" /></Button>
+                        <Button size="icon" variant="ghost" className="h-6 w-6" aria-label={pg.hidden ? "Show" : "Hide"} disabled={busy || isSignin(i)} onClick={() => toggle(i)}>{pg.hidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}</Button>
+                      </span>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
           </ol>
         </section>
       </div>
