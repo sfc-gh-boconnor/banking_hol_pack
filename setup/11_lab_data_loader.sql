@@ -190,7 +190,7 @@ LANGUAGE PYTHON
 RUNTIME_VERSION = '3.11'
 PACKAGES = ('snowflake-snowpark-python')
 HANDLER = 'run'
-COMMENT = 'Facilitator reset: drop what attendees built in BANKING_HOL and their CoWork agents, reset the banking-hol-pack notebooks; keep data, app and demo'
+COMMENT = 'Facilitator reset: drop attendee builds in BANKING_HOL and known legacy agents, reset the banking-hol-pack notebooks; keep data, app and demo'
 EXECUTE AS CALLER
 AS
 $$
@@ -201,7 +201,7 @@ SCHEMAS = ["ANALYTICS", "AGENTS", "APPS", "GOVERNANCE", "ML", "REALTIME", "SEARC
 KEEP = {"ANALYTICS.BANKING_DBT", "ML.JOB_STAGE", "SPARK_LAB.PAYMENT_STATUS_UPDATES"}
 # what an attendee can build, dependants first: (SHOW noun, DROP noun, needs an argument signature)
 KINDS = [("APPLICATION SERVICES", "APPLICATION SERVICE", False),  # APP1's app (the Lab Companion is in LAB, never listed)
-         ("TASKS", "TASK", False), ("ALERTS", "ALERT", False), ("AGENTS", "AGENT", False), ("MCP SERVERS", "MCP SERVER", False),
+         ("TASKS", "TASK", False), ("ALERTS", "ALERT", False), ("MCP SERVERS", "MCP SERVER", False), ("AGENTS", "AGENT", False),
          ("STREAMLITS", "STREAMLIT", False), ("NOTEBOOKS", "NOTEBOOK", False),
          ("CORTEX SEARCH SERVICES", "CORTEX SEARCH SERVICE", False), ("SEMANTIC VIEWS", "SEMANTIC VIEW", False),
          ("DYNAMIC TABLES", "DYNAMIC TABLE", False), ("VIEWS", "VIEW", False), ("ICEBERG TABLES", "ICEBERG TABLE", False),
@@ -210,8 +210,8 @@ KINDS = [("APPLICATION SERVICES", "APPLICATION SERVICE", False),  # APP1's app (
          ("DBT PROJECTS", "DBT PROJECT", False), ("MASKING POLICIES", "MASKING POLICY", False),
          ("ROW ACCESS POLICIES", "ROW ACCESS POLICY", False), ("TAGS", "TAG", False),
          ("ARTIFACT REPOSITORIES", "ARTIFACT REPOSITORY", False)]  # the builds behind APP1's app
-# CoWork agents attendees publish (OPS1, AI1, AI3, DA3); PAYMENTS_OPS_COWORK is provisioned
-SI_KEEP = {"PAYMENTS_OPS_COWORK"}
+# Only the former standalone lab builds are eligible for explicit reset in the shared schema.
+LEGACY_AGENTS = {"CORPORATE_PAYMENTS_360", "CUSTOMER_VALUE_ADVISOR", "PAYMENTS_PLATFORM_COPILOT"}
 # The shared lab Workspace: INSTALL.sql records where it made it (WORKSPACE in LAB.SETUP_CONFIG);
 # DataOps events create it in DEFAULT_DATABASE.PUBLIC
 WS_DEFAULT = 'DEFAULT_DATABASE.PUBLIC."banking-hol-pack"'
@@ -255,7 +255,7 @@ def targets(session):
                     fqn += "(" + r["arguments"].split(" RETURN ")[0].split("(", 1)[1].rsplit(")", 1)[0] + ")"
                 out.append((f"{drop} {schema}.{name}", f"DROP {drop} IF EXISTS {fqn}"))
     for r in show(session, "SHOW AGENTS IN SCHEMA SNOWFLAKE_INTELLIGENCE.AGENTS"):
-        if r.get("owner") == "HOL_PARTICIPANT" and r["name"] not in SI_KEEP:
+        if r.get("owner") == "HOL_PARTICIPANT" and r["name"] in LEGACY_AGENTS:
             out.append((f"AGENT SNOWFLAKE_INTELLIGENCE.AGENTS.{r['name']}", f"DROP AGENT IF EXISTS SNOWFLAKE_INTELLIGENCE.AGENTS.{q(r['name'])}"))
     # DE3: the attendee's Postgres instance and its mirror (the network policy and secret integration are provisioned)
     if show(session, "SHOW POSTGRES INSTANCES LIKE 'HOL_PAYMENTS_PG'"):

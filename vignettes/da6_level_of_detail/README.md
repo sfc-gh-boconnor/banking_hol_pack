@@ -13,7 +13,7 @@
 - View `ANALYTICS.CUSTOMER_VALUE_DETAIL`: one row per retail customer with 12-month profit, lifetime value, value at risk and value segment
 - Semantic view `ANALYTICS.SV_CUSTOMER_VALUE` with **level of detail (LOD) metrics**: FIXED, INCLUDE and EXCLUDE, the same ideas as Tableau's LOD expressions
 - Stored procedure `ANALYTICS.CUSTOMER_VALUE_COMPARE`: the LOD comparisons as an agent tool
-- Agent `SNOWFLAKE_INTELLIGENCE.AGENTS.CUSTOMER_VALUE_ADVISOR`, listed in Snowflake CoWork, that answers the same comparisons in plain English
+- Agent `BANKING_HOL.AGENTS.CUSTOMER_VALUE_ADVISOR` that answers the same comparisons in plain English
 - Dashboard `customer_value`, built on the LOD metrics and published to CoWork
 
 ## Level of detail, in one paragraph
@@ -331,13 +331,12 @@ CALL BANKING_HOL.ANALYTICS.CUSTOMER_VALUE_COMPARE('branch', 'Leeds');
 ```
 Expect: the Leeds branches with Leeds at about £213 a customer and Leeds Horsforth about double it, the same as the FIXED step
 
-### Give business users the same answers in CoWork
-Where: the same SQL file, then Snowflake CoWork
-The agent gets one tool, **CompareCustomerValue**, which calls the procedure you just made. It is created in `SNOWFLAKE_INTELLIGENCE.AGENTS`, the schema Snowflake CoWork lists agents from.
+### Give business users the same answers
+Where: the same SQL file, then Snowsight > **AI & ML > Agents**
 
-1. Paste and run the agent:
+1. Run the SQL to create and call your agent.
 ```sql
-CREATE OR REPLACE AGENT SNOWFLAKE_INTELLIGENCE.AGENTS.CUSTOMER_VALUE_ADVISOR
+CREATE OR REPLACE AGENT BANKING_HOL.AGENTS.CUSTOMER_VALUE_ADVISOR
   COMMENT = 'DA6: compares branches, neighbourhoods and segments with their city and the UK, using the LOD metrics in SV_CUSTOMER_VALUE'
   PROFILE = '{"display_name": "Customer Value Advisor", "color": "blue"}'
   FROM SPECIFICATION
@@ -384,19 +383,17 @@ CREATE OR REPLACE AGENT SNOWFLAKE_INTELLIGENCE.AGENTS.CUSTOMER_VALUE_ADVISOR
         warehouse: "BANKING_WH"
     code_execution: {}
   $$;
-SELECT SNOWFLAKE.CORTEX.DATA_AGENT_RUN('SNOWFLAKE_INTELLIGENCE.AGENTS.CUSTOMER_VALUE_ADVISOR',
+SELECT SNOWFLAKE.CORTEX.DATA_AGENT_RUN('BANKING_HOL.AGENTS.CUSTOMER_VALUE_ADVISOR',
   $${"messages":[{"role":"user","content":[{"type":"text","text":"Which Leeds branches have the highest profit per customer, against the Leeds average?"}]}]}$$) AS RESPONSE;
 ```
-Expect: a response that calls **CompareCustomerValue** with Leeds and returns the same branch figures, with a chart
+2. Open `BANKING_HOL.AGENTS.CUSTOMER_VALUE_ADVISOR` in **Agents**.
+3. Ask *How much of the UK's value at risk sits in each city?* in the playground.
 
-2. Open **Snowflake CoWork** and pick **Customer Value Advisor**.
-3. Ask: *How much of the UK's value at risk sits in each city?*
+Expect: `CompareCustomerValue` returns the same Leeds figures as the FIXED query. The UK answer shows London holding about a quarter of the UK's value at risk, as in the EXCLUDE query.
 
-Expect: a chart and a short answer, with London holding about a quarter of the UK's value at risk. The figures come from the tool, so they match your EXCLUDE query.
+Tip: if you cannot open the playground, replace the question in `DATA_AGENT_RUN` and rerun just that query. SQL returns the response payload; use the playground to see the rendered charts.
 
-The agent answers with charts in the conversation. For a dashboard the team can open every week, build one in the Workspace next.
-
-Tip: if **Customer Value Advisor** isn't in the agent picker, refresh CoWork. Agents created somewhere other than `SNOWFLAKE_INTELLIGENCE.AGENTS` never appear there.
+The agent calls the procedure you just created through **CompareCustomerValue**. You do not need the CoWork picker to test it.
 
 ### Start the dashboard from your own queries
 Where: banking-hol-pack Workspace > **+ > Dashboard** (Preview), then the Cortex Code sidebar
@@ -455,27 +452,28 @@ Media: da6_publish_dashboard.mp4 | The finished customer_value dashboard > Share
 
 Expect: the published dashboard in CoWork and under **Projects > Artifacts**.
 
-### Ask about the dashboard in CoWork
-Where: Snowflake CoWork > **Artifacts** > **customer_value**
-Media: da6_cowork_dashboard.mp4 | CoWork > Artifacts > customer_value > Ask a follow-up about this dashboard
-Paste: the **Ask a follow-up about this dashboard** box under the dashboard, with **Customer Value Advisor** selected
-A relationship manager looking at the dashboard can ask a question about it without leaving CoWork.
+### Check the dashboard's answer with your agent
+Where: Snowflake CoWork > **Artifacts** > **customer_value**, then Snowsight > **AI & ML > Agents**
+Media: da6_cowork_dashboard.mp4 | CoWork example: ask a dashboard follow-up if your agent is available there
+Paste: the agent playground on the details page for `BANKING_HOL.AGENTS.CUSTOMER_VALUE_ADVISOR`
 
-1. Open **Artifacts** and pick **customer_value**.
-2. Check **Customer Value Advisor** is the agent under the follow-up box.
-3. Paste the question below and press **Enter**.
+1. Open **customer_value** under **Artifacts**.
+2. Open `BANKING_HOL.AGENTS.CUSTOMER_VALUE_ADVISOR` in **Agents**.
+3. Ask the question below in the playground.
 ```prompt
 Which Leeds branches are furthest below the city average, and how many customers do they have?
 ```
 Expect: Leeds City Centre (about 70% below Leeds, 57 customers), Headingley and Pudsey, the same figures as the branch chart. The agent gets them from your LOD tool, so the dashboard and the answer agree.
 
-Business users get the dashboard and the agent side by side, both on the same LOD definitions.
+Tip: if you cannot open the playground, use the same question in the `DATA_AGENT_RUN` query from the agent step. If your agent is available in CoWork, you can also use **Ask a follow-up about this dashboard**.
+
+The dashboard and the agent use the same LOD definitions.
 
 ## Check your work
 - `SV_CUSTOMER_VALUE` exists with INCLUDE, FIXED and EXCLUDE metrics
 - The Leeds branch comparison gives every branch the same city figure
 - `CUSTOMER_VALUE_COMPARE` returns the Leeds branches against the Leeds average
-- `CUSTOMER_VALUE_ADVISOR` answers in CoWork using the tool
+- `CUSTOMER_VALUE_ADVISOR` answers in the agent playground or from SQL using the tool
 - The `customer_value` dashboard is published to CoWork, with the same figures as your queries
 
 ## In your bank

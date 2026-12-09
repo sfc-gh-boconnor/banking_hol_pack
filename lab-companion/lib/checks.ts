@@ -13,10 +13,7 @@ export type Check = {
   hint: string
   /** Run with the attendee's own rights, for objects in their personal USER$ database. */
   asCaller?: boolean
-  /**
-   * The SQL has one ? for the attendee's user name. For query-history checks: run as the app, because a
-   * caller's-rights session only sees the app's own queries, not what the attendee ran in Cortex Code.
-   */
+  /** The SQL runs as the app and binds the attendee's user name once (for example, for query history). */
   byUser?: boolean
 }
 
@@ -30,10 +27,17 @@ const rows = (fqn: string, min = 1) =>
 const show = (showSql: string, what: string) =>
   `${showSql} ->> SELECT COUNT(*) > 0 AS OK, IFF(COUNT(*) > 0, '${what} found', '${what} not found') AS DETAIL FROM $1`
 
-// GOV6: each attendee's Business Ontology Domain is "Retail Bank <USER>". The ontology functions
-// need constant names, so read the summary and pick out the caller's own Domain.
-const ONTOLOGY_DOMAIN = `FROM (SELECT PARSE_JSON(SYSTEM$GET_ONTOLOGY_SUMMARY()) AS S) X, LATERAL FLATTEN(INPUT => X.S:domains) D
-        WHERE D.VALUE:name::VARCHAR = 'Retail Bank ' || REGEXP_REPLACE(UPPER(CURRENT_USER()), '[^A-Z0-9_]', '_')`
+// SHOW LIKE treats underscores as wildcards and matches case-insensitively.
+const showExact = (kind: string, schema: string, name: string) =>
+  show(`SHOW ${kind} LIKE '${name}' IN SCHEMA ${schema}`, name) + ` WHERE "name" = '${name}'`
+
+const attendeeAgent = (name: string) => showExact("AGENTS", "BANKING_HOL.AGENTS", name)
+
+// The app's restricted caller session can omit ontology domains visible in Snowsight.
+// Read lab metadata as the app, but only score the exact domain of the authenticated user.
+const ONTOLOGY_TARGET = `WITH TARGET AS (SELECT 'Retail Bank ' || REGEXP_REPLACE(UPPER(?), '[^A-Z0-9_]', '_') AS NAME)`
+const ONTOLOGY_DOMAIN = `FROM TARGET, LATERAL FLATTEN(INPUT => PARSE_JSON(SYSTEM$GET_ONTOLOGY_SUMMARY()):domains, OUTER => TRUE) D
+        WHERE D.VALUE:name::VARCHAR = TARGET.NAME`
 
 export const CHECKS: Record<string, Check[]> = {
   C0: [
@@ -138,8 +142,8 @@ export const CHECKS: Record<string, Check[]> = {
     },
     {
       id: "da6_agent",
-      label: "Agent CUSTOMER_VALUE_ADVISOR is listed in CoWork (SNOWFLAKE_INTELLIGENCE.AGENTS)",
-      sql: `SHOW AGENTS LIKE 'CUSTOMER_VALUE_ADVISOR' IN SCHEMA SNOWFLAKE_INTELLIGENCE.AGENTS ->> SELECT COUNT(*) = 1 AS OK, IFF(COUNT(*) = 1, 'CUSTOMER_VALUE_ADVISOR found in CoWork', 'not found in SNOWFLAKE_INTELLIGENCE.AGENTS') AS DETAIL FROM $1`,
+      label: "CUSTOMER_VALUE_ADVISOR agent exists",
+      sql: attendeeAgent("CUSTOMER_VALUE_ADVISOR"),
       hint: "Run the Ask an agent the same questions step.",
     },
   ],
@@ -492,9 +496,9 @@ export const CHECKS: Record<string, Check[]> = {
   OPS1: [
     {
       id: "ops1_agent",
-      label: "Corporate Payments 360 agent published",
-      sql: show("SHOW AGENTS LIKE 'CORPORATE_PAYMENTS_360' IN SCHEMA SNOWFLAKE_INTELLIGENCE.AGENTS", "Agent"),
-      hint: "+ > Agent > Create with CoCo, using the exact name CORPORATE_PAYMENTS_360 in SNOWFLAKE_INTELLIGENCE.AGENTS. Prereq: DA2, or setup/catchup/client_360.sql.",
+      label: "Corporate Payments 360 agent exists",
+      sql: attendeeAgent("CORPORATE_PAYMENTS_360"),
+      hint: "Run the OPS1 build prompt to create BANKING_HOL.AGENTS.CORPORATE_PAYMENTS_360. Use Fast-forward if the DA2 semantic view is missing.",
     },
   ],
   OPS2: [
@@ -514,15 +518,16 @@ export const CHECKS: Record<string, Check[]> = {
   OPS3: [
     {
       id: "ops3_cowork_used",
-      label: "You asked Payments Ops CoWork a question today",
-      // The agent's observability events record who asked; leave out admin and service users.
+      label: "You asked Payments Ops CoWork a question in the last 24 hours",
+      // The app reads shared agent events, but only the current attendee's requests count.
       // Charts, threads, automations, documents and dashboards are artifacts with no SQL view yet.
       sql: `SELECT COUNT(*) >= 1 AS OK, COUNT(*) || ' CoWork requests to Payments Ops CoWork' AS DETAIL
             FROM TABLE(SNOWFLAKE.LOCAL.GET_AI_OBSERVABILITY_EVENTS('SNOWFLAKE_INTELLIGENCE', 'AGENTS', 'PAYMENTS_OPS_COWORK', 'CORTEX AGENT'))
             WHERE timestamp >= DATEADD('day', -1, CURRENT_TIMESTAMP())
               AND record:"name"::STRING = 'CORTEX_AGENT_REQUEST'
-              AND record_attributes:"snow.ai.observability.user.name"::STRING NOT IN ('EMERGENCY_SERVICE_USER', 'DATAOPS_SERVICE_ADMIN', 'SYSTEM', 'ADMIN')`,
+              AND record_attributes:"snow.ai.observability.user.name"::STRING = ?`,
       hint: "Open CoWork, pick Payments Ops CoWork and ask the first OPS3 question. Check your role is HOL_PARTICIPANT.",
+      byUser: true,
     },
   ],
   AI1: [
@@ -544,7 +549,7 @@ export const CHECKS: Record<string, Check[]> = {
     {
       id: "ai2_mcp",
       label: "PAYMENTS_MCP server created",
-      sql: show("SHOW MCP SERVERS LIKE 'PAYMENTS_MCP' IN SCHEMA BANKING_HOL.AGENTS", "MCP server"),
+      sql: showExact("MCP SERVERS", "BANKING_HOL.AGENTS", "PAYMENTS_MCP"),
       hint: "Paste the MCP server prompt into Cortex Code. Prereqs: DA2, OPS1 and AI1.",
     },
   ],
@@ -558,8 +563,8 @@ export const CHECKS: Record<string, Check[]> = {
     {
       id: "ai3_agent",
       label: "Payments Platform Copilot agent created",
-      sql: show("SHOW AGENTS LIKE 'PAYMENTS_PLATFORM_COPILOT' IN SCHEMA SNOWFLAKE_INTELLIGENCE.AGENTS", "Agent"),
-      hint: "+ > Agent > Create with CoCo, using the exact name PAYMENTS_PLATFORM_COPILOT in SNOWFLAKE_INTELLIGENCE.AGENTS.",
+      sql: attendeeAgent("PAYMENTS_PLATFORM_COPILOT"),
+      hint: "Run the AI3 build prompt to create BANKING_HOL.AGENTS.PAYMENTS_PLATFORM_COPILOT.",
     },
   ],
   DS3: [
@@ -768,40 +773,43 @@ export const CHECKS: Record<string, Check[]> = {
     {
       id: "gov6_domain",
       label: "Your Retail Bank Business Ontology Domain exists",
-      sql: `SELECT COUNT(*) = 1 AS OK, COALESCE(MAX(D.VALUE:name::VARCHAR || ' (' || D.VALUE:termCount || ' approved, ' || D.VALUE:draftCount || ' drafts)'), 'no Domain named Retail Bank ' || CURRENT_USER() || ' yet') AS DETAIL
+      sql: `${ONTOLOGY_TARGET}
+        SELECT COUNT(*) = 1 AS OK, COALESCE(MAX(D.VALUE:name::VARCHAR || ' (' || D.VALUE:termCount || ' approved, ' || D.VALUE:draftCount || ' drafts)'), 'No matching lab domain visible to the check') AS DETAIL
         ${ONTOLOGY_DOMAIN}`,
       hint: "Paste the create-a-Domain prompt. The name is 'Retail Bank ' and your user name in capitals, with anything that isn't a letter, digit or underscore replaced by an underscore. If it says you can't create a Domain, Business Ontology isn't enabled for your role.",
-      asCaller: true,
+      byUser: true,
     },
     {
       id: "gov6_terms",
       label: "Seven definitions are approved: three entities, a term, a dimension and two metrics",
-      sql: `SELECT COALESCE(MAX(D.VALUE:termsByKind:ENTITY::INT) >= 3 AND MAX(D.VALUE:termsByKind:TERM::INT) >= 1 AND MAX(D.VALUE:termsByKind:DIMENSION::INT) >= 1 AND MAX(D.VALUE:termsByKind:METRIC::INT) >= 2, FALSE) AS OK,
+      sql: `${ONTOLOGY_TARGET}
+        SELECT COALESCE(MAX(D.VALUE:termsByKind:ENTITY::INT) >= 3 AND MAX(D.VALUE:termsByKind:TERM::INT) >= 1 AND MAX(D.VALUE:termsByKind:DIMENSION::INT) >= 1 AND MAX(D.VALUE:termsByKind:METRIC::INT) >= 2, FALSE) AS OK,
                COALESCE(MAX(D.VALUE:termCount || ' approved, ' || D.VALUE:draftCount || ' still drafts'), 'no Domain yet') AS DETAIL
         ${ONTOLOGY_DOMAIN}`,
       hint: "Run the draft prompt, then the approve prompt. Drafts don't count until they are approved.",
-      asCaller: true,
+      byUser: true,
     },
     {
       id: "gov6_relationships",
       label: "Five relationships between the definitions are approved",
-      sql: `SELECT COALESCE(MAX(D.VALUE:relationshipCount::INT) >= 5, FALSE) AS OK,
+      sql: `${ONTOLOGY_TARGET}
+        SELECT COALESCE(MAX(D.VALUE:relationshipCount::INT) >= 5, FALSE) AS OK,
                COALESCE(MAX(D.VALUE:relationshipCount || ' approved relationships'), 'no Domain yet') AS DETAIL
         ${ONTOLOGY_DOMAIN}`,
       hint: "Paste the relationships prompt. It drafts the five relationships and approves them.",
-      asCaller: true,
+      byUser: true,
     },
     {
       id: "gov6_linked",
       label: "The definitions are linked to your tables and to SV_CLIENT_360",
-      sql: `WITH G AS (SELECT PARSE_JSON(SYSTEM$GET_ONTOLOGY_GRAPH()) AS G),
-             T AS (SELECT X.VALUE:termId::VARCHAR AS ID FROM G, LATERAL FLATTEN(INPUT => G.G:terms) X
-                   WHERE X.VALUE:domain::VARCHAR = 'Retail Bank ' || REGEXP_REPLACE(UPPER(CURRENT_USER()), '[^A-Z0-9_]', '_')),
+      sql: `${ONTOLOGY_TARGET}, G AS (SELECT PARSE_JSON(SYSTEM$GET_ONTOLOGY_GRAPH()) AS G),
+             T AS (SELECT X.VALUE:termId::VARCHAR AS ID FROM G, TARGET, LATERAL FLATTEN(INPUT => G.G:terms) X
+                   WHERE X.VALUE:domain::VARCHAR = TARGET.NAME),
              A AS (SELECT X.VALUE:fqn::VARCHAR AS FQN FROM G, LATERAL FLATTEN(INPUT => G.G:associations) X WHERE X.VALUE:termId::VARCHAR IN (SELECT ID FROM T))
         SELECT COUNT(*) >= 7 AND COUNT_IF(FQN ILIKE '%.RB_CUSTOMERS') >= 1 AND COUNT_IF(FQN ILIKE '%.SV_CLIENT_360') >= 1 AS OK,
                COALESCE(COUNT(*) || ' links, ' || COUNT_IF(FQN ILIKE '%.SV_CLIENT_360') || ' to SV_CLIENT_360', 'no links yet') AS DETAIL FROM A`,
       hint: "Paste the link prompt. It needs the approved definitions first, and SV_CLIENT_360 from DA2.",
-      asCaller: true,
+      byUser: true,
     },
     {
       id: "gov6_asked",
@@ -874,8 +882,8 @@ const pre = {
   agent360: {
     id: "pre_agent_360",
     label: "CORPORATE_PAYMENTS_360 agent exists (OPS1)",
-    sql: show("SHOW AGENTS LIKE 'CORPORATE_PAYMENTS_360' IN SCHEMA SNOWFLAKE_INTELLIGENCE.AGENTS", "Agent"),
-    hint: "Do OPS1, or run its answer key ops1.sql (see the OPS1 answer key at the bottom of this page) after SV_CLIENT_360 exists.",
+    sql: attendeeAgent("CORPORATE_PAYMENTS_360"),
+    hint: "Complete OPS1 to create BANKING_HOL.AGENTS.CORPORATE_PAYMENTS_360 after building SV_CLIENT_360.",
   },
   lookup: {
     id: "pre_payment_lookup",
@@ -897,8 +905,8 @@ const pre = {
   },
   coworkAgent: {
     id: "pre_cowork_agent",
-    label: "Agent PAYMENTS_OPS_COWORK exists for CoWork",
-    sql: show("SHOW AGENTS LIKE 'PAYMENTS_OPS_COWORK' IN SCHEMA SNOWFLAKE_INTELLIGENCE.AGENTS", "Agent"),
+    label: "Shared PAYMENTS_OPS_COWORK agent exists",
+    sql: showExact("AGENTS", "SNOWFLAKE_INTELLIGENCE.AGENTS", "PAYMENTS_OPS_COWORK"),
     hint: "Built by setup/09_cowork_pack.sql at provisioning. Ask the facilitator to run it.",
   },
   gateway: {

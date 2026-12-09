@@ -9,7 +9,7 @@
 --   BANKING_HOL.COWORK_PACK.SV_PAYMENTS_OPS    semantic view over both
 --   SNOWFLAKE_INTELLIGENCE.AGENTS.PAYMENTS_OPS_COWORK  agent with Analyst + code execution
 --     (code execution is what CoWork's document generation needs)
--- Objects are owned by HOL_PARTICIPANT, so attendees can tune the agent.
+-- HOL_PARTICIPANT owns the data pack. OPS3 uses the shared agent without editing it.
 -- =====================================================
 
 USE ROLE HOL_ADMIN;
@@ -84,8 +84,9 @@ CREATE OR REPLACE SEMANTIC VIEW SV_PAYMENTS_OPS
   )
   COMMENT = 'OPS3 CoWork pack: payments, failures and client feedback';
 
--- CoWork lists agents in SNOWFLAKE_INTELLIGENCE.AGENTS (setup 00 grants CREATE AGENT there)
-CREATE OR REPLACE AGENT SNOWFLAKE_INTELLIGENCE.AGENTS.PAYMENTS_OPS_COWORK
+-- New demos are provisioned by HOL_ADMIN. Leave an existing demo (including its owner) intact.
+USE ROLE HOL_ADMIN;
+CREATE AGENT IF NOT EXISTS SNOWFLAKE_INTELLIGENCE.AGENTS.PAYMENTS_OPS_COWORK
   COMMENT = 'OPS3: payments operations agent for Snowflake CoWork (charts, Deep Research, automations, documents)'
   PROFILE = '{"display_name": "Payments Ops CoWork", "color": "blue"}'
   FROM SPECIFICATION
@@ -115,6 +116,22 @@ CREATE OR REPLACE AGENT SNOWFLAKE_INTELLIGENCE.AGENTS.PAYMENTS_OPS_COWORK
         warehouse: "BANKING_WH"
     code_execution: {}
   $$;
+
+-- Older installs already give HOL_PARTICIPANT access through ownership.
+EXECUTE IMMEDIATE $$
+DECLARE
+    agent_list VARCHAR;
+    participant_owns_agent BOOLEAN;
+BEGIN
+    SHOW AGENTS LIKE 'PAYMENTS_OPS_COWORK' IN SCHEMA SNOWFLAKE_INTELLIGENCE.AGENTS;
+    agent_list := SQLID;
+    SELECT COUNT_IF("owner" = 'HOL_PARTICIPANT') > 0 INTO :participant_owns_agent
+      FROM TABLE(RESULT_SCAN(:agent_list)) WHERE "name" = 'PAYMENTS_OPS_COWORK';
+    IF (NOT participant_owns_agent) THEN
+        GRANT USAGE ON AGENT SNOWFLAKE_INTELLIGENCE.AGENTS.PAYMENTS_OPS_COWORK TO ROLE HOL_PARTICIPANT;
+    END IF;
+END;
+$$;
 
 -- Verify
 SELECT 'PAYMENT_ACTIVITY' AS OBJECT_NAME, COUNT(*) AS ROW_COUNT FROM PAYMENT_ACTIVITY

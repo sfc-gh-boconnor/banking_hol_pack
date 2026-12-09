@@ -3,10 +3,12 @@
 -- Persona: AI Builder
 -- Question: "Our teams use different AI clients (Cortex Code, Claude, Copilot,
 --            in-house apps). Expose governed payments tools to all of them once."
--- Prereq:   DA2 (SV_CLIENT_360), OPS1 (CORPORATE_PAYMENTS_360), AI1 (PAYMENT_LOOKUP)
+-- Prereq:   DA2 (SV_CLIENT_360), OPS1 (BANKING_HOL.AGENTS.CORPORATE_PAYMENTS_360), AI1 (PAYMENT_LOOKUP)
 --           and the Marketplace knowledge extension installed by facilitator setup.
 -- =====================================================
 
+-- In a shared account, use your assigned LAB_<USER> database for BANKING_HOL
+-- build-schema references and run with your assigned lab role.
 USE ROLE HOL_PARTICIPANT;
 USE SECONDARY ROLES NONE;   -- see exactly what an attendee sees
 USE WAREHOUSE BANKING_WH;
@@ -28,7 +30,7 @@ CREATE OR REPLACE MCP SERVER PAYMENTS_MCP
 
       - name: "payments-360-agent"
         type: "CORTEX_AGENT_RUN"
-        identifier: "SNOWFLAKE_INTELLIGENCE.AGENTS.CORPORATE_PAYMENTS_360"
+        identifier: "BANKING_HOL.AGENTS.CORPORATE_PAYMENTS_360"
         title: "Corporate Payments 360 Agent"
         description: "Full client briefings combining client 360 and scheme-level payments operations data."
         annotations:
@@ -67,8 +69,8 @@ DESCRIBE MCP SERVER PAYMENTS_MCP;
 
 -- -----------------------------------------------------
 -- AI2.2 Connect a client
--- Endpoint:
---   https://<account_url>/api/v2/databases/BANKING_HOL/schemas/AGENTS/mcp-servers/PAYMENTS_MCP
+-- Endpoint: replace <database> with the database where you created PAYMENTS_MCP.
+--   https://<account_url>/api/v2/databases/<database>/schemas/AGENTS/mcp-servers/PAYMENTS_MCP
 -- Find <account_url>:
 SELECT REPLACE(LOWER(CURRENT_ORGANIZATION_NAME() || '-' || CURRENT_ACCOUNT_NAME()), '_', '-') || '.snowflakecomputing.com' AS ACCOUNT_URL;
 --
@@ -77,7 +79,7 @@ SELECT REPLACE(LOWER(CURRENT_ORGANIZATION_NAME() || '-' || CURRENT_ACCOUNT_NAME(
 --     "mcpServers": {
 --       "banking-payments": {
 --         "type": "http",
---         "url": "https://<account_url>/api/v2/databases/BANKING_HOL/schemas/AGENTS/mcp-servers/PAYMENTS_MCP",
+--         "url": "https://<account_url>/api/v2/databases/<database>/schemas/AGENTS/mcp-servers/PAYMENTS_MCP",
 --         "headers": { "Authorization": "Bearer <PAT>" }
 --       }
 --     }

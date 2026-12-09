@@ -10,6 +10,8 @@
 -- =====================================================
 
 -- 1.
+-- In a shared account, use your assigned LAB_<USER> database for BANKING_HOL
+-- build-schema references and run with your assigned lab role.
 USE ROLE HOL_PARTICIPANT;
 USE WAREHOUSE BANKING_WH;
 USE SCHEMA BANKING_HOL.ANALYTICS;
@@ -166,8 +168,8 @@ END;
 $$;
 CALL BANKING_HOL.ANALYTICS.CUSTOMER_VALUE_COMPARE('branch', 'Leeds');
 
--- 11. Agent for CoWork, using the LOD tool
-CREATE OR REPLACE AGENT SNOWFLAKE_INTELLIGENCE.AGENTS.CUSTOMER_VALUE_ADVISOR
+-- 11. Agent in the lab's AGENTS schema, using the LOD tool
+CREATE OR REPLACE AGENT BANKING_HOL.AGENTS.CUSTOMER_VALUE_ADVISOR
   COMMENT = 'DA6: compares branches, neighbourhoods and segments with their city and the UK, using the LOD metrics in SV_CUSTOMER_VALUE'
   PROFILE = '{"display_name": "Customer Value Advisor", "color": "blue"}'
   FROM SPECIFICATION
@@ -214,5 +216,7 @@ CREATE OR REPLACE AGENT SNOWFLAKE_INTELLIGENCE.AGENTS.CUSTOMER_VALUE_ADVISOR
         warehouse: "BANKING_WH"
     code_execution: {}
   $$;
-SELECT SNOWFLAKE.CORTEX.DATA_AGENT_RUN('SNOWFLAKE_INTELLIGENCE.AGENTS.CUSTOMER_VALUE_ADVISOR',
+-- Run directly from SQL, or open the same agent in Snowsight > AI & ML > Agents
+-- and ask in its playground. Neither test needs the CoWork picker.
+SELECT SNOWFLAKE.CORTEX.DATA_AGENT_RUN('BANKING_HOL.AGENTS.CUSTOMER_VALUE_ADVISOR',
   $${"messages":[{"role":"user","content":[{"type":"text","text":"Which Leeds branches have the highest profit per customer, against the Leeds average?"}]}]}$$) AS RESPONSE;

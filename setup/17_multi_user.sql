@@ -536,8 +536,8 @@ $$;
 
 -- -----------------------------------------------------
 -- LAB.RESET_ATTENDEE(USER, DRY_RUN): start one attendee again (or '*' for every attendee). Drops their
--- lab database (and recreates it empty), their CoWork agents, progress, Fast-forward history and
--- presence. Their user, password and USER$ personal database stay.
+-- lab database (including agents, then recreates it empty), known legacy shared agents, progress,
+-- Fast-forward history and presence. Their user, password and USER$ personal database stay.
 -- -----------------------------------------------------
 CREATE OR REPLACE PROCEDURE BANKING_HOL.LAB.RESET_ATTENDEE(USER_NAME VARCHAR, DRY_RUN BOOLEAN DEFAULT TRUE)
 RETURNS VARIANT
@@ -550,6 +550,7 @@ EXECUTE AS OWNER
 AS
 $$
 SCHEMAS = ["ANALYTICS", "AGENTS", "APPS", "GOVERNANCE", "ML", "REALTIME", "SEARCH_LAB", "SPARK_LAB"]
+LEGACY_AGENT_BASES = ("CORPORATE_PAYMENTS_360", "CUSTOMER_VALUE_ADVISOR", "PAYMENTS_PLATFORM_COPILOT")
 
 
 def run(session, user_name, dry_run):
@@ -570,9 +571,11 @@ def run(session, user_name, dry_run):
                 todo.append(f'DROP APPLICATION SERVICE IF EXISTS {db}.APPS."{a["name"]}"')
         except Exception:
             pass
+        # Before agents moved into LAB_<USER>, these exact suffixed names were built in the shared schema.
+        legacy_names = {base + db.removeprefix("LAB") for base in LEGACY_AGENT_BASES}
         try:
             for a in session.sql("SHOW AGENTS IN SCHEMA SNOWFLAKE_INTELLIGENCE.AGENTS").collect():
-                if a["owner"] == role:
+                if a["owner"] == role and a["name"] in legacy_names:
                     todo.append(f'DROP AGENT IF EXISTS SNOWFLAKE_INTELLIGENCE.AGENTS."{a["name"]}"')
         except Exception:
             pass
@@ -709,7 +712,7 @@ $$;
 
 -- -----------------------------------------------------
 -- LAB.REMOVE_ATTENDEE(USER): delete an attendee for good (or '*' for every one): their user, role,
--- lab database, CoWork agents, messages and every row about them. Can't be undone. Their Fast-forward task
+-- lab database, known legacy shared agents, messages and every row about them. Can't be undone. Their Fast-forward task
 -- copy (RUN_CATCHUP_TASK_<USER>) belongs to HOL_ADMIN, so the Lab Companion drops it (app/api/attendees).
 -- -----------------------------------------------------
 CREATE OR REPLACE PROCEDURE BANKING_HOL.LAB.REMOVE_ATTENDEE(USER_NAME VARCHAR)
@@ -722,6 +725,9 @@ COMMENT = 'Multi-user lab: delete attendees, their databases, roles, agents and 
 EXECUTE AS OWNER
 AS
 $$
+LEGACY_AGENT_BASES = ("CORPORATE_PAYMENTS_360", "CUSTOMER_VALUE_ADVISOR", "PAYMENTS_PLATFORM_COPILOT")
+
+
 def q(ident):
     return '"' + ident.replace('"', '""') + '"'
 
@@ -745,7 +751,9 @@ def run(session, user_name):
     removed = []
     for r in rows:
         user, db, role = r["USER_NAME"], r["LAB_DB"], r["LAB_ROLE"]
-        steps = [f'DROP AGENT IF EXISTS SNOWFLAKE_INTELLIGENCE.AGENTS."{a["name"]}"' for a in agents if a["owner"] == role]
+        legacy_names = {base + db.removeprefix("LAB") for base in LEGACY_AGENT_BASES}
+        steps = [f'DROP AGENT IF EXISTS SNOWFLAKE_INTELLIGENCE.AGENTS.{q(a["name"])}'
+                 for a in agents if a["owner"] == role and a["name"] in legacy_names]
         steps += [f"DROP DATABASE IF EXISTS {db}", f"DROP USER IF EXISTS {q(user)}", f"DROP ROLE IF EXISTS {role}",
                   "DROP ROLE IF EXISTS HOL_R_" + db[len("LAB_"):]]
         for s in steps:

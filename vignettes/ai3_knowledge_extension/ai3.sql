@@ -39,7 +39,9 @@ FROM TABLE(FLATTEN(PARSE_JSON(SNOWFLAKE.CORTEX.SEARCH_PREVIEW(
 -- -----------------------------------------------------
 -- AI3.3 Combine governed internal data + external knowledge in one agent
 -- -----------------------------------------------------
-CREATE OR REPLACE AGENT SNOWFLAKE_INTELLIGENCE.AGENTS.PAYMENTS_PLATFORM_COPILOT
+-- In a shared account, use your assigned LAB_<USER> database for BANKING_HOL
+-- build-schema references and run with your assigned lab role.
+CREATE OR REPLACE AGENT BANKING_HOL.AGENTS.PAYMENTS_PLATFORM_COPILOT
   COMMENT = 'Banking HOL - client data (semantic view) + Snowflake docs (Marketplace knowledge extension)'
   PROFILE = '{"display_name": "Payments Platform Copilot", "color": "orange"}'
   FROM SPECIFICATION
@@ -78,13 +80,13 @@ CREATE OR REPLACE AGENT SNOWFLAKE_INTELLIGENCE.AGENTS.PAYMENTS_PLATFORM_COPILOT
   $$;
 
 -- -----------------------------------------------------
--- AI3.4 Try it in Snowflake CoWork ("Payments Platform Copilot"):
+-- AI3.4 Open the agent in Snowsight > AI & ML > Agents and ask in its playground:
 --   "Which 3 clients have the most open critical alerts, and how could I build
 --    a dynamic table that keeps that list up to date?"
 --   "How do Snowflake-managed Iceberg tables differ from ones using an external volume?"
--- Or from SQL:
+-- Or run the exact agent directly from SQL, without the CoWork picker:
 SELECT SNOWFLAKE.CORTEX.DATA_AGENT_RUN(
-  'SNOWFLAKE_INTELLIGENCE.AGENTS.PAYMENTS_PLATFORM_COPILOT',
+  'BANKING_HOL.AGENTS.PAYMENTS_PLATFORM_COPILOT',
   $${"messages":[{"role":"user","content":[{"type":"text","text":"Which 3 clients have the most open critical alerts, and how could I build a dynamic table to keep that list up to date?"}]}]}$$
 ) AS RESPONSE;
 -- -----------------------------------------------------

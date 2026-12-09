@@ -1,5 +1,25 @@
-import { describe, expect, it } from "vitest"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it, vi } from "vitest"
+import { SpareSeats } from "@/components/lab/walk-in-desk"
 import { batches, nextSeatNames, runBatches, seatsCsv } from "@/lib/spare-seats"
+
+vi.mock("@/components/lab/use-lab-mode", () => ({ useLabMode: () => ({}), postJson: vi.fn() }))
+
+describe("numbered attendee setup", () => {
+  it("shows the count field and create action directly in the wizard", () => {
+    const html = renderToStaticMarkup(createElement(SpareSeats, { inline: true, existing: [], onAdded: vi.fn() }))
+    expect(html).toContain('type="number"')
+    expect(html).toContain('max="500"')
+    expect(html).toContain("Create 10 attendees")
+  })
+
+  it("keeps the quick-add dialog trigger in the admin panel", () => {
+    const html = renderToStaticMarkup(createElement(SpareSeats, { existing: [], onAdded: vi.fn() }))
+    expect(html).toContain("Quick add by number")
+    expect(html).not.toContain('type="number"')
+  })
+})
 
 describe("runBatches", () => {
   it("keeps at most `parallel` in flight and returns results in batch order", async () => {

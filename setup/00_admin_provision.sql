@@ -339,11 +339,27 @@ $$;
 -- the secret is attached by LAB.ENSURE_EXTERNAL_ACCESS(), once its integration exists
 USE ROLE ACCOUNTADMIN;
 
--- Snowflake CoWork (formerly Snowflake Intelligence) lists agents in SNOWFLAKE_INTELLIGENCE.AGENTS
+-- Keep the provisioned CoWork demo in the shared schema. Attendee builds use their lab database.
 CREATE DATABASE IF NOT EXISTS SNOWFLAKE_INTELLIGENCE;
 CREATE SCHEMA IF NOT EXISTS SNOWFLAKE_INTELLIGENCE.AGENTS;
 GRANT USAGE ON DATABASE SNOWFLAKE_INTELLIGENCE TO ROLE HOL_PARTICIPANT;
-GRANT USAGE, CREATE AGENT ON SCHEMA SNOWFLAKE_INTELLIGENCE.AGENTS TO ROLE HOL_PARTICIPANT;
+GRANT USAGE ON SCHEMA SNOWFLAKE_INTELLIGENCE.AGENTS TO ROLE HOL_PARTICIPANT;
+GRANT USAGE, CREATE AGENT ON SCHEMA SNOWFLAKE_INTELLIGENCE.AGENTS TO ROLE HOL_ADMIN;
+-- A reused account may still have the old CREATE grant. Revoking it leaves existing agents in place.
+EXECUTE IMMEDIATE $$
+DECLARE
+    schema_grants VARCHAR;
+    participant_can_create BOOLEAN;
+BEGIN
+    SHOW GRANTS ON SCHEMA SNOWFLAKE_INTELLIGENCE.AGENTS;
+    schema_grants := SQLID;
+    SELECT COUNT(*) > 0 INTO :participant_can_create FROM TABLE(RESULT_SCAN(:schema_grants))
+      WHERE "privilege" = 'CREATE AGENT' AND "grantee_name" = 'HOL_PARTICIPANT';
+    IF (participant_can_create) THEN
+        REVOKE CREATE AGENT ON SCHEMA SNOWFLAKE_INTELLIGENCE.AGENTS FROM ROLE HOL_PARTICIPANT;
+    END IF;
+END;
+$$;
 
 -- -----------------------------------------------------
 -- 0.5 Marketplace: Cortex Knowledge Extension (AI3)

@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation"
+import { isLabAdmin } from "@/lib/lab-mode"
 import { PageHeader } from "@/components/page-header"
 import { PathwayHome } from "@/components/lab/pathway-home"
 import { Welcome } from "@/components/lab/welcome"
@@ -7,7 +9,9 @@ import { getUseCases, isNew } from "@/lib/use-cases"
 
 export const dynamic = "force-dynamic"
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<{ view?: string | string[] }> }) {
+  const { view } = await searchParams
+  if (view !== "labs" && await isLabAdmin()) redirect("/facilitator")
   const [useCases, content] = await Promise.all([getUseCases(), getContent()])
   const checkIds = (code: string) => (content.checks[code] ?? []).map((c) => c.id)
   const modules = content.modules.map((m) => ({ code: m.code, title: m.title, minutes: m.minutes, persona: m.persona, checkIds: checkIds(m.code) }))

@@ -84,7 +84,11 @@ const SAMPLE = "first_name,last_name,email,team,helper\nAda,Lovelace,ada.lovelac
  * Add attendees to a multi-user lab: paste or upload a list, check it, create the users. The one-time
  * passwords come back once, in this browser only: download or copy them before leaving the page.
  */
-export function AttendeeImport({ onDone }: { onDone?: (created: number) => void }) {
+export function AttendeeImport({ onDone, onBusyChange, switchMode = true }: {
+  onDone?: (created: number) => void
+  onBusyChange?: (busy: boolean) => void
+  switchMode?: boolean
+}) {
   const [text, setText] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -99,7 +103,7 @@ export function AttendeeImport({ onDone }: { onDone?: (created: number) => void 
   const app = info?.shortUrl ?? info?.appUrl ?? (typeof window !== "undefined" ? window.location.origin : "")
 
   async function create() {
-    setBusy(true); setError(null)
+    setBusy(true); setError(null); onBusyChange?.(true)
     const out: Result[] = []
     try {
       // ADD_ATTENDEES runs about 40 statements per person: big lists go up in batches, several at once
@@ -123,7 +127,7 @@ export function AttendeeImport({ onDone }: { onDone?: (created: number) => void 
       const failed = out.filter((x) => x.status === "failed").length
       if (failed) setError(`${failed} of ${out.length} weren't added (marked below). Add those rows again; any that now say "existing" have no password here, so delete and re-add them.`)
       // size compute once for the new total, not after every batch
-      await postJson("/api/lab-mode", { mode: "MULTI" }).catch(() => {})
+      if (switchMode) await postJson("/api/lab-mode", { mode: "MULTI" }).catch(() => {})
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -135,7 +139,7 @@ export function AttendeeImport({ onDone }: { onDone?: (created: number) => void 
         setText("")
         onDone?.(out.filter((x) => x.status === "created" || x.status === "existing").length)
       }
-      setBusy(false); setProgress(null)
+      setBusy(false); setProgress(null); onBusyChange?.(false)
     }
   }
 

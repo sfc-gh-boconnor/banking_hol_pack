@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
+import { LABS_HREF } from "@/lib/constants"
 import { cn } from "@/lib/utils"
 import { useLabMode } from "@/components/lab/use-lab-mode"
 import { useHelperInbox } from "@/components/lab/use-helper-inbox"
@@ -9,7 +10,7 @@ import { useHelperInbox } from "@/components/lab/use-helper-inbox"
 // Top-level sections, in the order attendees need them: the labs first, then the big picture,
 // then the detail behind it, then the facilitator's demo.
 const SECTIONS = [
-  { href: "/", label: "Labs", match: (p: string) => p === "/" || p.startsWith("/module") || p.startsWith("/usecase") },
+  { href: LABS_HREF, label: "Labs", match: (p: string) => p === "/" || p.startsWith("/module") || p.startsWith("/usecase") },
   { href: "/architecture", label: "Architecture", match: (p: string) => p.startsWith("/architecture") },
   { href: "/data", label: "Data map", match: (p: string) => p.startsWith("/data") },
   { href: "/demo", label: "Executive demo", match: (p: string) => p.startsWith("/demo") },
@@ -27,11 +28,10 @@ export function HeaderNav() {
         ? { href: "/hackathon/judging", label: "Judging", match: (p: string) => p.startsWith("/hackathon") }
         : { href: "/hackathon", label: "Hackathon", match: (p: string) => p.startsWith("/hackathon") }, ...SECTIONS.slice(1)]
     : SECTIONS
-  const sections = info?.admin || info?.helper
-    ? [...base, { href: "/facilitator", label: "Facilitator", match: (p: string) => p.startsWith("/facilitator") }]
-    : base
+  const facilitator = { href: "/facilitator", label: "Facilitator", match: (p: string) => p.startsWith("/facilitator") }
+  const sections = info?.admin ? [facilitator, ...base] : info?.helper ? [...base, facilitator] : base
   return (
-    <nav aria-label="Sections" className="hidden items-center gap-1 md:flex">
+    <nav aria-label="Sections" className="flex w-full flex-wrap items-center gap-1">
       {sections.map((s) => {
         const active = s.match(path)
         return (

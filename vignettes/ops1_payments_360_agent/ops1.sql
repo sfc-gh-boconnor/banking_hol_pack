@@ -12,11 +12,11 @@ USE WAREHOUSE BANKING_WH;
 
 -- -----------------------------------------------------
 -- OPS1.1 The agent: the DA2 semantic view as a tool + charting
--- Created in SNOWFLAKE_INTELLIGENCE.AGENTS so it appears in Snowflake CoWork
--- for everyone with access.
+-- Create in the lab's AGENTS schema. In a shared account, use your assigned
+-- LAB_<USER> database for BANKING_HOL build-schema references and your lab role.
 -- (Snowsight alternative: AI & ML > Agents > Create agent - same settings.)
 -- -----------------------------------------------------
-CREATE OR REPLACE AGENT SNOWFLAKE_INTELLIGENCE.AGENTS.CORPORATE_PAYMENTS_360
+CREATE OR REPLACE AGENT BANKING_HOL.AGENTS.CORPORATE_PAYMENTS_360
   COMMENT = 'Banking HOL - Corporate Payments 360: client payments health, incidents and sentiment'
   PROFILE = '{"display_name": "Corporate Payments 360", "color": "blue"}'
   FROM SPECIFICATION
@@ -69,18 +69,18 @@ CREATE OR REPLACE AGENT SNOWFLAKE_INTELLIGENCE.AGENTS.CORPORATE_PAYMENTS_360
   $$;
 
 -- -----------------------------------------------------
--- OPS1.2 Use it - Snowflake CoWork (formerly Snowflake Intelligence)
--- Select "Corporate Payments 360" and try:
+-- OPS1.2 In Snowsight, open AI & ML > Agents and select the agent in your lab
+-- database. In its playground, try:
 --   1. "Brief me on the client with the most failed payment value"
 --   2. "Which of Priya Sharma's clients have open critical alerts?"
 --   3. "Show failed payment value by sector as a chart"
 --   4. "Which clients have negative sentiment AND a success rate below 96%?"
--- Expand "Show details" on each answer to see the tool and SQL used.
+-- Inspect each response for the tool call and generated SQL.
 -- -----------------------------------------------------
 
--- OPS1.3 The same agent from SQL (e.g. embedding in a process or app)
+-- OPS1.3 Run the same agent directly from SQL, without the CoWork picker.
 SELECT SNOWFLAKE.CORTEX.DATA_AGENT_RUN(
-  'SNOWFLAKE_INTELLIGENCE.AGENTS.CORPORATE_PAYMENTS_360',
+  'BANKING_HOL.AGENTS.CORPORATE_PAYMENTS_360',
   $${"messages":[{"role":"user","content":[{"type":"text","text":"Which relationship managers have the most open critical alerts?"}]}]}$$
 ) AS RESPONSE;
 

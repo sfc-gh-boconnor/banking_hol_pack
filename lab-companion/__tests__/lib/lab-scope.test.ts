@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
 import { CHECKS, PREREQS } from "@/lib/checks"
 import { namespaceFor, scopeDeep, scopeText, SHARED_NAMESPACE } from "@/lib/lab-scope"
@@ -6,8 +8,8 @@ const ns = namespaceFor("ada.lovelace@example.com")
 const all = [...Object.values(CHECKS).flat(), ...Object.values(PREREQS ?? {}).flat()]
 
 describe("lab-scope (multi-user lab namespaces)", () => {
-  it("derives the attendee's database, role and suffix", () => {
-    expect(ns).toEqual({ db: "LAB_ADA_LOVELACE_EXAMPLE_COM", role: "HOL_U_ADA_LOVELACE_EXAMPLE_COM", suffix: "_ADA_LOVELACE_EXAMPLE_COM" })
+  it("derives the attendee's database and role", () => {
+    expect(ns).toEqual({ db: "LAB_ADA_LOVELACE_EXAMPLE_COM", role: "HOL_U_ADA_LOVELACE_EXAMPLE_COM" })
   })
 
   it("leaves standalone text alone, apart from catch-up template variables", () => {
@@ -40,11 +42,60 @@ describe("lab-scope (multi-user lab namespaces)", () => {
     expect(raw).toContain("BANKING_HOL.INFORMATION_SCHEMA.TABLES")
   })
 
-  it("suffixes CoWork agents but not the provisioned one", () => {
-    const out = scopeText("SHOW AGENTS LIKE 'CORPORATE_PAYMENTS_360' IN SCHEMA SNOWFLAKE_INTELLIGENCE.AGENTS; PAYMENTS_OPS_COWORK", ns)
-    expect(out).toContain(`'CORPORATE_PAYMENTS_360${ns.suffix}'`)
-    expect(out).toContain("PAYMENTS_OPS_COWORK")
-    expect(scopeText(out, ns)).toBe(out) // idempotent
+  it("scopes agents by database only and leaves shared demos and mentors alone", () => {
+    const privateAgents = "BANKING_HOL.AGENTS.CORPORATE_PAYMENTS_360; BANKING_HOL.AGENTS.CUSTOMER_VALUE_ADVISOR; BANKING_HOL.AGENTS.PAYMENTS_PLATFORM_COPILOT"
+    const sharedAgents = "SNOWFLAKE_INTELLIGENCE.AGENTS.PAYMENTS_OPS_COWORK; SNOWFLAKE_INTELLIGENCE.AGENTS.HACK_MENTOR_RED"
+    const text = `${privateAgents}; ${sharedAgents}`
+    for (const attendee of [ns, namespaceFor("grace.hopper")]) {
+      const out = scopeText(text, attendee)
+      expect(out).toBe(`${privateAgents.replaceAll("BANKING_HOL", attendee.db)}; ${sharedAgents}`)
+      expect(scopeText(out, attendee)).toBe(out)
+    }
+    expect(scopeText(text, SHARED_NAMESPACE)).toBe(text)
+  })
+
+  it.each([
+    ["da6_agent", "CUSTOMER_VALUE_ADVISOR"],
+    ["ops1_agent", "CORPORATE_PAYMENTS_360"],
+    ["pre_agent_360", "CORPORATE_PAYMENTS_360"],
+    ["ai3_agent", "PAYMENTS_PLATFORM_COPILOT"],
+    ["ai2_mcp", "PAYMENTS_MCP"],
+  ])("checks %s by exact name in the attendee's build schema", (id, name) => {
+    const check = all.find((c) => c.id === id)!
+    expect(check.sql).toContain("IN SCHEMA BANKING_HOL.AGENTS")
+    for (const attendee of [ns, namespaceFor("grace.hopper")]) {
+      const sql = scopeText(check.sql, attendee)
+      expect(sql).toContain(`LIKE '${name}' IN SCHEMA ${attendee.db}.AGENTS`)
+      expect(sql).toContain(`WHERE "name" = '${name}'`)
+      expect(sql).not.toContain("SNOWFLAKE_INTELLIGENCE")
+    }
+  })
+
+  it("keeps the AI2 MCP tool on the same scoped agent that OPS1 creates", () => {
+    const vignettes = resolve(import.meta.dirname, "../../../vignettes")
+    const answer = (file: string) => readFileSync(resolve(vignettes, file), "utf8")
+    const ops = answer("ops1_payments_360_agent/ops1.sql")
+    const mcp = answer("ai2_mcp_server/ai2.sql")
+    const readme = answer("ai2_mcp_server/README.md")
+    for (const attendee of [SHARED_NAMESPACE, ns, namespaceFor("grace.hopper")]) {
+      const agent = `${attendee.db}.AGENTS.CORPORATE_PAYMENTS_360`
+      expect(scopeText(ops, attendee)).toContain(`CREATE OR REPLACE AGENT ${agent}`)
+      expect(scopeText(mcp, attendee)).toContain(`identifier: "${agent}"`)
+      expect(scopeText(readme, attendee)).toContain(`CORTEX_AGENT_RUN on ${agent}`)
+      expect(scopeText(readme, attendee)).toContain(`${attendee.db}.AGENTS.PAYMENTS_MCP`)
+      expect(scopeText(mcp, attendee)).toContain(`identifier: "${attendee.db}.ANALYTICS.SV_CLIENT_360"`)
+      expect(scopeText(mcp, attendee)).toContain('identifier: "SNOWFLAKE_DOCS_CKE.SHARED.CKE_SNOWFLAKE_DOCS_SERVICE"')
+    }
+  })
+
+  it("keeps OPS3 on the shared demo and counts only the signed-in attendee's requests", () => {
+    const prereq = PREREQS.OPS3.find((c) => c.id === "pre_cowork_agent")!
+    expect(scopeText(prereq.sql, ns)).toBe(prereq.sql)
+    expect(prereq.sql).toContain("WHERE \"name\" = 'PAYMENTS_OPS_COWORK'")
+    const usage = CHECKS.OPS3.find((c) => c.id === "ops3_cowork_used")!
+    expect(scopeText(usage.sql, ns)).toBe(usage.sql)
+    expect(usage.byUser).toBe(true)
+    expect(usage.sql).toContain('record_attributes:"snow.ai.observability.user.name"::STRING = ?')
   })
 
   it("rewrites every check that names a build schema, and nothing else in BANKING_HOL", () => {

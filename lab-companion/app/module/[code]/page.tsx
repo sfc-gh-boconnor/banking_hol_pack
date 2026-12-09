@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { LABS_HREF } from "@/lib/constants"
 import { notFound } from "next/navigation"
 import { ArrowLeft, Clock } from "lucide-react"
 import { PageHeader } from "@/components/page-header"
@@ -59,7 +60,7 @@ export default async function ModulePage({ params }: { params: Promise<{ code: s
   return (
     <main className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
       <Button asChild variant="ghost" size="sm" className="-ml-2">
-        <Link href="/"><ArrowLeft className="h-4 w-4" />All modules</Link>
+        <Link href={LABS_HREF}><ArrowLeft className="h-4 w-4" />All modules</Link>
       </Button>
       <PageHeader
         eyebrow={`${m.code} · ${m.persona}`}

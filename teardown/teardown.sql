@@ -9,9 +9,8 @@
 
 USE ROLE ACCOUNTADMIN;
 
--- Agents published to Snowflake CoWork
-DROP AGENT IF EXISTS SNOWFLAKE_INTELLIGENCE.AGENTS.CORPORATE_PAYMENTS_360;
-DROP AGENT IF EXISTS SNOWFLAKE_INTELLIGENCE.AGENTS.PAYMENTS_PLATFORM_COPILOT;
+-- Remove the provisioned shared demo. Use an explicit attendee reset before teardown
+-- if known legacy attendee agents in the shared schema should also be removed.
 DROP AGENT IF EXISTS SNOWFLAKE_INTELLIGENCE.AGENTS.PAYMENTS_OPS_COWORK;
 
 -- GOV6 Business Ontology Domains ("Retail Bank <user>"): account-level, so they outlive the database

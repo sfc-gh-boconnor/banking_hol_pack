@@ -12,13 +12,11 @@ export type LabNamespace = {
   db: string
   /** Role their objects are owned by: HOL_PARTICIPANT (standalone) or HOL_U_<USER>. */
   role: string
-  /** Appended to account-level names that would collide (CoWork agents): "" when standalone. */
-  suffix: string
   /** The notebook pool their Workspace notebooks use (multi-user: one per 100 attendees). Unset = NOTEBOOK_POOL. */
   notebookPool?: string
 }
 
-export const SHARED_NAMESPACE: LabNamespace = { db: "BANKING_HOL", role: "HOL_PARTICIPANT", suffix: "" }
+export const SHARED_NAMESPACE: LabNamespace = { db: "BANKING_HOL", role: "HOL_PARTICIPANT" }
 
 /** The schemas attendees build in (the same list the facilitator reset uses). */
 export const BUILD_SCHEMAS = ["ANALYTICS", "AGENTS", "APPS", "GOVERNANCE", "ML", "REALTIME", "SEARCH_LAB", "SPARK_LAB"]
@@ -29,9 +27,6 @@ export const SHARED_OBJECTS = [
   "ANALYTICS.PYPI_NETWORK_RULE", "ML.JOB_STAGE", "REALTIME.HOL_PG_INGRESS_RULE", "REALTIME.PG_ADMIN_SECRET",
   "SPARK_LAB.PAYMENT_STATUS_UPDATES",
 ]
-
-/** CoWork agents attendees publish in SNOWFLAKE_INTELLIGENCE.AGENTS: one shared schema, so they get a suffix. */
-export const COWORK_AGENTS = ["CORPORATE_PAYMENTS_360", "CUSTOMER_VALUE_ADVISOR", "PAYMENTS_PLATFORM_COPILOT"]
 
 /**
  * Modules that stay shared in multi-user mode: one account-level object everyone uses, too costly or
@@ -48,7 +43,7 @@ export function userKey(user: string): string {
 
 export function namespaceFor(user: string): LabNamespace {
   const k = userKey(user)
-  return { db: `LAB_${k}`, role: `HOL_U_${k}`, suffix: `_${k}` }
+  return { db: `LAB_${k}`, role: `HOL_U_${k}` }
 }
 
 const SCHEMA_ALT = BUILD_SCHEMAS.join("|")
@@ -85,13 +80,11 @@ export function scopeText(text: string, ns: LabNamespace): string {
   // 4. dbt (DE1/DE2): the attendee's own copy of the project (LAB_<USER>.ANALYTICS.BANKING_DBT, rewritten by
   //    rule 1) builds into their database as their role: dbt/profiles.yml reads the lab_db and lab_role vars
   out = out.replace(/(EXECUTE\s+DBT\s+PROJECT\s+[A-Z0-9_]+\.ANALYTICS\.BANKING_DBT\s+ARGS\s*=\s*')([a-z ]+)'/gi, `$1$2 --vars "{lab_db: ${ns.db}, lab_role: ${ns.role}}"'`)
-  // 5. CoWork agents share one schema: each attendee's has their suffix
-  out = out.replace(new RegExp(`\\b(${COWORK_AGENTS.join("|")})\\b(?!_)`, "g"), `$1${ns.suffix}`)
-  // 6. the role attendees build as
+  // 5. the role attendees build as
   out = out.replace(/\bUSE ROLE HOL_PARTICIPANT\b/g, `USE ROLE ${ns.role}`)
-  // 7. the restricted consumer they test masking with: their own HOL_R_<USER>, which sees only their database
+  // 6. the restricted consumer they test masking with: their own HOL_R_<USER>, which sees only their database
   out = out.replace(/\bHOL_RESTRICTED\b/g, ns.role.replace(/^HOL_U_/, "HOL_R_"))
-  // 8. the notebook pool: attendees past the first 100 have their own (NOTEBOOK_POOL_2, ...), the only one they can use
+  // 7. the notebook pool: attendees past the first 100 have their own (NOTEBOOK_POOL_2, ...), the only one they can use
   if (ns.notebookPool && ns.notebookPool !== "NOTEBOOK_POOL") out = out.replace(/\bNOTEBOOK_POOL\b/g, ns.notebookPool)
   return out
 }
