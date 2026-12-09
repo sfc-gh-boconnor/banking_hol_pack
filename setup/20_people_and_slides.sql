@@ -33,6 +33,11 @@ CREATE TABLE IF NOT EXISTS BANKING_HOL.LAB.PEOPLE (
     PRIMARY KEY (USER_NAME)
 ) COMMENT = 'Lab Companion profiles: job title and small JPEG photos. Written only by the app (HOL_ADMIN)';
 
+-- 16_content.sql runs later, in the PROVISION_CONTENT task, so on a new account CONTENT may not exist yet.
+-- Same definition as 16, which then leaves it alone (IF NOT EXISTS).
+CREATE SCHEMA IF NOT EXISTS BANKING_HOL.CONTENT
+    COMMENT = 'Lab Companion content loaded from the lab repo: modules, steps, clips and their search index';
+
 CREATE TABLE IF NOT EXISTS BANKING_HOL.CONTENT.SLIDE_DECKS (
     DECK_ID     VARCHAR(50) NOT NULL,
     VERSION     NUMBER NOT NULL,
