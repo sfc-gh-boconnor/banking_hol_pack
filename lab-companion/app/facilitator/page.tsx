@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { Settings } from "lucide-react"
+import { Presentation, Settings } from "lucide-react"
 import { PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
 import { FacilitatorBoard } from "@/components/lab/facilitator-board"
@@ -30,10 +30,13 @@ export default async function FacilitatorPage() {
         description="Who is where, who is stuck and who has a hand up. Message one attendee or the whole room, and open the step they're on."
         actions={admin ? (
           <>
+            <Button asChild variant="outline" size="sm"><Link href="/facilitator/slides"><Presentation className="h-4 w-4" />Slides</Link></Button>
             <Button asChild variant="outline" size="sm"><Link href="/facilitator/hackathon">Hackathon</Link></Button>
             <Button asChild variant="outline" size="sm"><Link href="/facilitator/admin"><Settings className="h-4 w-4" />Admin</Link></Button>
           </>
-        ) : undefined}
+        ) : (
+          <Button asChild variant="outline" size="sm"><Link href="/facilitator/slides"><Presentation className="h-4 w-4" />Slides</Link></Button>
+        )}
       />
       <HelperConsole />
       <FacilitatorBoard modules={modules} />
