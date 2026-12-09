@@ -94,6 +94,7 @@ run_sql setup/18_hackathon.sql
 run_sql setup/18b_hackathon_mentor.sql
 run_sql setup/18c_hackathon_export.sql
 run_sql setup/19_short_link.sql
+run_sql setup/20_people_and_slides.sql
 
 step "4/5 Record the lab settings (the app shows 'Setting up your lab' from now on)"
 LAB_START="${LAB_START:-${EVENT_START_DATETIME:-}}"

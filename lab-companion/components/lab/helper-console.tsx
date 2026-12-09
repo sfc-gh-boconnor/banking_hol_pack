@@ -13,6 +13,8 @@ import { StatCard } from "@/components/stat-card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/empty-state"
 import { postJson } from "@/components/lab/use-lab-mode"
+import { Avatar } from "@/components/lab/avatar"
+import { FirstRunProfilePrompt, MyProfileButton } from "@/components/lab/profile-form"
 import { type LabMessage, useHelperInbox } from "@/components/lab/use-helper-inbox"
 import { formatRelative } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -87,13 +89,14 @@ export function HelperConsole() {
 
   return (
     <div className="space-y-6">
+      <FirstRunProfilePrompt />
       {replies.length > 0 && (
         <Card>
           <CardHeader><CardTitle className="flex items-center gap-2">Messages from attendees{unreadIds.size > 0 && <Badge variant="destructive">{unreadIds.size} new</Badge>}</CardTitle><CardDescription>Replies to the helpers, newest first. Select a name to see the conversation and answer.</CardDescription></CardHeader>
           <CardContent className="space-y-2">
             {replies.map((m) => (
               <div key={m.MESSAGE_ID} className={cn("rounded-md border p-2 text-sm", unreadIds.has(m.MESSAGE_ID) && "border-destructive/50 bg-destructive/5")}>
-                <button className="text-xs font-semibold hover:underline" onClick={() => setSelected(m.FROM_USER)}>{m.FROM_USER}</button>
+                <button className="inline-flex items-center gap-1.5 text-xs font-semibold hover:underline" onClick={() => setSelected(m.FROM_USER)}><Avatar user={m.FROM_USER} size={22} />{m.FROM_USER}</button>
                 <span className="text-xs text-muted-foreground"> · {formatRelative(m.SENT_AT)}</span>
                 <p className="whitespace-pre-wrap">{m.BODY}</p>
               </div>
@@ -155,7 +158,7 @@ export function HelperConsole() {
               <TableBody>
                 {shown.map((r) => (
                   <TableRow key={r.USER_NAME} className="cursor-pointer" onClick={() => setSelected(r.USER_NAME)}>
-                    <TableCell className="font-medium">{[r.FIRST_NAME, r.LAST_NAME].filter(Boolean).join(" ") || r.USER_NAME}<div className="text-[11px] text-muted-foreground">{r.USER_NAME}</div></TableCell>
+                    <TableCell className="font-medium"><div className="flex items-center gap-2"><Avatar user={r.USER_NAME} size={28} /><div>{[r.FIRST_NAME, r.LAST_NAME].filter(Boolean).join(" ") || r.USER_NAME}<div className="text-[11px] text-muted-foreground">{r.USER_NAME}</div></div></div></TableCell>
                     <TableCell className="text-xs">{r.TEAM ?? "-"}</TableCell>
                     <TableCell className="text-xs">{r.MODULE_CODE ? <>{r.MODULE_CODE}{r.STEP_INDEX ? ` · step ${r.STEP_INDEX}` : ""}<div className="max-w-56 truncate text-muted-foreground">{r.STEP_TITLE}</div></> : r.PATH ?? "-"}</TableCell>
                     <TableCell className="text-xs tabular-nums">{r.CHECKS_PASSED} passed{r.CHECKS_FAILED ? `, ${r.CHECKS_FAILED} failing` : ""}</TableCell>
@@ -170,7 +173,7 @@ export function HelperConsole() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle className="flex items-center gap-2"><Megaphone className="h-4 w-4" />Message everyone</CardTitle><CardDescription>Pops up for every attendee within about 15 seconds.</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="flex items-center gap-2"><Megaphone className="h-4 w-4" />Message everyone<span className="ml-auto"><MyProfileButton label="My profile" /></span></CardTitle><CardDescription>Pops up for every attendee within about 15 seconds.</CardDescription></CardHeader>
         <CardContent className="flex gap-2">
           <input value={broadcast} onChange={(e) => setBroadcast(e.target.value)} onKeyDown={(e) => e.key === "Enter" && sendAll()} placeholder="e.g. Ten minutes left on this module, then we regroup" className="flex-1 rounded-md border bg-background px-3 py-2 text-sm" />
           <Button onClick={sendAll}><Send className="h-4 w-4" />Send</Button>
@@ -234,7 +237,7 @@ function AttendeeSheet({ user, row, thread, onClose, onSent }: { user: string | 
                   const fromThem = m.FROM_USER === user
                   return (
                     <li key={m.MESSAGE_ID} className={cn("max-w-[85%] rounded-lg px-3 py-2", fromThem ? "bg-background border" : "ml-auto bg-primary text-primary-foreground")}>
-                      <div className={cn("text-[10px]", fromThem ? "text-muted-foreground" : "text-primary-foreground/80")}>{fromThem ? user : m.FROM_USER} · {formatRelative(m.SENT_AT)}</div>
+                      <div className={cn("flex items-center gap-1.5 text-[10px]", fromThem ? "text-muted-foreground" : "text-primary-foreground/80")}><Avatar user={fromThem ? user : m.FROM_USER} size={18} />{fromThem ? user : m.FROM_USER} · {formatRelative(m.SENT_AT)}</div>
                       <p className="whitespace-pre-wrap">{m.BODY}</p>
                     </li>
                   )

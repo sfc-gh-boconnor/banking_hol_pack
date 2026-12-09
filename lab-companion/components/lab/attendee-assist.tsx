@@ -7,6 +7,8 @@ import { Hand, MessageSquare, Send, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { postJson, useLabMode } from "@/components/lab/use-lab-mode"
+import { Avatar } from "@/components/lab/avatar"
+import { MyProfileButton } from "@/components/lab/profile-form"
 import { formatRelative } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -137,7 +139,7 @@ function AssistBar({ user, module, slow }: { user: string; module: string | null
         {toast && (
           <div className="max-w-sm rounded-lg border bg-card p-3 text-sm shadow-lg">
             <div className="mb-1 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-              <span>{toast.TO_USER ? `From ${toast.FROM_USER}` : `To everyone, from ${toast.FROM_USER}`}</span>
+              <span className="flex items-center gap-2"><Avatar user={toast.FROM_USER} size={24} />{toast.TO_USER ? `From ${toast.FROM_USER}` : `To everyone, from ${toast.FROM_USER}`}</span>
               <button aria-label="Dismiss" onClick={() => setToast(null)}><X className="h-3.5 w-3.5" /></button>
             </div>
             <p className="whitespace-pre-wrap">{toast.BODY}</p>
@@ -173,12 +175,13 @@ function AssistBar({ user, module, slow }: { user: string; module: string | null
             </div>
           )}
           <div className="min-h-0 flex-1 space-y-2 overflow-auto border-t pt-3">
-            <h3 className="text-sm font-semibold">Messages</h3>
+            <div className="flex items-center justify-between"><h3 className="text-sm font-semibold">Messages</h3><MyProfileButton /></div>
             {messages.length === 0 && <p className="text-xs text-muted-foreground">Nothing yet.</p>}
             {messages.map((m) => (
               <div key={m.MESSAGE_ID} className={cn("rounded-md p-2 text-sm", m.FROM_USER === user ? "ml-8 bg-primary/10" : "mr-8 bg-muted")}>
-                <div className="mb-0.5 text-[11px] text-muted-foreground">
-                  {m.FROM_USER === user ? "You, to the helpers" : m.TO_USER ? m.FROM_USER : `${m.FROM_USER}, to everyone`} · {formatRelative(m.SENT_AT)}
+                <div className="mb-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <Avatar user={m.FROM_USER} size={20} />
+                  <span>{m.FROM_USER === user ? "You, to the helpers" : m.TO_USER ? m.FROM_USER : `${m.FROM_USER}, to everyone`} · {formatRelative(m.SENT_AT)}</span>
                 </div>
                 <p className="whitespace-pre-wrap">{m.BODY}</p>
               </div>

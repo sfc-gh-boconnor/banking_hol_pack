@@ -31,6 +31,7 @@ export default async function FacilitatorPage() {
         actions={admin ? (
           <>
             <Button asChild variant="outline" size="sm"><Link href="/facilitator/slides"><Presentation className="h-4 w-4" />Slides</Link></Button>
+            <Button asChild variant="outline" size="sm"><Link href="/facilitator/slides/edit">Edit slides</Link></Button>
             <Button asChild variant="outline" size="sm"><Link href="/facilitator/hackathon">Hackathon</Link></Button>
             <Button asChild variant="outline" size="sm"><Link href="/facilitator/admin"><Settings className="h-4 w-4" />Admin</Link></Button>
           </>

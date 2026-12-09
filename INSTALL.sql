@@ -55,6 +55,8 @@ EXECUTE IMMEDIATE FROM @BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/setup/18
 EXECUTE IMMEDIATE FROM @BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/setup/18c_hackathon_export.sql;
 -- the Lab Companion's short link (tinyurl.com): the facilitator adds their TinyURL token in Admin
 EXECUTE IMMEDIATE FROM @BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/setup/19_short_link.sql;
+-- people profiles with small photos, and the editable opening slides
+EXECUTE IMMEDIATE FROM @BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/setup/20_people_and_slides.sql;
 
 -- -----------------------------------------------------
 -- 3. Switch on AI (models from any region, as DataOps events do), then check it

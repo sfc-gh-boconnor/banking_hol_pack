@@ -14,6 +14,7 @@ import { batches, runBatches } from "@/lib/spare-seats"
 import { AttendeeImport } from "@/components/lab/attendee-import"
 import { ComputeCard } from "@/components/lab/compute-card"
 import { ShortLinkCard } from "@/components/lab/short-link-card"
+import { TeamCard } from "@/components/lab/team-card"
 import { ModeWizard } from "@/components/lab/lab-mode-gate"
 import { ProjectorQr, SeatCards, SpareSeats, WalkInDesk } from "@/components/lab/walk-in-desk"
 import { postJson, useLabMode } from "@/components/lab/use-lab-mode"
@@ -234,6 +235,8 @@ export function AdminPanel() {
       {message && <p className="rounded-md border bg-muted/40 p-3 text-sm">{message}</p>}
 
       {mode.data?.mode === "MULTI" && <ComputeCard />}
+
+      <TeamCard />
 
       <ShortLinkCard />
 

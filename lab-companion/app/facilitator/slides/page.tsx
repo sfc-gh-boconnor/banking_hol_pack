@@ -1,27 +1,12 @@
 import { EmptyState } from "@/components/empty-state"
 import { SlideDeck } from "@/components/lab/slide-deck"
-import { getContent } from "@/lib/live-content"
 import { isLabHelper } from "@/lib/lab-mode"
-import { querySnowflake } from "@/lib/snowflake"
+import { loadDeckData } from "@/lib/slides-page"
+import { loadDeck } from "@/lib/slides-store"
 
 export const dynamic = "force-dynamic"
 
-/** The Lab Companion's address and short link, read here so the sign-in slide has them from the first frame. */
-async function links(): Promise<{ appUrl: string | null; shortUrl: string | null }> {
-  try {
-    const [row] = await querySnowflake(
-      `SELECT (SELECT MAX(VALUE) FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY = 'APP_URL') AS APP_URL,
-              (SELECT MAX(VALUE) FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY = 'SHORT_URL') AS SHORT_URL`,
-    )
-    const app = row?.APP_URL ? String(row.APP_URL) : null
-    const short = row?.SHORT_URL && /^https:\/\/tinyurl\.com\/[A-Za-z0-9_-]+$/.test(String(row.SHORT_URL)) ? String(row.SHORT_URL) : null
-    return { appUrl: app && !app.startsWith("http") ? `https://${app}` : app, shortUrl: short }
-  } catch {
-    return { appUrl: null, shortUrl: null }
-  }
-}
-
-/** The facilitator's opening slides (Facilitator > Slides): orientation, then the sign-in QR code and link. */
+/** The facilitator's opening slides (Facilitator > Slides): orientation, who is helping, then the sign-in QR code and link. */
 export default async function SlidesPage() {
   if (!(await isLabHelper())) {
     return (
@@ -30,14 +15,6 @@ export default async function SlidesPage() {
       </main>
     )
   }
-  const [{ modules, pathways, useCases }, urls] = await Promise.all([getContent(), links()])
-  return (
-    <SlideDeck
-      appUrl={urls.appUrl}
-      shortUrl={urls.shortUrl}
-      moduleCount={modules.length}
-      pathways={Object.entries(pathways).map(([name, p]) => ({ name, blurb: p.blurb, modules: p.modules.length }))}
-      useCases={useCases.map((u) => ({ title: u.title, business: u.business }))}
-    />
-  )
+  const [{ deck }, data] = await Promise.all([loadDeck(), loadDeckData()])
+  return <SlideDeck deck={deck} data={data} />
 }

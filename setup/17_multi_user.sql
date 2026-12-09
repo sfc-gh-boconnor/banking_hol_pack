@@ -763,6 +763,10 @@ def run(session, user_name):
         for t in ("LAB_PROGRESS", "CATCHUP_LOG", "CATCHUP_OBJECTS", "PRESENCE", "HELP_REQUESTS", "MESSAGE_READS", "ATTENDEES"):
             session.sql(f"DELETE FROM BANKING_HOL.LAB.{t} WHERE USER_NAME = ?", params=[user]).collect()
         session.sql("DELETE FROM BANKING_HOL.LAB.MESSAGES WHERE TO_USER = ? OR FROM_USER = ?", params=[user, user]).collect()
+        try:  # profile and photo (setup/20_people_and_slides.sql)
+            session.sql("DELETE FROM BANKING_HOL.LAB.PEOPLE WHERE USER_NAME = ?", params=[user]).collect()
+        except Exception:
+            pass
         removed.append(user)
     if who == "*":
         # everyone gone: drop the extra notebook pools and the HOL_NB_ roles, and share NOTEBOOK_POOL again
