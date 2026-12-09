@@ -12,7 +12,7 @@ import { SeatCards, type Result } from "@/components/lab/walk-in-desk"
 
 const USER = /^[A-Za-z0-9_.@-]{1,120}$/
 
-type Login = { USER_NAME: string; LAB_DB: string | null; IS_HELPER: boolean | null; STATUS: string | null }
+type Login = { USER_NAME: string; FIRST_NAME: string | null; LAST_NAME: string | null; EMAIL: string | null; LAB_DB: string | null; IS_HELPER: boolean | null; STATUS: string | null }
 
 /** Facilitator > Admin > Team: who appears on the slides, and whether each helper has a Snowflake login and lab database. */
 export function TeamCard() {
@@ -26,7 +26,22 @@ export function TeamCard() {
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
-  const team = (data?.people ?? []).filter((p) => p.ROLE_LABEL === "FACILITATOR" || p.ROLE_LABEL === "HELPER")
+  // everyone on the team: the facilitators and helpers with a profile, plus every helper flagged in the Attendees table
+  // (made a helper there, or by an import) who has no profile yet
+  const team: PersonLite[] = (() => {
+    const people = data?.people ?? []
+    const listed = new Map(people.filter((p) => p.ROLE_LABEL === "FACILITATOR" || p.ROLE_LABEL === "HELPER").map((p) => [p.USER_NAME, p]))
+    for (const l of logins ?? []) {
+      if (!l.IS_HELPER || listed.has(l.USER_NAME) || l.STATUS === "DISABLED") continue
+      const own = people.find((p) => p.USER_NAME === l.USER_NAME)
+      listed.set(l.USER_NAME, own ? { ...own, ROLE_LABEL: "HELPER" } : {
+        USER_NAME: l.USER_NAME, FIRST_NAME: l.FIRST_NAME || null, LAST_NAME: l.LAST_NAME || null, EMAIL: l.EMAIL || null, JOB_TITLE: null,
+        ROLE_LABEL: "HELPER", SHOW_ON_SLIDES: false, HAS_PHOTO: false, PHOTO_VERSION: 0,
+      })
+    }
+    return [...listed.values()].sort((a, b) => (a.ROLE_LABEL === b.ROLE_LABEL ? 0 : a.ROLE_LABEL === "FACILITATOR" ? -1 : 1))
+  })()
+  const noProfile = (u: string) => !data?.people.some((p) => p.USER_NAME === u)
 
   const loadLogins = useCallback(async () => {
     try {
@@ -97,7 +112,7 @@ export function TeamCard() {
       </CardHeader>
       <CardContent className="space-y-3">
         {!data && <p className="text-sm text-muted-foreground">Loading the team</p>}
-        {data && team.length === 0 && <p className="text-sm text-muted-foreground">Nobody yet. Add yourself first, then your helpers.</p>}
+        {data && logins !== null && team.length === 0 && <p className="text-sm text-muted-foreground">Nobody yet. Add yourself first, then your helpers.</p>}
         {team.map((p) => {
           const login = loginOf(p.USER_NAME)
           const needsLogin = p.ROLE_LABEL === "HELPER" && logins !== null && !login
@@ -106,7 +121,7 @@ export function TeamCard() {
               <Avatar user={p.USER_NAME} size={40} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{[p.FIRST_NAME, p.LAST_NAME].filter(Boolean).join(" ") || p.USER_NAME} <Badge variant="secondary" className="ml-1">{p.ROLE_LABEL === "FACILITATOR" ? "Facilitator" : "Helper"}</Badge></p>
-                <p className="truncate text-xs text-muted-foreground">{p.JOB_TITLE ?? "No job title"} · {p.USER_NAME}</p>
+                <p className="truncate text-xs text-muted-foreground">{p.JOB_TITLE ?? "No job title"} · {p.USER_NAME}{noProfile(p.USER_NAME) ? " · no profile yet" : ""}</p>
                 {p.ROLE_LABEL === "HELPER" && logins !== null && (
                   <p className={needsLogin ? "text-xs font-medium text-destructive" : "text-xs text-muted-foreground"}>
                     {login ? `Login and lab ready: ${login.LAB_DB ?? "lab database"}${login.IS_HELPER ? "" : " (not a helper yet)"}` : "No Snowflake login or lab database yet"}
