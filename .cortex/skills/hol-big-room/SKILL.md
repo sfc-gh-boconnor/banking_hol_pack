@@ -1,0 +1,77 @@
+---
+name: hol-big-room
+description: "Run and troubleshoot a large multi-user Banking HOL lab (100 to 500 attendees in one account): provisioning seats in batches without timeouts, dbt project failures under load, compute sizing with APPLY_CAPACITY and notebook pools, app instances, warm-up and settle for a session, MFA and password load, a login load test, and what to query when the progress bar and the database disagree. Use before or during a big event, when attendee creation stalls or reports failures, when the app or notebooks are slow with a full room, or when sizing an account."
+---
+
+# Banking HOL: a big room in one account
+
+Everything here was learned on real runs (150 attendees on ylflhs, 8 Dec 2026; the onboarding wizard on UXGBAM, 9 Dec). The account is multi-user (`SETUP_CONFIG LAB_MODE = MULTI`): each attendee has their own user, role `HOL_U_<USER>`, database `LAB_<USER>`, restricted role and notebook pool place (`setup/17_multi_user.sql`).
+
+## Before the day (sizing)
+
+| Workload | Limit to watch | Who sets it |
+|---|---|---|
+| Notebook pools | one node per running notebook; pools of 100 attendees (`NOTEBOOK_POOL`, `_2`, ...); 750 nodes per account, 500 per instance family | `LAB.APPLY_CAPACITY(n)` after every add |
+| Lab Companion | ceil(n/40) instances, at most 10 | `lib/capacity.ts` as HOL_ADMIN (`SETUP_CONFIG APP_INSTANCES`) |
+| `BANKING_WH` | ceil(n/30) clusters, at most 10 | `APPLY_CAPACITY` |
+| ML training pool | ceil(n/4) | `APPLY_CAPACITY` |
+
+- More than about 450 attendees: ask the account team to raise the node limit first.
+- Ceilings only go up while multi-user (lowering them can stop a notebook). Resizing the app service restarts instances: never resize per batch (see below).
+- Check with `CALL BANKING_HOL.LAB.APPLY_CAPACITY(<n>)` (returns warnings at 90% of a limit) and Facilitator > Admin > **Compute**.
+
+## Making the seats
+
+- **Use the onboarding wizard (step 4) or Admin > Quick add by number.** Seats are `ATTENDEE_001...`; numbering carries on; `ADD_ATTENDEES` never makes a user twice (an existing seat keeps its password and returns none).
+- **Speed:** about 3.5-7 seconds per seat; four batches run at once. 150 seats is about 15-20 minutes.
+- **Request limit:** each batch is one app request that waits for `ADD_ATTENDEES`. A batch must finish in about a minute or the browser's request is cut off while Snowflake carries on. The wizard uses **2 seats per batch** and, when a request is dropped, waits for the batch's real result in `LAB.PROVISION_JOBS` (`lib/onboarding.ts`, `app/api/onboarding`). **Known issue:** Admin's Quick add still uses 5 per batch (`SEAT_BATCH` in `lib/spare-seats.ts`) and can show false failures in a big run; prefer the wizard for large numbers until it is changed.
+- **dbt projects** (one per attendee, for DE1/DE2) fail under concurrency ("Failed to upload file"): `ensure_dbt_all` retries failures one at a time and reports seats still without one. Re-adding the same seats retries them.
+- **Compute is sized once at the end** (`skipCapacity` per batch, one `/api/lab-mode` MULTI call). Resizing per batch restarted the app and dropped later batches (only 25 of 150 made, 8 Dec).
+- **Passwords** are shown once. Seats made while the page lost touch need **Re-issue** (wizard step 5, or Admin > select > New passwords for selected: `LAB.RESET_PASSWORDS`, 25 at a time).
+
+## When the screen and the database disagree
+
+Read-only, as ACCOUNTADMIN or HOL_ADMIN:
+
+```sql
+-- the wizard's latest job, batch by batch (RUNNING and recently updated = still going on the server)
+SELECT BATCH_NO, STATUS, MADE, LEFT(ERROR, 150) AS ERROR, UPDATED_AT FROM BANKING_HOL.LAB.PROVISION_JOBS
+ WHERE JOB_ID = (SELECT MAX_BY(JOB_ID, CREATED_AT) FROM BANKING_HOL.LAB.PROVISION_JOBS) ORDER BY BATCH_NO;
+-- seats actually made, and the newest
+SELECT COUNT(*) AS SEATS, COUNT_IF(IS_SPARE) AS UNCLAIMED, MAX(CREATED_AT) AS LAST_MADE FROM BANKING_HOL.LAB.ATTENDEES;
+-- ADD_ATTENDEES calls still running
+SELECT QUERY_TEXT, EXECUTION_STATUS, START_TIME FROM TABLE(BANKING_HOL.INFORMATION_SCHEMA.QUERY_HISTORY(RESULT_LIMIT => 500))
+ WHERE QUERY_TEXT ILIKE 'CALL BANKING_HOL.LAB.ADD_ATTENDEES%' ORDER BY START_TIME DESC LIMIT 10;
+```
+
+- Batches still `RUNNING` and updated in the last 10 minutes: wait; don't press Resume or Retry yet (the wizard won't start a busy batch twice).
+- All `DONE` but the page said failed: the requests timed out; reload the step, then Re-issue passwords for those seats.
+- `FAILED` with an error: read it (pool quota, dbt upload, a name clash), fix, then Retry.
+
+## Sign-in at scale
+
+- Snowflake requires MFA for password sign-ins; a room enrolling MFA takes long. `LAB.EASY_SIGN_IN` (wizard step 6 or Admin) sets `MINS_TO_BYPASS_MFA` up to 1440 for attendees and helpers only, never anyone holding ACCOUNTADMIN. Run it the morning of each day.
+- No forced password change (`MUST_CHANGE_PASSWORD = FALSE`): the card's password is the password.
+- Browsers check in half as often from 100 attendees (`pollSeconds` 30 from `/api/lab-mode`).
+
+## Load test (before the event, with the user's OK)
+
+- `node setup/tools/multi_user_load_test.mjs <conn> --users 3 --catchup <name> --cleanup`: scripted attendees run a Fast-forward at once; reports run time, queueing and anything built outside each attendee's database.
+- `loadtest/login_load_test.py` (local only, gitignored): signs every seat in with a temporary `RSA_PUBLIC_KEY_2`, restores everything afterwards (`--cleanup-only` if interrupted). It creates load and spends credits: confirm first.
+
+## On the day
+
+- 20 minutes before: the session's wake task (`LAB_WAKE_TASK_<date>`) resumes the app and warehouse and warms notebook pools (`LAB.SET_POOL_WARMTH('WARM', fraction)`, default 33%). Check Admin > Compute > Sessions the day before; the DataOps event dates can create a session for every day of the booking window (`hol-update-accounts`, traps).
+- An hour in: the settle task drops pools back to 1 node (running notebooks keep theirs).
+- After: the sleep task restores auto-suspend and suspends attendees' APP1 apps (`LAB.ATTENDEE_APPS('SUSPEND')`).
+- Slow notebooks: check pool nodes (`SHOW COMPUTE POOLS LIKE 'NOTEBOOK_POOL%'`) against the room; warm more with `SET_POOL_WARMTH('WARM', 0.6)`.
+
+## Stopping points
+
+- Before a load test or anything that creates users or spends credits.
+- Before resizing compute or the app during a session.
+- Before re-issuing passwords (old cards stop working).
+
+## Output
+
+Seats made versus planned, capacity warnings, anything that failed and its cause, and what the facilitator should do next.
