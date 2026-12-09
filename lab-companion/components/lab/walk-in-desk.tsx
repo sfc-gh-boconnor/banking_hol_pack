@@ -264,16 +264,16 @@ export function SeatCards({ cards, error, onClose, onSaved }: { cards: Result[];
         <Button variant="ghost" onClick={onClose}>Done</Button>
       </div>
       {error && <p className="mb-4 text-sm text-destructive print:hidden">Some seats weren&apos;t made: {error}. The ones below were: save them, then make the rest.</p>}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 print:grid-cols-2">
+      <div className="grid grid-cols-1 border-l border-t border-dashed border-muted-foreground/60 sm:grid-cols-2 print:grid-cols-2">
         {cards.map((c) => (
-          <div key={c.username} className="spare-card flex gap-4 rounded-lg border border-dashed p-4">
+          <div key={c.username} className="spare-card flex gap-4 border-b border-r border-dashed border-muted-foreground/60 p-4">
             {target && <div className="shrink-0 rounded bg-white p-2"><QRCodeSVG value={target} size={120} marginSize={1} /></div>}
             <div className="min-w-0 space-y-1 text-sm">
               <div className="font-semibold">Banking lab: your seat</div>
               <div><span className="text-xs text-muted-foreground">User name </span><span className="font-mono">{c.username}</span></div>
               <div><span className="text-xs text-muted-foreground">Password </span><span className="font-mono">{c.password}</span></div>
               {CARD_STEPS.map((s) => <p key={s} className="text-xs text-muted-foreground">{s}</p>)}
-              <p className="break-all font-mono text-[10px] text-muted-foreground">{printed}</p>
+              <p className="break-all pt-1 font-mono text-base font-bold text-foreground">{printed.replace(/^https?:\/\//, "")}</p>
             </div>
           </div>
         ))}

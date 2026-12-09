@@ -5,10 +5,11 @@
  */
 import type { Seat } from "@/lib/spare-seats"
 
-const PAGE_W = 210, PAGE_H = 297, MARGIN = 10, COLS = 2, ROWS = 4, GAP = 4
+// cards touch (no gap), so each dashed line between two cards is a single cut
+const PAGE_W = 210, PAGE_H = 297, MARGIN = 10, COLS = 2, ROWS = 4, GAP = 0
 const CARD_W = (PAGE_W - 2 * MARGIN - (COLS - 1) * GAP) / COLS
 const CARD_H = (PAGE_H - 2 * MARGIN - (ROWS - 1) * GAP) / ROWS
-const QR = 34
+const QR = 30
 
 export const CARD_STEPS = [
   "1. On the laptop you'll use for the lab, scan the code or type the link below.",
@@ -26,9 +27,9 @@ export async function seatCardsPdf(seats: Seat[], link: string, qrPng: string | 
     const slot = i % perPage
     const x = MARGIN + (slot % COLS) * (CARD_W + GAP)
     const y = MARGIN + Math.floor(slot / COLS) * (CARD_H + GAP)
-    doc.setDrawColor(160)
-    doc.setLineDashPattern([1.5, 1.5], 0)
-    doc.roundedRect(x, y, CARD_W, CARD_H, 2, 2)
+    doc.setDrawColor(120)
+    doc.setLineDashPattern([2, 1.5], 0)
+    doc.rect(x, y, CARD_W, CARD_H)
     doc.setLineDashPattern([], 0)
     if (qrPng) doc.addImage(qrPng, "PNG", x + 4, y + 4, QR, QR)
     const tx = x + (qrPng ? QR + 8 : 4)
@@ -48,15 +49,21 @@ export async function seatCardsPdf(seats: Seat[], link: string, qrPng: string | 
     doc.setFontSize(size)
     while (size > 7 && doc.getTextWidth(s.password ?? "") > room) doc.setFontSize((size -= 0.5))
     doc.text(s.password ?? "", tx, y + 33.5)
-    doc.setFont("helvetica", "normal").setFontSize(7.5).setTextColor(60)
-    let ly = y + QR + 8
+    // the link, large enough to type from, always on the card's last line (shrunk only if a long link won't fit)
+    const linkY = y + CARD_H - 5
+    doc.setFont("helvetica", "normal").setFontSize(7).setTextColor(60)
+    // the steps start below whichever ends lower: the QR code or the password line
+    let ly = y + Math.max(qrPng ? QR + 4 : 0, 33.5) + 5
     for (const step of CARD_STEPS) {
       const lines = doc.splitTextToSize(step, CARD_W - 8) as string[]
       doc.text(lines, x + 4, ly)
-      ly += lines.length * 3.4 + 0.8
+      ly += lines.length * 3 + 0.6
     }
-    doc.setFont("courier", "normal").setFontSize(6.5).setTextColor(90)
-    doc.text(doc.splitTextToSize(link, CARD_W - 8) as string[], x + 4, ly + 1)
+    const shown = link.replace(/^https?:\/\//, "")
+    let linkSize = 11
+    doc.setFont("courier", "bold").setFontSize(linkSize).setTextColor(0)
+    while (linkSize > 7 && doc.getTextWidth(shown) > CARD_W - 8) doc.setFontSize((linkSize -= 0.5))
+    doc.text(shown, x + 4, linkY)
   })
   return doc.output("blob")
 }
