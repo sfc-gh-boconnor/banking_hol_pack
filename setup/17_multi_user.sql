@@ -864,6 +864,8 @@ $$;
 --   SKIP_PASSWORD_CHANGE  TRUE also clears any older 'change your password at first sign-in' flag. Attendees are
 --                         never asked to change the password on their card (8 Dec 2026), so FALSE leaves it as it is.
 -- Only users in LAB.ATTENDEES, never the facilitator or anyone else in the account.
+-- Never a user who holds ACCOUNTADMIN (directly or through a role): MFA stays on for them whatever the list says.
+-- Turning the bypass off (MINUTES = 0) is always allowed.
 -- -----------------------------------------------------
 CREATE OR REPLACE PROCEDURE BANKING_HOL.LAB.EASY_SIGN_IN(USERS_JSON VARCHAR, MINUTES INTEGER, SKIP_PASSWORD_CHANGE BOOLEAN)
 RETURNS VARIANT
@@ -884,11 +886,33 @@ def q(ident):
     return '"' + ident.replace('"', '""') + '"'
 
 
+def account_admins(session):
+    """Every user who holds ACCOUNTADMIN, directly or through a role granted ACCOUNTADMIN. Raises if it can't tell."""
+    users, seen, todo = set(), set(), ["ACCOUNTADMIN"]
+    while todo:
+        role = todo.pop()
+        if role in seen:
+            continue
+        seen.add(role)
+        for g in session.sql(f"SHOW GRANTS OF ROLE {q(role)}").collect():
+            if g["granted_to"] == "USER":
+                users.add(str(g["grantee_name"]).upper())
+            elif g["granted_to"] == "ROLE":
+                todo.append(str(g["grantee_name"]))
+    return users
+
+
 def run(session, users_json, minutes, skip_change):
     want = [str(u).upper() for u in (json.loads(users_json or "[]") or [])][:500]
     if not want:
         return {"error": "No attendees in the list"}
     mins = max(0, min(MAX_MINUTES, int(minutes or 0)))
+    admins = set()
+    if mins:
+        try:
+            admins = account_admins(session)
+        except Exception:
+            return {"error": "Couldn't check who holds ACCOUNTADMIN, so MFA was left as it is for everyone"}
     known = {r["USER_NAME"] for r in session.sql(
         "SELECT USER_NAME FROM BANKING_HOL.LAB.ATTENDEES WHERE ARRAY_CONTAINS(USER_NAME::VARIANT, PARSE_JSON(?))",
         params=[json.dumps(want)]).collect()}
@@ -897,6 +921,9 @@ def run(session, users_json, minutes, skip_change):
     for u in want:
         if u not in known:
             out.append({"username": u, "status": "skipped", "message": "Not a lab attendee"})
+            continue
+        if mins and u in admins:
+            out.append({"username": u, "status": "skipped", "message": "Holds ACCOUNTADMIN: MFA can't be skipped"})
             continue
         sql = f"ALTER USER {q(u)} SET {settings.strip()}"
         if not mins:
