@@ -19,7 +19,7 @@ Provisioned accounts read the lab from the **public GitHub repo** at provisionin
 
 Prefer `HOL_COCO_ADMIN` (see `hol-coco-admin-key`). Check the key first: `python3 setup/tools/service_key.py install <event-slug>` must say `OK`.
 
-**Easiest, for all the event's accounts:** run `python3 setup/tools/service_key.py connections <event-slug>`. It lists the accounts with the SE's own DataOps token (show `--dry-run` first and get a yes). Then use `-c <event-slug>-<code>` everywhere below in place of `$X`.
+**Easiest, for all the event's accounts:** run `python3 setup/tools/service_key.py connections <event-slug>`. It lists the accounts with the facilitator's own provisioning-service token (DataOps today; `--accounts` for any other) (show `--dry-run` first and get a yes). Then use `-c <event-slug>-<code>` everywhere below in place of `$X`.
 
 **Or, per account, a temporary connection** (nothing written to the user's connection files):
 

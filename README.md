@@ -156,7 +156,7 @@ Do this first, before you provision any account. The event login (`FACILITATOR`)
    python3 setup/tools/service_key.py connections <event-slug>   # one saved connection per event account (your DataOps token)
    ```
 
-How one key reaches every account of an event, and how an SE gets in:
+How one key reaches every account of an event, and how a facilitator gets in. The provisioning service here is DataOps, but the pattern works with any service that creates one account per attendee from this repo and can list an event's accounts:
 
 ```mermaid
 flowchart LR
@@ -165,17 +165,17 @@ flowchart LR
         K --> PUB["Public key<br/>service_keys/&lt;slug&gt;.pub"]
     end
     PUB -- "git push" --> REPO[("Public GitHub repo")]
-    subgraph DataOps["DataOps event"]
-        CFG["Configure pipeline<br/>00_service_user.sh"]
-        INS["Instructors list<br/>hol_event.py instructor"]
+    subgraph Prov["Provisioning service (e.g. DataOps)"]
+        CFG["Per-account setup step<br/>00_service_user.sh"]
+        INS["Event's instructor list<br/>(DataOps: hol_event.py instructor)"]
     end
     REPO --> CFG
     CFG -- "CREATE OR REPLACE USER HOL_COCO_ADMIN<br/>same public key" --> A1["Account 1"] & A2["Account 2"] & A3["Account N"]
-    subgraph SE["SE's laptop"]
+    subgraph Fac["Facilitator's laptop"]
         INST["service_key.py install &lt;slug&gt; &lt;pem&gt;"] --> CONN["service_key.py connections &lt;slug&gt;"]
     end
     PEM -. "private share<br/>(password manager)" .-> INST
-    INS -- "SE's own DataOps token<br/>lists the accounts" --> CONN
+    INS -- "facilitator's own service token<br/>lists the accounts" --> CONN
     CONN -- "snow connection per account<br/>HOL_COCO_ADMIN · SNOWFLAKE_JWT · ACCOUNTADMIN" --> A1 & A2 & A3
 
     classDef secret fill:#FFE5E5,stroke:#D45B5B,color:#000
@@ -185,9 +185,9 @@ flowchart LR
 ```
 
 - **One key pair per event:** every account trusts the same public key, so one PEM opens all of them.
-- **The public key travels through the repo:** the event's Configure step reads it from there. The PEM only moves by private share.
-- **An SE needs two things:**
-  - to be on the event's **Instructors** list, so their own DataOps token can list the accounts;
+- **The public key travels through the repo:** the provisioning service's setup step (DataOps: Configure) reads it from there. The PEM only moves by private share.
+- **A facilitator needs two things:**
+  - to be an instructor on the event in the provisioning service, so their own token can list the accounts (DataOps: an API token with `api` scope). Without a provisioning API, pass the accounts with `--accounts`;
   - the PEM, so they can sign in.
 
 `INSTALL.sql` never creates this user. The repo is public, so other people's installs must not get an admin that your key opens. On another laptop (for example a facilitator you gave the PEM to), clone the repo and run `python3 setup/tools/service_key.py install <event-slug> <path-to-pem>`. It checks the key matches the event and puts it in `.keys/<event-slug>/`. To add the user to an account that's already provisioned, run `bash setup/00_service_user.sh <connection> <pubfile>`. To rotate the key, run `keygen <target> --force`, then provision or apply again. Teardown drops the user.
@@ -267,7 +267,7 @@ Every account gets the **Lab Companion**, a React app on Snowflake App Runtime (
   - **Test:** helpers test it from the Helper console.
   - **Publish:** attendees get an **Agenda** tab, with the block running now and a link to its lab. Publishing can also write the agenda slides, set compute to wake and sleep around each day, and send the agenda to everyone.
   - **Quizzes:** run from the Helper console, with a leaderboard on the projector.
-- **Team and slides:** **Admin > Team** holds the facilitator and helpers (job title, photo, login and lab for each helper) and makes a funny **Team poster**. **Slides** shows the opening deck and **Slides > Edit** changes it by chat. The deck is data in Snowflake, so an SE can also edit it locally with Cortex Code (images and videos included) and push it with `setup/tools/slides_sync.py`, with no redeploy (the `hol-slides` skill).
+- **Team and slides:** **Admin > Team** holds the facilitator and helpers (job title, photo, login and lab for each helper) and makes a funny **Team poster**. **Slides** shows the opening deck and **Slides > Edit** changes it by chat. The deck is data in Snowflake, so a facilitator can also edit it locally with Cortex Code (images and videos included) and push it with `setup/tools/slides_sync.py`, with no redeploy (the `hol-slides` skill).
 
 The provisioning script prints the app URL at the end.
 

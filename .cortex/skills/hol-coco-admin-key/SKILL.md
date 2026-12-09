@@ -74,14 +74,14 @@ python3 setup/tools/service_key.py install <event-slug>
 
 ### 6. Connect
 
-**Every account of the event (recommended for an SE):** saved `snow` connections, one per account, all with this PEM.
+**Every account of the event (recommended for a facilitator):** saved `snow` connections, one per account, all with this PEM.
 
 ```bash
 python3 setup/tools/service_key.py connections <event-slug> --dry-run   # show the plan
 python3 setup/tools/service_key.py connections <event-slug>             # add and test
 ```
 
-- **Where the accounts come from:** the DataOps event API, using the SE's **own** DataOps token (`DATAOPS_TOKEN`, or the keychain item `dataops-token`, which needs `api` scope). The SE doesn't need the event owner's token. If the API can't be reached, pass `--accounts SFSEHOL-<EVENT>_<A>,SFSEHOL-<EVENT>_<B>`.
+- **Where the accounts come from:** the provisioning service's event API, using the facilitator's **own** token; they must be an instructor on the event. The tool supports DataOps (`DATAOPS_TOKEN`, or the keychain item `dataops-token`, which needs `api` scope; add instructors with `hol_event.py instructor <slug> <email>`). The facilitator doesn't need the event owner's token. With another provisioning service, or none, or if the API can't be reached, pass `--accounts SFSEHOL-<EVENT>_<A>,SFSEHOL-<EVENT>_<B>`.
 - **Confirm first:** show the dry run and get a yes before adding, because this writes to the user's `connections.toml`.
 - **Names:** connections are named `<event-slug>-<code>`, for example `test-banking-hol-facilitator-uxgbam`. Names that already exist are kept and only tested.
 - **Results:** each line ends `OK` (signed in as ACCOUNTADMIN) or `NO SIGN-IN`. `NO SIGN-IN` means that account doesn't have `HOL_COCO_ADMIN` yet, so apply step 4 to it.
