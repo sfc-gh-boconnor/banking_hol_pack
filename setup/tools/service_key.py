@@ -8,6 +8,9 @@ event account (the event login FACILITATOR has HOL_ADMIN but not ACCOUNTADMIN).
                    .keys/local/hol_coco_admin.pub                for local provision_account.sh runs (gitignored)
   service_key.py sql <pubfile>               print the SQL that (re)creates the user with that public key
   service_key.py connect <account> <target>  print the snow command that signs in as HOL_COCO_ADMIN
+  service_key.py install <target> [<pem>]    check the key is in place; with a path, check that key matches the
+                                             event's public key and copy it to .keys/<target>/ (for a facilitator
+                                             or second laptop given the PEM)
 
 Only public keys are read or written into SQL; the private key is made by openssl and never printed.
 """
@@ -83,10 +86,42 @@ def keygen(target: str, force: bool) -> None:
     print(f"Public key: {pub}" + ("  (commit this file)" if target != "local" else "  (local only)"))
 
 
+def public_of(pem: Path) -> str:
+    """The public key body that a private key gives (openssl), for comparing against an event's .pub."""
+    out = subprocess.run(["openssl", "rsa", "-in", str(pem), "-pubout"], capture_output=True, text=True)
+    if out.returncode != 0:
+        sys.exit(f"{pem} is not a private key openssl can read")
+    return "".join(l.strip() for l in out.stdout.splitlines() if l.strip() and not l.startswith("-----"))
+
+
+def install(target: str, source: Path | None) -> None:
+    """Puts a private key someone was given at .keys/<target>/hol_coco_admin.pem, after checking it matches the
+    event's public key. Without a source it reports whether the key is already in place."""
+    pem, pub = paths(target)
+    if source is None:
+        if not pem.exists():
+            sys.exit(f"MISSING: no key at {pem}. Run: service_key.py install {target} <path-to-pem>, or keygen {target} --force for a new one")
+        source = pem
+    if not source.is_file():
+        sys.exit(f"MISSING: {source} not found")
+    if not pub.exists():
+        sys.exit(f"No public key for {target} ({pub}): pull the repo, or ask whoever made the key")
+    if public_of(source) != key_body(pub):
+        sys.exit(f"MISMATCH: {source} is not the key for {target}: it won't sign in. Ask for the right one, or keygen {target} --force")
+    if source.resolve() != pem.resolve():
+        pem.parent.mkdir(parents=True, exist_ok=True)
+        pem.write_bytes(source.read_bytes())
+    pem.chmod(0o600)
+    ignored = subprocess.run(["git", "-C", str(ROOT), "check-ignore", "-q", str(pem)]).returncode == 0
+    print(f"OK: {pem} matches {pub}{'' if ignored else '  WARNING: not gitignored'}")
+
+
 def connect(account: str, target: str) -> None:
     if not re.fullmatch(r"[A-Za-z0-9_.-]{3,255}", account):
         sys.exit("Not an account identifier")
     pem, _ = paths(target)
+    if not pem.exists():
+        sys.exit(f"MISSING: no key at {pem}. Run: service_key.py install {target} <path-to-pem>")
     print(f"snow sql --temporary-connection --account {account} --user {USER} --authenticator SNOWFLAKE_JWT \\\n"
           f"  --private-key-file {pem} -q \"SELECT CURRENT_USER(), CURRENT_ROLE()\"")
 
@@ -97,11 +132,14 @@ def main() -> None:
     k = sub.add_parser("keygen"); k.add_argument("target"); k.add_argument("--force", action="store_true")
     s = sub.add_parser("sql"); s.add_argument("pubfile", type=Path)
     c = sub.add_parser("connect"); c.add_argument("account"); c.add_argument("target")
+    i = sub.add_parser("install"); i.add_argument("target"); i.add_argument("source", type=Path, nargs="?")
     a = ap.parse_args()
     if a.cmd == "keygen":
         keygen(a.target, a.force)
     elif a.cmd == "sql":
         sys.stdout.write(sql(a.pubfile))
+    elif a.cmd == "install":
+        install(a.target, a.source)
     else:
         connect(a.account, a.target)
 

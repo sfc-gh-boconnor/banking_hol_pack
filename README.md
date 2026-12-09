@@ -153,7 +153,7 @@ Do this first, before you provision any account. The event login (`FACILITATOR`)
    python3 setup/tools/service_key.py connect SFSEHOL-<EVENT>_<ACCOUNT> <event-slug>   # prints the snow command
    ```
 
-`INSTALL.sql` never creates this user. The repo is public, so other people's installs must not get an admin that your key opens. To add the user to an account that's already provisioned, run `bash setup/00_service_user.sh <connection> <pubfile>`. To rotate the key, run `keygen <target> --force`, then provision or apply again. Teardown drops the user.
+`INSTALL.sql` never creates this user. The repo is public, so other people's installs must not get an admin that your key opens. On another laptop (for example a facilitator you gave the PEM to), clone the repo and run `python3 setup/tools/service_key.py install <event-slug> <path-to-pem>`. It checks the key matches the event and puts it in `.keys/<event-slug>/`. To add the user to an account that's already provisioned, run `bash setup/00_service_user.sh <connection> <pubfile>`. To rotate the key, run `keygen <target> --force`, then provision or apply again. Teardown drops the user.
 
 #### Provision
 

@@ -13,7 +13,7 @@ description: "Create the HOL_COCO_ADMIN key pair (private PEM kept locally and g
 
 | What | Where |
 |---|---|
-| Key tool | `setup/tools/service_key.py` (`keygen`, `sql`, `connect`) |
+| Key tool | `setup/tools/service_key.py` (`keygen`, `install`, `sql`, `connect`) |
 | Private key | `.keys/<event-slug>/hol_coco_admin.pem` or `.keys/local/hol_coco_admin.pem`: mode 600, gitignored (`.keys/`) |
 | Public key, event | `dataops-integration/service_keys/<event-slug>.pub`: committed, read by `configure_event_account.sh` |
 | Public key, local runs | `.keys/local/hol_coco_admin.pub`: read by `provision_account.sh` when no `--service-key` is given |
@@ -57,7 +57,22 @@ git push
 - **Already provisioned:** with the user's OK and a confirmed connection, run `bash setup/00_service_user.sh <connection> <pubfile>`. It is safe to re-run: `CREATE OR REPLACE` sets the current key.
 - **DataOps events:** existing accounts pick up a new key on their next Configure run (`hol_event.py rerun <slug>`, which also gives the event login a new password). Applying the key directly is quicker.
 
-### 5. Connect
+### 5. Find the key (always, before connecting)
+
+On any laptop other than the one that made the key (for example a facilitator you handed the PEM to), the key must be in `.keys/<event-slug>/hol_coco_admin.pem` in their clone of the repo. Check:
+
+```bash
+python3 setup/tools/service_key.py install <event-slug>
+```
+
+- **`OK`:** the key is in place and matches the event's public key. Go to step 6.
+- **`MISSING`:** ask with `ask_user_question` (header "Key"): "Where is the HOL_COCO_ADMIN key for <event-slug>?" Offer **I have the file (I'll give the path)**, **I don't have it: make a new key**, and **Cancel**.
+  - **The path:** run `python3 setup/tools/service_key.py install <event-slug> <path>`. It checks the key matches the event's public key, copies it into `.keys/<event-slug>/` with access for the owner only (gitignored), and leaves the original where it was. Suggest they delete any copy in Downloads or a chat once it's installed.
+  - **`MISMATCH`:** it's the wrong key (another event's, or an old one). Ask again, or offer a new key.
+  - **A new key:** say plainly that `keygen <event-slug> --force` replaces the key for **every account in the event**, and that whoever holds the old PEM loses access. Get a yes, then do steps 2, 3 and 4 (commit the new `.pub`, apply it to each account).
+- **No public key for the event:** pull the repo first (`git pull`). If it still isn't there, the event never had a key: step 2.
+
+### 6. Connect
 
 ```bash
 python3 setup/tools/service_key.py connect SFSEHOL-<EVENT>_<ACCOUNT> <event-slug>
@@ -65,10 +80,14 @@ python3 setup/tools/service_key.py connect SFSEHOL-<EVENT>_<ACCOUNT> <event-slug
 
 This prints a `snow sql --temporary-connection ... --authenticator SNOWFLAKE_JWT --private-key-file <pem>` command. Check that `CURRENT_ROLE()` is `ACCOUNTADMIN`. Use the same flags with `snow app deploy` (`--role HOL_ADMIN`) to redeploy the app.
 
-### 6. Rotate or remove
+### 7. Rotate or remove
 
 - **Rotate:** `keygen <target> --force`, commit the new `.pub` for an event, then step 4.
 - **Remove:** `DROP USER IF EXISTS HOL_COCO_ADMIN;` as ACCOUNTADMIN (teardown does this). For events, also delete `service_keys/<slug>.pub` and push.
+
+## Handing the key to a facilitator
+
+The PEM is a full ACCOUNTADMIN sign-in to every account in the event, so hand it over only to someone who should have that, and only through a private channel (a password manager share, not Slack or email). On their laptop: clone the repo, then follow step 5 with the path they saved it to. For people who only need their own access, `hol-instructor-key` gives each one a separate key instead, so one person leaving or one leak doesn't mean rotating everyone's key.
 
 ## If a private key leaks
 
@@ -77,6 +96,7 @@ Treat every account with that key as exposed. Run `keygen --force` and apply the
 ## Stopping points
 
 - Before writing keys: the target confirmed (step 1).
+- Before replacing an event's key with `--force`: the user agrees that the old PEM stops working for every account (step 5).
 - Before pushing: only the `.pub` staged and the secret scan clean (step 3).
 - Before applying to an account: the connection and account confirmed (step 4).
 

@@ -51,6 +51,22 @@ class ServiceKeyTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             sk.sql(bad)
 
+    def test_install_accepts_the_matching_key_and_refuses_another(self):
+        sk.keygen("test-event", force=False)
+        pem, _ = sk.paths("test-event")
+        given = self.tmp / "Downloads-key.pem"
+        given.write_bytes(pem.read_bytes())
+        pem.unlink()
+        with self.assertRaises(SystemExit):
+            sk.install("test-event", None)  # missing until installed
+        sk.install("test-event", given)
+        self.assertEqual(pem.read_bytes(), given.read_bytes())
+        self.assertEqual(oct(pem.stat().st_mode & 0o777), "0o600")
+        sk.keygen("local", force=False)
+        other, _ = sk.paths("local")
+        with self.assertRaises(SystemExit):
+            sk.install("test-event", other)  # a different event's key doesn't match
+
     def test_rejects_odd_targets_and_accounts(self):
         with self.assertRaises(SystemExit):
             sk.paths("../escape")
