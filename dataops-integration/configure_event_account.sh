@@ -5,8 +5,7 @@
 # login, MFA policy, lab install, grants, password, Workspace, instructions page.
 #
 # usage: configure_event_account.sh <snow-connection-name>
-# env (set by the DataOps project): EVENT_USER_NAME, EVENT_USER_FIRST_NAME,
-#   EVENT_USER_LAST_NAME, EVENT_USER_PASSWORD, EVENT_ATTENDEE_ROLE,
+# env (set by the DataOps project): EVENT_USER_PASSWORD, EVENT_ATTENDEE_ROLE,
 #   EVENT_WAREHOUSE, EVENT_DATABASE, EVENT_SLUG, HOL_LAB_MODE (SINGLE|MULTI),
 #   WORKSPACE_REPO_URL, WORKSPACE_NAME, HOL_OUTPUT_ENV (dotenv for the
 #   instructions page), HOL_EVENT_ADMIN_TOKEN[_B64]
@@ -14,7 +13,11 @@ set -euo pipefail
 
 CONN="${1:?usage: configure_event_account.sh <snow-connection-name>}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-EU="${EVENT_USER_NAME:-USER}"
+# The event login is owned here, not by the DataOps project (whose EVENT_USER_NAME
+# still says USER). Override with HOL_EVENT_LOGIN if ever needed.
+EU="${HOL_EVENT_LOGIN:-FACILITATOR}"
+EU_FIRST="${HOL_EVENT_LOGIN_FIRST:-Event}"
+EU_LAST="${HOL_EVENT_LOGIN_LAST:-Facilitator}"
 ROLE="${EVENT_ATTENDEE_ROLE:-ATTENDEE_ROLE}"
 WH="${EVENT_WAREHOUSE:-DEFAULT_WH}"
 DB="${EVENT_DATABASE:-DEFAULT_DATABASE}"
@@ -51,9 +54,9 @@ export "SNOWFLAKE_CONNECTIONS_$(echo "$CONN" | tr '[:lower:]-' '[:upper:]_')_WAR
 # IF NOT EXISTS: a rerun never recreates the user.
 sql "USE ROLE USERADMIN;
 CREATE USER IF NOT EXISTS \"$EU\" PASSWORD = '${EVENT_USER_PASSWORD:-$(python3 -c 'import secrets;print(secrets.token_urlsafe(24)+"aA1")')}'
-  LOGIN_NAME = \"$EU\" FIRST_NAME = '${EVENT_USER_FIRST_NAME:-Attendee}' LAST_NAME = '${EVENT_USER_LAST_NAME:-User}'
+  LOGIN_NAME = \"$EU\" FIRST_NAME = '${EU_FIRST}' LAST_NAME = '${EU_LAST}'
   MUST_CHANGE_PASSWORD = FALSE TYPE = PERSON;
-ALTER USER \"$EU\" SET FIRST_NAME = '${EVENT_USER_FIRST_NAME:-Attendee}' LAST_NAME = '${EVENT_USER_LAST_NAME:-User}';
+ALTER USER \"$EU\" SET FIRST_NAME = '${EU_FIRST}' LAST_NAME = '${EU_LAST}';
 USE ROLE SECURITYADMIN;
 GRANT ROLE $ROLE TO USER \"$EU\";
 USE ROLE USERADMIN;
@@ -126,7 +129,7 @@ sql "GRANT INHERITED CALLER USAGE ON ALL DATABASES IN ACCOUNT TO ROLE HOL_ADMIN;
 # ---- Outputs for the event instructions page ---------------------------------
 # The password now; the Lab Companion URL at the end, once its build is done
 touch "$OUT"
-sed -i.bak -e '/^LAB_COMPANION_URL=/d' -e '/^SNOWFLAKE_PASSWORD=/d' "$OUT" && rm -f "$OUT.bak"
+sed -i.bak -e '/^LAB_COMPANION_URL=/d' -e '/^SNOWFLAKE_PASSWORD=/d' -e '/^SNOWFLAKE_USER=/d' "$OUT" && rm -f "$OUT.bak"
 [ -s "$OUT" ] && [ "$(tail -c1 "$OUT")" != "" ] && echo >> "$OUT"
 
 # Random password on every run, shown on the instructions page, never echoed
@@ -141,6 +144,7 @@ if ! snow sql -c "$CONN" -q "ALTER USER \"$EU\" SET PASSWORD = '$PW' MUST_CHANGE
   echo "FAILED: could not set the attendee password"; grep -A4 "─ Error" "$LOG" | grep -v "$PW" | head -6; rm -f "$LOG"; exit 1
 fi
 rm -f "$LOG"
+echo "SNOWFLAKE_USER=$EU" >> "$OUT"
 echo "SNOWFLAKE_PASSWORD=$PW" >> "$OUT"
 echo "Attendee password set for $EU and exported to the instructions page"
 
