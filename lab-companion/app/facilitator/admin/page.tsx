@@ -1,5 +1,8 @@
+import Link from "next/link"
+import { ArrowLeft } from "lucide-react"
 import { PageHeader } from "@/components/page-header"
 import { EmptyState } from "@/components/empty-state"
+import { Button } from "@/components/ui/button"
 import { AdminPanel } from "@/components/lab/admin-panel"
 import { isLabAdmin } from "@/lib/lab-mode"
 
@@ -19,6 +22,7 @@ export default async function AdminPage() {
         eyebrow="Facilitator"
         title="Admin"
         description="Run the lab for one person or a room, add and manage attendees, choose your helpers and size the shared compute."
+        actions={<Button asChild variant="ghost" size="sm"><Link href="/facilitator"><ArrowLeft className="h-4 w-4" />Facilitator</Link></Button>}
       />
       <AdminPanel />
     </main>
