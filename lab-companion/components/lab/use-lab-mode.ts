@@ -19,6 +19,8 @@ export type LabModeInfo = {
   namespace: LabNamespace
   snowsightUrl: string | null
   appUrl: string | null
+  /** tinyurl.com link to appUrl (Admin > Short link): printed and typed links use it; QR codes keep appUrl */
+  shortUrl?: string | null
 }
 
 /** The lab mode and who's looking (shared by the gate, the attendee assist bar and the console). */

@@ -13,17 +13,19 @@ import { getLabFlavour } from "@/lib/hackathon"
 
 export const dynamic = "force-dynamic"
 
-/** Where attendees sign in (Snowsight for this account) and the Lab Companion's own URL, for the attendee list. */
-async function signInLinks(): Promise<{ snowsightUrl: string | null; appUrl: string | null }> {
+/** Where attendees sign in (Snowsight for this account), the Lab Companion's own URL and its short link. */
+async function signInLinks(): Promise<{ snowsightUrl: string | null; appUrl: string | null; shortUrl: string | null }> {
   try {
     const [row] = await querySnowflake(
       `SELECT LOWER(CURRENT_ORGANIZATION_NAME()) AS ORG, LOWER(CURRENT_ACCOUNT_NAME()) AS ACCT,
-              (SELECT MAX(VALUE) FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY = 'APP_URL') AS APP_URL`,
+              (SELECT MAX(VALUE) FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY = 'APP_URL') AS APP_URL,
+              (SELECT MAX(VALUE) FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY = 'SHORT_URL') AS SHORT_URL`,
     )
     const app = row?.APP_URL ? String(row.APP_URL) : null
-    return { snowsightUrl: row?.ORG ? `https://app.snowflake.com/${row.ORG}/${row.ACCT}/` : null, appUrl: app && !app.startsWith("http") ? `https://${app}` : app }
+    const short = row?.SHORT_URL && /^https:\/\/tinyurl\.com\/[A-Za-z0-9_-]+$/.test(String(row.SHORT_URL)) ? String(row.SHORT_URL) : null
+    return { snowsightUrl: row?.ORG ? `https://app.snowflake.com/${row.ORG}/${row.ACCT}/` : null, appUrl: app && !app.startsWith("http") ? `https://${app}` : app, shortUrl: short }
   } catch {
-    return { snowsightUrl: null, appUrl: null }
+    return { snowsightUrl: null, appUrl: null, shortUrl: null }
   }
 }
 /** Active attendees (0 when the table isn't there yet). */

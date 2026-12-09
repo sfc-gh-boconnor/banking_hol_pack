@@ -96,7 +96,7 @@ export function AttendeeImport({ onDone }: { onDone?: (created: number) => void 
   const parsed = useMemo(() => parseAttendees(text), [text])
   const info = useLabMode().data
   const snowsight = info?.snowsightUrl ?? ""
-  const app = info?.appUrl ?? (typeof window !== "undefined" ? window.location.origin : "")
+  const app = info?.shortUrl ?? info?.appUrl ?? (typeof window !== "undefined" ? window.location.origin : "")
 
   async function create() {
     setBusy(true); setError(null)

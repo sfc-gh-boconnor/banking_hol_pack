@@ -13,6 +13,7 @@ import { Progress } from "@/components/ui/progress"
 import { batches, runBatches } from "@/lib/spare-seats"
 import { AttendeeImport } from "@/components/lab/attendee-import"
 import { ComputeCard } from "@/components/lab/compute-card"
+import { ShortLinkCard } from "@/components/lab/short-link-card"
 import { ModeWizard } from "@/components/lab/lab-mode-gate"
 import { ProjectorQr, SeatCards, SpareSeats, WalkInDesk } from "@/components/lab/walk-in-desk"
 import { postJson, useLabMode } from "@/components/lab/use-lab-mode"
@@ -234,6 +235,8 @@ export function AdminPanel() {
 
       {mode.data?.mode === "MULTI" && <ComputeCard />}
 
+      <ShortLinkCard />
+
       {mode.data?.mode !== "MULTI" && attendees.some((a) => a.STATUS === "ACTIVE") && (
         <div className="flex flex-wrap items-center gap-3 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">
           <span className="flex-1">
@@ -412,7 +415,7 @@ export function AdminPanel() {
             {(() => {
               const a = secret && attendees.find((x) => x.USER_NAME === secret.user)
               return a?.EMAIL && secret ? (
-                <Button variant="outline" asChild><a href={welcomeMailto(a.EMAIL, { firstName: a.FIRST_NAME, username: secret.user, password: secret.password, snowsight: mode.data?.snowsightUrl ?? "", app: mode.data?.appUrl ?? "" })}><Mail className="h-4 w-4" />Email details</a></Button>
+                <Button variant="outline" asChild><a href={welcomeMailto(a.EMAIL, { firstName: a.FIRST_NAME, username: secret.user, password: secret.password, snowsight: mode.data?.snowsightUrl ?? "", app: mode.data?.shortUrl ?? mode.data?.appUrl ?? "" })}><Mail className="h-4 w-4" />Email details</a></Button>
               ) : null
             })()}
             <Button onClick={() => setSecret(null)}>Done</Button>

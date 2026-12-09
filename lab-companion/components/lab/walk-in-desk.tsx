@@ -33,7 +33,8 @@ export function WalkInDesk({ onAdded }: { onAdded: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const [card, setCard] = useState<Result | null>(null)
   const snowsight = info?.snowsightUrl ?? ""
-  const app = info?.appUrl ?? (typeof window !== "undefined" ? window.location.origin : "")
+  // the printed and typed link: the short link when there is one (Admin > Short link)
+  const app = info?.shortUrl ?? info?.appUrl ?? (typeof window !== "undefined" ? window.location.origin : "")
 
   function close() { setOpen(false); setForm(EMPTY); setCard(null); setError(null) }
 
@@ -91,7 +92,7 @@ export function WalkInDesk({ onAdded }: { onAdded: () => void }) {
                 {snowsight && <div className="rounded-lg bg-white p-3"><QRCodeSVG value={snowsight} size={200} marginSize={1} /></div>}
                 <dl className="w-full space-y-2 text-sm">
                   <div><dt className="text-xs text-muted-foreground">User name</dt><dd className="font-mono text-base">{card.username}</dd></div>
-                  <div><dt className="text-xs text-muted-foreground">One-time password</dt><dd className="font-mono text-base">{card.password}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Password</dt><dd className="font-mono text-base">{card.password}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Sign in at</dt><dd className="break-all font-mono text-xs">{snowsight}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Then open the Lab Companion</dt><dd className="break-all font-mono text-xs">{app}</dd></div>
                 </dl>
@@ -206,7 +207,9 @@ export function SpareSeats({ existing, onAdded }: { existing: string[]; onAdded:
  */
 export function SeatCards({ cards, error, onClose }: { cards: Result[]; error?: string | null; onClose: () => void }) {
   const info = useLabMode().data
+  // the QR code goes straight to the app; the printed link is the short one when there is one
   const target = info?.appUrl ?? info?.snowsightUrl ?? ""
+  const printed = info?.shortUrl ?? target
   const qr = useRef<HTMLDivElement>(null)
   const [pdfBusy, setPdfBusy] = useState(false)
   const stamp = new Date().toISOString().slice(0, 10)
@@ -215,7 +218,7 @@ export function SeatCards({ cards, error, onClose }: { cards: Result[]; error?: 
     setPdfBusy(true)
     try {
       const png = qr.current?.querySelector("canvas")?.toDataURL("image/png") ?? null
-      downloadFile(`lab-seat-cards-${stamp}.pdf`, await seatCardsPdf(cards, target, png), "application/pdf")
+      downloadFile(`lab-seat-cards-${stamp}.pdf`, await seatCardsPdf(cards, printed, png), "application/pdf")
     } finally {
       setPdfBusy(false)
     }
@@ -230,7 +233,7 @@ export function SeatCards({ cards, error, onClose }: { cards: Result[]; error?: 
       <div className="mb-4 flex flex-wrap items-center gap-3 print:hidden">
         <p className="flex-1 text-sm"><span className="font-semibold">Save these now: {cards.length} seat{cards.length === 1 ? "" : "s"}.</span> The passwords are shown once and not stored anywhere.</p>
         <Button onClick={pdf} disabled={pdfBusy}><FileText className="h-4 w-4" />{pdfBusy ? "Making PDF..." : "Download PDF"}</Button>
-        <Button variant="outline" onClick={() => downloadFile(`lab-seats-${stamp}.csv`, seatsCsv(cards, info?.snowsightUrl ?? "", target), "text/csv")}><Download className="h-4 w-4" />Download CSV</Button>
+        <Button variant="outline" onClick={() => downloadFile(`lab-seats-${stamp}.csv`, seatsCsv(cards, info?.snowsightUrl ?? "", printed), "text/csv")}><Download className="h-4 w-4" />Download CSV</Button>
         <Button variant="outline" onClick={() => window.print()}><Printer className="h-4 w-4" />Print cards</Button>
         <Button variant="ghost" onClick={onClose}>Done</Button>
       </div>
@@ -244,7 +247,7 @@ export function SeatCards({ cards, error, onClose }: { cards: Result[]; error?: 
               <div><span className="text-xs text-muted-foreground">User name </span><span className="font-mono">{c.username}</span></div>
               <div><span className="text-xs text-muted-foreground">Password </span><span className="font-mono">{c.password}</span></div>
               {CARD_STEPS.map((s) => <p key={s} className="text-xs text-muted-foreground">{s}</p>)}
-              <p className="break-all font-mono text-[10px] text-muted-foreground">{target}</p>
+              <p className="break-all font-mono text-[10px] text-muted-foreground">{printed}</p>
             </div>
           </div>
         ))}
@@ -261,6 +264,7 @@ export function ProjectorQr() {
   const info = useLabMode().data
   const [open, setOpen] = useState(false)
   const target = info?.appUrl ?? info?.snowsightUrl ?? ""
+  const printed = info?.shortUrl ?? target
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false)
@@ -284,7 +288,7 @@ export function ProjectorQr() {
               <li>For MFA, choose <b>Authenticator app</b> and scan its code with your phone</li>
             </ol>
             <p className="text-lg text-muted-foreground">No card? Ask a helper for a spare seat.</p>
-            <p className="break-all font-mono text-xl font-semibold">{target.replace(/^https:\/\//, "")}</p>
+            <p className="break-all font-mono text-xl font-semibold">{printed.replace(/^https:\/\//, "")}</p>
             <p className="text-base text-muted-foreground">Sign in on the laptop, not your phone. Skip passkeys: a passkey saved on your phone is awkward to use from the laptop.</p>
           </div>
         </div>
