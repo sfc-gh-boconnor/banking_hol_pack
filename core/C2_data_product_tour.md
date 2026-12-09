@@ -43,7 +43,7 @@ flowchart LR
     L6_3["<b>Apps and reports</b><br/>DA0, DA3, APP0, APP1, APP2"]
   end
   L1 --> L2 --> L3 --> L4 --> L5 --> L6
-  GOV["<b>Govern, across every step</b><br/>GOV1, GOV2, GOV3, GOV4, GOV5"]
+  GOV["<b>Govern, across every step</b><br/>GOV1, GOV2, GOV3, GOV4, GOV5, GOV6"]
   GOV -.- L1
   GOV -.- L2
   GOV -.- L3

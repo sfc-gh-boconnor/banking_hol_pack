@@ -164,6 +164,10 @@
         "why": "One trusted definition of a client's payments health that anyone can question in plain English."
       },
       {
+        "code": "GOV6",
+        "why": "Agree what 'client' and 'payment success rate' mean once, and link them to the semantic view that calculates them."
+      },
+      {
         "code": "OPS1",
         "why": "A client 360 agent relationship managers can ask about their own clients."
       },
@@ -221,6 +225,10 @@
       {
         "code": "GOV3",
         "why": "Govern every AI client and model through one gateway."
+      },
+      {
+        "code": "GOV6",
+        "why": "Give every agent the same approved meaning for each business term, with an owner, instead of letting each one guess."
       }
     ],
     "demo": {
@@ -313,6 +321,10 @@
       {
         "code": "DA5",
         "why": "Value at risk and next best offers by segment: check what vulnerable customers are offered is fair value."
+      },
+      {
+        "code": "GOV6",
+        "why": "Agree one approved meaning of a vulnerable customer, so every report and agent counts the same people."
       },
       {
         "code": "GOV5",

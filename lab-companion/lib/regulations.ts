@@ -40,9 +40,10 @@ export const REGULATIONS: Regulation[] = [
       "Every call and complaint read by AI SQL for sentiment, themes and signs of vulnerability",
       "Vulnerable customers counted before a branch decision, not after",
       "Outcomes monitored from the same governed data the business runs on",
+      "One approved meaning of a vulnerable customer, so every report and agent counts the same people",
     ],
     demo: [{ tour: "retail", stop: "voice", label: "What customers are telling us" }, { tour: "retail", stop: "branches", label: "Branch catchments" }, { tour: "corporate", stop: "feedback", label: "What clients say" }],
-    modules: ["DA1", "DA3", "AI4"],
+    modules: ["DA1", "DA3", "AI4", "GOV6"],
   },
   {
     id: "app-scams", name: "APP scam reimbursement", regulator: "Payment Systems Regulator (PS23/3, PS23/4)",

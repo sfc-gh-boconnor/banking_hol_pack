@@ -20,6 +20,7 @@
       "DA0",
       "DA1",
       "DA2",
+      "GOV6",
       "DA3",
       "DA4",
       "DA5",
@@ -56,6 +57,7 @@
       "C1",
       "DA2",
       "AI1",
+      "GOV6",
       "AI3",
       "AI2",
       "AI4",
@@ -72,7 +74,7 @@
     ]
   },
   "Governance": {
-    "blurb": "Data and AI governance: classify, tag, mask and filter PII, prove lineage and who accessed what, then govern every AI client through one gateway.",
+    "blurb": "Data and AI governance: classify, tag, mask and filter PII, prove lineage and who accessed what, agree one business vocabulary with Business Ontology, then govern every AI client through one gateway.",
     "modules": [
       "C0",
       "C1",
@@ -81,6 +83,7 @@
       "GOV3",
       "GOV4",
       "GOV5",
+      "GOV6",
       "AI3"
     ]
   }

@@ -11,7 +11,8 @@
     "label": "Client 360 semantic view",
     "detail": "the analytics layer if it is missing, plus SV_CLIENT_360 (about 1 minute)",
     "modules": [
-      "DA2"
+      "DA2",
+      "GOV6"
     ]
   },
   "ds1_model": {

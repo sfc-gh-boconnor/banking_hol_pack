@@ -30,6 +30,11 @@ const rows = (fqn: string, min = 1) =>
 const show = (showSql: string, what: string) =>
   `${showSql} ->> SELECT COUNT(*) > 0 AS OK, IFF(COUNT(*) > 0, '${what} found', '${what} not found') AS DETAIL FROM $1`
 
+// GOV6: each attendee's Business Ontology Domain is "Retail Bank <USER>". The ontology functions
+// need constant names, so read the summary and pick out the caller's own Domain.
+const ONTOLOGY_DOMAIN = `FROM (SELECT PARSE_JSON(SYSTEM$GET_ONTOLOGY_SUMMARY()) AS S) X, LATERAL FLATTEN(INPUT => X.S:domains) D
+        WHERE D.VALUE:name::VARCHAR = 'Retail Bank ' || REGEXP_REPLACE(UPPER(CURRENT_USER()), '[^A-Z0-9_]', '_')`
+
 export const CHECKS: Record<string, Check[]> = {
   C0: [
     {
@@ -759,6 +764,56 @@ export const CHECKS: Record<string, Check[]> = {
       hint: "Run the gateway_calls cell in gov3_ai_gateway (it needs HOL_NOTEBOOK_ACCESS_INTEGRATION in the notebook settings).",
     },
   ],
+  GOV6: [
+    {
+      id: "gov6_domain",
+      label: "Your Retail Bank Business Ontology Domain exists",
+      sql: `SELECT COUNT(*) = 1 AS OK, COALESCE(MAX(D.VALUE:name::VARCHAR || ' (' || D.VALUE:termCount || ' approved, ' || D.VALUE:draftCount || ' drafts)'), 'no Domain named Retail Bank ' || CURRENT_USER() || ' yet') AS DETAIL
+        ${ONTOLOGY_DOMAIN}`,
+      hint: "Paste the create-a-Domain prompt. The name is 'Retail Bank ' and your user name in capitals, with anything that isn't a letter, digit or underscore replaced by an underscore. If it says you can't create a Domain, Business Ontology isn't enabled for your role.",
+      asCaller: true,
+    },
+    {
+      id: "gov6_terms",
+      label: "Seven definitions are approved: three entities, a term, a dimension and two metrics",
+      sql: `SELECT COALESCE(MAX(D.VALUE:termsByKind:ENTITY::INT) >= 3 AND MAX(D.VALUE:termsByKind:TERM::INT) >= 1 AND MAX(D.VALUE:termsByKind:DIMENSION::INT) >= 1 AND MAX(D.VALUE:termsByKind:METRIC::INT) >= 2, FALSE) AS OK,
+               COALESCE(MAX(D.VALUE:termCount || ' approved, ' || D.VALUE:draftCount || ' still drafts'), 'no Domain yet') AS DETAIL
+        ${ONTOLOGY_DOMAIN}`,
+      hint: "Run the draft prompt, then the approve prompt. Drafts don't count until they are approved.",
+      asCaller: true,
+    },
+    {
+      id: "gov6_relationships",
+      label: "Five relationships between the definitions are approved",
+      sql: `SELECT COALESCE(MAX(D.VALUE:relationshipCount::INT) >= 5, FALSE) AS OK,
+               COALESCE(MAX(D.VALUE:relationshipCount || ' approved relationships'), 'no Domain yet') AS DETAIL
+        ${ONTOLOGY_DOMAIN}`,
+      hint: "Paste the relationships prompt. It drafts the five relationships and approves them.",
+      asCaller: true,
+    },
+    {
+      id: "gov6_linked",
+      label: "The definitions are linked to your tables and to SV_CLIENT_360",
+      sql: `WITH G AS (SELECT PARSE_JSON(SYSTEM$GET_ONTOLOGY_GRAPH()) AS G),
+             T AS (SELECT X.VALUE:termId::VARCHAR AS ID FROM G, LATERAL FLATTEN(INPUT => G.G:terms) X
+                   WHERE X.VALUE:domain::VARCHAR = 'Retail Bank ' || REGEXP_REPLACE(UPPER(CURRENT_USER()), '[^A-Z0-9_]', '_')),
+             A AS (SELECT X.VALUE:fqn::VARCHAR AS FQN FROM G, LATERAL FLATTEN(INPUT => G.G:associations) X WHERE X.VALUE:termId::VARCHAR IN (SELECT ID FROM T))
+        SELECT COUNT(*) >= 7 AND COUNT_IF(FQN ILIKE '%.RB_CUSTOMERS') >= 1 AND COUNT_IF(FQN ILIKE '%.SV_CLIENT_360') >= 1 AS OK,
+               COALESCE(COUNT(*) || ' links, ' || COUNT_IF(FQN ILIKE '%.SV_CLIENT_360') || ' to SV_CLIENT_360', 'no links yet') AS DETAIL FROM A`,
+      hint: "Paste the link prompt. It needs the approved definitions first, and SV_CLIENT_360 from DA2.",
+      asCaller: true,
+    },
+    {
+      id: "gov6_asked",
+      label: "You asked questions through the approved definitions",
+      sql: `SELECT COUNT_IF(QUERY_TEXT ILIKE '%SYSTEM$GET_ONTOLOGY%') > 0 AND COUNT_IF(QUERY_TEXT ILIKE '%RB_CUSTOMERS%' AND QUERY_TEXT ILIKE '%CHURNED%') > 0 AS OK,
+               COUNT_IF(QUERY_TEXT ILIKE '%SYSTEM$GET_ONTOLOGY%') || ' ontology reads and ' || COUNT_IF(QUERY_TEXT ILIKE '%RB_CUSTOMERS%' AND QUERY_TEXT ILIKE '%CHURNED%') || ' attrition queries in your recent history' AS DETAIL
+        FROM TABLE(BANKING_HOL.INFORMATION_SCHEMA.QUERY_HISTORY_BY_USER(USER_NAME => ?, RESULT_LIMIT => 1000))
+        WHERE EXECUTION_STATUS = 'SUCCESS' AND START_TIME > DATEADD('day', -2, CURRENT_TIMESTAMP())`,
+      hint: "Paste the ask-a-question prompt and press Allow on each Run this command? card, so Cortex Code reads your definitions and queries RB_CUSTOMERS.",
+      byUser: true,
+    },
+  ],
 }
 
 export const ALL_CHECK_IDS = Object.values(CHECKS).flat().map((c) => c.id)
@@ -923,4 +978,5 @@ export const PREREQS: Record<string, Check[]> = {
   DE3: [pre.realtime, pre.notebookAccess, pre.postgres],
   DE4: [pre.sparkLab],
   GOV3: [pre.gateway, pre.notebookAccess],
+  GOV6: [pre.svClient360],
 }

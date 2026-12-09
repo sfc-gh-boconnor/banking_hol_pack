@@ -3699,6 +3699,149 @@
    "track": "Governance",
    "sqlPath": "vignettes/gov5_protect_at_scale/gov5.sql",
    "sql": "-- =====================================================\n-- GOV5: Protect personal data at scale (solution / catch-up)\n-- One masking policy per data type, attached to the PERSONAL_DATA tag from GOV4, so\n-- every tagged column is protected by role: owner sees all, builder sees banded\n-- values, everyone else sees nothing. Run as HOL_PARTICIPANT after GOV4.\n-- =====================================================\nUSE ROLE HOL_PARTICIPANT;\nUSE WAREHOUSE BANKING_WH;\nUSE SCHEMA BANKING_HOL.GOVERNANCE;\n\n-- 1. One policy per data type, driven by the tag value\nCREATE OR REPLACE MASKING POLICY MASK_PD_STRING AS (VAL VARCHAR) RETURNS VARCHAR ->\n  CASE\n    WHEN CURRENT_ROLE() = 'HOL_ADMIN' THEN VAL\n    WHEN CURRENT_ROLE() = 'HOL_PARTICIPANT' THEN\n      CASE SYSTEM$GET_TAG_ON_CURRENT_COLUMN('BANKING_HOL.GOVERNANCE.PERSONAL_DATA')\n        WHEN 'FINANCIAL_CRIME' THEN '[restricted]'\n        WHEN 'IDENTITY' THEN LEFT(VAL, 1) || '****'\n        WHEN 'CONTACT'  THEN LEFT(VAL, 3) || '****'\n        ELSE VAL\n      END\n    ELSE '****'\n  END;\n\nCREATE OR REPLACE MASKING POLICY MASK_PD_NUMBER AS (VAL NUMBER) RETURNS NUMBER ->\n  CASE\n    WHEN CURRENT_ROLE() = 'HOL_ADMIN' THEN VAL\n    WHEN CURRENT_ROLE() = 'HOL_PARTICIPANT' THEN\n      CASE WHEN ABS(VAL) >= 10000 THEN ROUND(VAL, -3) WHEN ABS(VAL) >= 100 THEN ROUND(VAL, -1) ELSE ROUND(VAL, 0) END\n    ELSE NULL\n  END;\n\nCREATE OR REPLACE MASKING POLICY MASK_PD_DATE AS (VAL DATE) RETURNS DATE ->\n  CASE\n    WHEN CURRENT_ROLE() = 'HOL_ADMIN' THEN VAL\n    WHEN CURRENT_ROLE() = 'HOL_PARTICIPANT' THEN DATE_TRUNC('YEAR', VAL)\n    ELSE NULL\n  END;\n\n-- 2. Attach them to the tag: every tagged column, now and in future\nALTER TAG PERSONAL_DATA SET MASKING POLICY MASK_PD_STRING;\nALTER TAG PERSONAL_DATA SET MASKING POLICY MASK_PD_NUMBER;\nALTER TAG PERSONAL_DATA SET MASKING POLICY MASK_PD_DATE;\n\n-- 3. Let the restricted role read the tables (it sees masked values only)\nGRANT SELECT ON ALL TABLES IN SCHEMA BANKING_HOL.GOVERNANCE TO ROLE HOL_RESTRICTED;\n\n-- 4. Prove the coverage: every tagged column and the policy that protects it\nCREATE OR REPLACE VIEW MASKING_COVERAGE AS\nWITH TAGGED AS (\n  SELECT OBJECT_NAME AS TABLE_NAME, COLUMN_NAME, TAG_VALUE FROM TABLE(BANKING_HOL.INFORMATION_SCHEMA.TAG_REFERENCES_ALL_COLUMNS('BANKING_HOL.GOVERNANCE.RB_CUSTOMERS', 'table')) WHERE TAG_NAME = 'PERSONAL_DATA'\n  UNION ALL SELECT OBJECT_NAME, COLUMN_NAME, TAG_VALUE FROM TABLE(BANKING_HOL.INFORMATION_SCHEMA.TAG_REFERENCES_ALL_COLUMNS('BANKING_HOL.GOVERNANCE.RB_ACCOUNTS', 'table')) WHERE TAG_NAME = 'PERSONAL_DATA'\n  UNION ALL SELECT OBJECT_NAME, COLUMN_NAME, TAG_VALUE FROM TABLE(BANKING_HOL.INFORMATION_SCHEMA.TAG_REFERENCES_ALL_COLUMNS('BANKING_HOL.GOVERNANCE.RB_TRANSACTIONS', 'table')) WHERE TAG_NAME = 'PERSONAL_DATA'\n  UNION ALL SELECT OBJECT_NAME, COLUMN_NAME, TAG_VALUE FROM TABLE(BANKING_HOL.INFORMATION_SCHEMA.TAG_REFERENCES_ALL_COLUMNS('BANKING_HOL.GOVERNANCE.RB_CALL_TRANSCRIPTS', 'table')) WHERE TAG_NAME = 'PERSONAL_DATA'\n  UNION ALL SELECT OBJECT_NAME, COLUMN_NAME, TAG_VALUE FROM TABLE(BANKING_HOL.INFORMATION_SCHEMA.TAG_REFERENCES_ALL_COLUMNS('BANKING_HOL.GOVERNANCE.RB_COMPLAINTS', 'table')) WHERE TAG_NAME = 'PERSONAL_DATA'\n  UNION ALL SELECT OBJECT_NAME, COLUMN_NAME, TAG_VALUE FROM TABLE(BANKING_HOL.INFORMATION_SCHEMA.TAG_REFERENCES_ALL_COLUMNS('BANKING_HOL.GOVERNANCE.RB_EMAILS', 'table')) WHERE TAG_NAME = 'PERSONAL_DATA'\n  UNION ALL SELECT OBJECT_NAME, COLUMN_NAME, TAG_VALUE FROM TABLE(BANKING_HOL.INFORMATION_SCHEMA.TAG_REFERENCES_ALL_COLUMNS('BANKING_HOL.GOVERNANCE.RB_FRAUD_CASES', 'table')) WHERE TAG_NAME = 'PERSONAL_DATA'\n  UNION ALL SELECT OBJECT_NAME, COLUMN_NAME, TAG_VALUE FROM TABLE(BANKING_HOL.INFORMATION_SCHEMA.TAG_REFERENCES_ALL_COLUMNS('BANKING_HOL.GOVERNANCE.RB_SAR_NARRATIVES', 'table')) WHERE TAG_NAME = 'PERSONAL_DATA'\n),\nPOLICIES AS (\n  SELECT 'RB_CUSTOMERS' AS TABLE_NAME, REF_COLUMN_NAME AS COLUMN_NAME, POLICY_NAME FROM TABLE(BANKING_HOL.INFORMATION_SCHEMA.POLICY_REFERENCES(REF_ENTITY_NAME => 'BANKING_HOL.GOVERNANCE.RB_CUSTOMERS', REF_ENTITY_DOMAIN => 'TABLE')) WHERE POLICY_KIND = 'MASKING_POLICY'\n  UNION ALL SELECT 'RB_ACCOUNTS', REF_COLUMN_NAME, POLICY_NAME FROM TABLE(BANKING_HOL.INFORMATION_SCHEMA.POLICY_REFERENCES(REF_ENTITY_NAME => 'BANKING_HOL.GOVERNANCE.RB_ACCOUNTS', REF_ENTITY_DOMAIN => 'TABLE')) WHERE POLICY_KIND = 'MASKING_POLICY'\n  UNION ALL SELECT 'RB_TRANSACTIONS', REF_COLUMN_NAME, POLICY_NAME FROM TABLE(BANKING_HOL.INFORMATION_SCHEMA.POLICY_REFERENCES(REF_ENTITY_NAME => 'BANKING_HOL.GOVERNANCE.RB_TRANSACTIONS', REF_ENTITY_DOMAIN => 'TABLE')) WHERE POLICY_KIND = 'MASKING_POLICY'\n  UNION ALL SELECT 'RB_CALL_TRANSCRIPTS', REF_COLUMN_NAME, POLICY_NAME FROM TABLE(BANKING_HOL.INFORMATION_SCHEMA.POLICY_REFERENCES(REF_ENTITY_NAME => 'BANKING_HOL.GOVERNANCE.RB_CALL_TRANSCRIPTS', REF_ENTITY_DOMAIN => 'TABLE')) WHERE POLICY_KIND = 'MASKING_POLICY'\n  UNION ALL SELECT 'RB_COMPLAINTS', REF_COLUMN_NAME, POLICY_NAME FROM TABLE(BANKING_HOL.INFORMATION_SCHEMA.POLICY_REFERENCES(REF_ENTITY_NAME => 'BANKING_HOL.GOVERNANCE.RB_COMPLAINTS', REF_ENTITY_DOMAIN => 'TABLE')) WHERE POLICY_KIND = 'MASKING_POLICY'\n  UNION ALL SELECT 'RB_EMAILS', REF_COLUMN_NAME, POLICY_NAME FROM TABLE(BANKING_HOL.INFORMATION_SCHEMA.POLICY_REFERENCES(REF_ENTITY_NAME => 'BANKING_HOL.GOVERNANCE.RB_EMAILS', REF_ENTITY_DOMAIN => 'TABLE')) WHERE POLICY_KIND = 'MASKING_POLICY'\n  UNION ALL SELECT 'RB_FRAUD_CASES', REF_COLUMN_NAME, POLICY_NAME FROM TABLE(BANKING_HOL.INFORMATION_SCHEMA.POLICY_REFERENCES(REF_ENTITY_NAME => 'BANKING_HOL.GOVERNANCE.RB_FRAUD_CASES', REF_ENTITY_DOMAIN => 'TABLE')) WHERE POLICY_KIND = 'MASKING_POLICY'\n  UNION ALL SELECT 'RB_SAR_NARRATIVES', REF_COLUMN_NAME, POLICY_NAME FROM TABLE(BANKING_HOL.INFORMATION_SCHEMA.POLICY_REFERENCES(REF_ENTITY_NAME => 'BANKING_HOL.GOVERNANCE.RB_SAR_NARRATIVES', REF_ENTITY_DOMAIN => 'TABLE')) WHERE POLICY_KIND = 'MASKING_POLICY'\n)\nSELECT T.TABLE_NAME, T.COLUMN_NAME, T.TAG_VALUE, P.POLICY_NAME, IFF(P.POLICY_NAME IS NULL, 'GAP', 'PROTECTED') AS STATUS\nFROM TAGGED T LEFT JOIN POLICIES P ON P.TABLE_NAME = T.TABLE_NAME AND P.COLUMN_NAME = T.COLUMN_NAME;\n\n-- 5. A new personal column: tag it and it is protected at once\nALTER TABLE RB_CUSTOMERS MODIFY COLUMN TOTAL_DEBT_GBP SET TAG PERSONAL_DATA = 'FINANCIAL';\n\n-- 6. A protected data product that carries the policies to anyone who reads it\nCREATE OR REPLACE VIEW CUSTOMER_PROTECTED AS\nSELECT C.CUSTOMER_ID, C.FIRST_NAME, C.LAST_NAME, C.DATE_OF_BIRTH, C.POSTCODE, C.ANNUAL_INCOME_GBP, C.CREDIT_SCORE, A.PRODUCT, A.BALANCE_GBP\nFROM RB_CUSTOMERS C JOIN RB_ACCOUNTS A ON A.CUSTOMER_ID = C.CUSTOMER_ID;\nGRANT SELECT ON VIEW CUSTOMER_PROTECTED TO ROLE HOL_RESTRICTED;\n"
+  },
+  {
+   "code": "GOV6",
+   "title": "Agree what the bank means with Business Ontology",
+   "persona": "Governance / Data owner",
+   "minutes": 50,
+   "prerequisites": "DA2 (`SV_CLIENT_360`), or press **Fast-forward** on this page, which runs `setup/catchup/client_360.sql`",
+   "optional": "Business Ontology is in preview and is switched on per account. If step 3 says you can't create a Domain, skip this module and ask your facilitator to enable it",
+   "question": "Ask three teams for last month's payment success rate, or how many of our customers are vulnerable, and you get three answers. Every agent and report we build inherits that confusion. Can we agree each term once, say which data implements it and make every agent use the approved meaning?",
+   "build": [
+    "A Business Ontology Domain, `Retail Bank <YOUR USER>`, that holds your bank's agreed vocabulary",
+    "Seven approved definitions: three entities, one term, one dimension and two metrics, each with synonyms and a plain-English rule",
+    "Five relationships between them, and links from each definition to the table, column or semantic view that implements it",
+    "A proposed change to a definition that is held for approval, then turned down, so the approved meaning never moves"
+   ],
+   "steps": [
+    {
+     "title": "Check the semantic view is in place",
+     "body": "Business Ontology links definitions to the objects that calculate them, so `SV_CLIENT_360` from DA2 needs to exist first.\n1. In the Lab Companion, find the **Fast-forward** card on this module page.\n2. Press **Fast-forward** if you didn't do DA2.\n3. Wait for the green tick, then press **Check prerequisites**.",
+     "where": "this page",
+     "prompt": "",
+     "sql": "",
+     "expect": "the prerequisite shows a green tick for `SV_CLIENT_360`.",
+     "checkId": "",
+     "pasteInto": ""
+    },
+    {
+     "title": "See the bank disagree with itself",
+     "body": "Before you agree any definitions, see why they are needed. This prompt asks the same two questions of two different sources.",
+     "where": "the Cortex Code sidebar",
+     "prompt": "Using role HOL_PARTICIPANT and warehouse BANKING_WH, run read-only queries and return one table with the columns question, source and value. Don't ask me which sources to use. (1) Payment success rate as a percentage: first from semantic view BANKING_HOL.ANALYTICS.SV_CLIENT_360 using metric payments.success_rate_pct, then from semantic view BANKING_HOL.AUDIT_PACK.SV_PAYMENTS_AUDIT using metric success_rate. (2) Vulnerable customers in BANKING_HOL.RAW_DATA.RB_CUSTOMERS: first the count where VULNERABLE_FLAG is true, then the count where DIGITAL_ACTIVE is false, which is how another team might count them. Then explain in two sentences why a bank can end up with two answers to the same question.",
+     "sql": "",
+     "expect": "two payment success rates that disagree (95.9 and 99.1 per cent) and two vulnerable-customer counts that disagree (3,646 and 5,665). Both teams used real data and neither is wrong by its own rule. The rules are different, and nobody has said which one the bank means.",
+     "checkId": "",
+     "pasteInto": ""
+    },
+    {
+     "title": "Create your bank's home for definitions",
+     "body": "Everyone on the lab shares one role, so your Domain name includes your user name to keep yours apart. A Domain is the owned, governed container for one area of business vocabulary.\n**Important:** if the answer says you can't create a Domain, Business Ontology isn't switched on for this account or your role. Ask your facilitator, or skip this module.",
+     "where": "the Cortex Code sidebar",
+     "prompt": "Using the Snowflake Business Ontology SYSTEM$ functions, create a Domain named \"Retail Bank \" followed by my Snowflake user name in capitals, with every character that is not a letter, a digit or an underscore replaced by an underscore (for example Retail Bank BECKY_OCONNOR). Use the description \"Agreed vocabulary for our retail and corporate bank: who our customers are, which of them are vulnerable and how we measure payments and attrition.\" Then read the Domain back and show me its name and ID. Don't ask me any questions.",
+     "sql": "",
+     "expect": "a Domain named `Retail Bank` followed by your user name.",
+     "checkId": "gov6_domain",
+     "pasteInto": ""
+    },
+    {
+     "title": "Draft the bank's key definitions",
+     "body": "A new definition starts as a draft. It isn't served to any agent until someone with authority approves it. That gap is the control.\n**Tip:** the definitions answer the disagreement in step 2 in plain words. \"Vulnerable Customer\" is the register, not everyone who is offline, and \"Payment Success Rate\" counts only COMPLETED payments.",
+     "where": "the Cortex Code sidebar",
+     "prompt": "In my \"Retail Bank\" Business Ontology Domain, draft these seven nodes with SYSTEM$DRAFT_ONTOLOGY_TERM, using sourceType MANUAL. Don't approve them. Don't ask me any questions.\n1. Retail Customer, kind ENTITY, synonyms Customer, Personal customer, Account holder. Definition: An individual who holds at least one personal account with the bank, recorded in BANKING_HOL.RAW_DATA.RB_CUSTOMERS. A corporate client is not a retail customer.\n2. Corporate Client, kind ENTITY, synonyms Client, Business customer. Definition: A business that banks with us and is looked after by a relationship manager, recorded as a client in semantic view BANKING_HOL.ANALYTICS.SV_CLIENT_360.\n3. Payment, kind ENTITY, synonyms Corporate payment. Definition: A single instruction to move money from a corporate client's account through a payment scheme. Its status is COMPLETED, PENDING, FAILED or RETURNED.\n4. Vulnerable Customer, kind TERM, synonyms Customer in vulnerable circumstances, Vulnerable client. Definition: A retail customer who, because of their personal circumstances, is especially likely to be harmed. The bank's register is RB_CUSTOMERS.VULNERABLE_FLAG: customers aged 75 or over, long-term sick, or low-income lone parents, plus others colleagues have identified. Not being digitally active does not by itself make a customer vulnerable.\n5. Customer Segment, kind DIMENSION, synonyms Segment, Customer group. Definition: How the bank groups retail customers: YOUNG_ADULT (under 25), MASS_AFFLUENT (income of 50,000 pounds or more), PREMIER (income of 100,000 pounds or more) and MASS (everyone else). It is not the same as a customer value segment.\n6. Attrition Rate, kind METRIC, synonyms Churn rate, Customer attrition. Definition: The share of retail customers who closed their relationship with the bank in the last 12 months. Formula COUNT_IF(churned) / COUNT(*), formulaSource BANKING_HOL.RAW_DATA.RB_CUSTOMERS. The 3-month probability from the attrition model is a different measure and must not be called Attrition Rate.\n7. Payment Success Rate, kind METRIC, synonyms Success rate, Payment completion rate. Definition: The share of corporate payments that reached COMPLETED. Payments that are PENDING or RETURNED are not successes. Formula COUNT_IF(status = 'COMPLETED') / COUNT(*), formulaSource BANKING_HOL.RAW_DATA.PAYMENTS.\nThen list the seven drafts with their kind and state.",
+     "sql": "",
+     "expect": "seven drafts, each in state DRAFT. Nothing is live yet.",
+     "checkId": "",
+     "pasteInto": ""
+    },
+    {
+     "title": "Approve them as the data owner",
+     "body": "Approval is a separate decision from drafting. In a real bank the person who approves is the accountable owner, not the person who typed the draft.",
+     "where": "the Cortex Code sidebar",
+     "prompt": "Approve the seven drafted nodes in my \"Retail Bank\" Business Ontology Domain, using their IDs, then read the Domain back and list every node with its kind and status. Don't ask me any questions.",
+     "sql": "",
+     "expect": "seven nodes with status ACTIVE: three ENTITY, one TERM, one DIMENSION and two METRIC.",
+     "checkId": "gov6_terms",
+     "pasteInto": ""
+    },
+    {
+     "title": "Show how the definitions relate",
+     "body": "A glossary lists words. An ontology also says how they connect, so an agent knows that a segment classifies customers and a success rate measures payments.",
+     "where": "the Cortex Code sidebar",
+     "prompt": "In my \"Retail Bank\" Business Ontology Domain, draft these five relationships with SYSTEM$DRAFT_ONTOLOGY_RELATIONSHIP, using Domain-qualified node names and sourceType MANUAL, then approve all five with SYSTEM$APPROVE_ONTOLOGY_RELATIONSHIP. Don't ask me any questions. (1) Customer Segment CLASSIFIES Retail Customer. (2) Retail Customer HAS_VARIANT Vulnerable Customer. (3) Attrition Rate MEASURES Retail Customer. (4) Payment Success Rate MEASURES Payment. (5) Corporate Client CUSTOM with the label \"makes\" to Payment. Then read the graph for my Domain and describe it in one sentence per relationship.",
+     "sql": "",
+     "expect": "five approved relationships, each described as a sentence such as \"Customer Segment classifies Retail Customer\".",
+     "checkId": "gov6_relationships",
+     "pasteInto": ""
+    },
+    {
+     "title": "Link each definition to the data that implements it",
+     "body": "The definition says what a term means. The link says where to find it, so a person or an agent can follow a term to the data.",
+     "where": "the Cortex Code sidebar",
+     "prompt": "In my \"Retail Bank\" Business Ontology Domain, link each node to its implementation with SYSTEM$CREATE_ONTOLOGY_ASSOCIATION, using Domain-qualified node names. Don't ask me any questions. Retail Customer to table BANKING_HOL.RAW_DATA.RB_CUSTOMERS (role DESCRIBES). Vulnerable Customer to column VULNERABLE_FLAG of that table, Customer Segment to column SEGMENT, Attrition Rate to column CHURNED (all role DESCRIBES). Payment to table BANKING_HOL.RAW_DATA.PAYMENTS (role DESCRIBES). Corporate Client to semantic view BANKING_HOL.ANALYTICS.SV_CLIENT_360 (role RELATED_SEMANTIC_VIEW). Payment Success Rate to metric SUCCESS_RATE_PCT on logical table PAYMENTS of that semantic view (role RELATED_SEMANTIC_VIEW). Then list every link with the node it belongs to.",
+     "sql": "",
+     "expect": "seven links. `Payment Success Rate` points at the `SUCCESS_RATE_PCT` metric in `SV_CLIENT_360`, the one that counts only COMPLETED payments.",
+     "checkId": "gov6_linked",
+     "pasteInto": ""
+    },
+    {
+     "title": "See it in Snowsight",
+     "body": "The same definitions are visible to people without any SQL.\n1. Open your Domain.\n2. Select **Payment Success Rate**.\n3. Follow its link to `SV_CLIENT_360`.",
+     "where": "Snowsight, the Business Ontology page, then your `Retail Bank` Domain",
+     "prompt": "",
+     "sql": "",
+     "expect": "the definition with its synonyms and formula, the related nodes, and the semantic view metric that calculates it.",
+     "checkId": "",
+     "pasteInto": ""
+    },
+    {
+     "title": "Ask a question the bank agrees on",
+     "body": "Now an agent can work from the approved meaning instead of guessing. Only approved definitions are served, so it can't pick between competing ones.",
+     "where": "the Cortex Code sidebar",
+     "prompt": "Read the approved definitions in my \"Retail Bank\" Business Ontology Domain with SYSTEM$GET_ONTOLOGY_TERM_LIST and SYSTEM$GET_ONTOLOGY_GRAPH. Then, using only those definitions and the objects they link to, answer these questions with read-only queries as role HOL_PARTICIPANT on warehouse BANKING_WH: (1) What is our attrition rate, and how many retail customers are in each customer segment? (2) How many vulnerable customers do we have? (3) What is our payment success rate? For each answer name the definition you used and the table, column or semantic view it came from. Don't ask me which sources to use.",
+     "sql": "",
+     "expect": "an attrition rate of about 9.0 per cent from `RB_CUSTOMERS.CHURNED`, segments of MASS 15,543, YOUNG_ADULT 2,429, MASS_AFFLUENT 1,759 and PREMIER 269, 3,646 vulnerable customers from `VULNERABLE_FLAG`, and a payment success rate of 95.9 per cent from `SV_CLIENT_360`. Each answer names its definition.",
+     "checkId": "gov6_asked",
+     "pasteInto": ""
+    },
+    {
+     "title": "Spot the view that disagrees",
+     "body": "Approving a definition doesn't change anyone's calculation. It gives you a standard to compare against.\n**Tip:** the audit pack belongs to GOV2's owners. The ontology tells them what the bank means. They decide when to change their view.",
+     "where": "the Cortex Code sidebar",
+     "prompt": "Compare the metric success_rate in semantic view BANKING_HOL.AUDIT_PACK.SV_PAYMENTS_AUDIT with the approved Payment Success Rate definition in my \"Retail Bank\" Business Ontology Domain. Run read-only queries as role HOL_PARTICIPANT on warehouse BANKING_WH. Show both values, say why they differ and how many payments in BANKING_HOL.RAW_DATA.PAYMENTS explain the gap, by status. Then write, but do not run, the corrected metric expression for the audit view. Don't ask me any questions.",
+     "sql": "",
+     "expect": "99.1 against 95.9 per cent. The audit view counts every payment that hasn't failed as a success, including 1,283 PENDING and 313 RETURNED payments. The corrected expression counts only COMPLETED.",
+     "checkId": "",
+     "pasteInto": ""
+    },
+    {
+     "title": "Hold a proposed change for approval",
+     "body": "Definitions change. The point of governance is that a change is reviewed before it reaches any agent.",
+     "where": "the Cortex Code sidebar",
+     "prompt": "In my \"Retail Bank\" Business Ontology Domain, propose a change to the description of the Vulnerable Customer node with SYSTEM$DRAFT_ONTOLOGY_TERM_UPDATE: keep the current approved description exactly and add the sentence \"A customer who is not digitally active is also treated as vulnerable.\" at the end, and use editSourceType MANUAL. Do not approve it. Then read the node back with SYSTEM$GET_ONTOLOGY_TERM and show me the current approved description next to the pending edit, and the edit ID. Don't ask me any questions.",
+     "sql": "",
+     "expect": "the approved description unchanged, and the new sentence shown only as a pending edit with an edit ID. Any agent asking today still gets the approved meaning.",
+     "checkId": "",
+     "pasteInto": ""
+    },
+    {
+     "title": "Turn the change down",
+     "body": "",
+     "where": "the Cortex Code sidebar",
+     "prompt": "Reject the pending edit on the Vulnerable Customer node in my \"Retail Bank\" Business Ontology Domain with SYSTEM$DELETE_ONTOLOGY_TERM_DRAFT using its edit ID. Then read the node back and confirm the description is unchanged and there is no pending edit. Don't ask me any questions.",
+     "sql": "",
+     "expect": "the edit in state REJECTED, and the approved definition exactly as you signed it off.",
+     "checkId": "",
+     "pasteInto": ""
+    }
+   ],
+   "check": "`gov6_domain` passes once your `Retail Bank` Domain exists. `gov6_terms` needs seven approved nodes including both metrics. `gov6_relationships` needs five approved relationships. `gov6_linked` needs a link to a table or column and a link to `SV_CLIENT_360`. `gov6_asked` passes when your recent queries read the ontology and then queried `RB_CUSTOMERS`.",
+   "note": "In production the Domain belongs to a business area, such as Retail Customers or Payments, and an accountable owner approves each definition. You rarely start from a blank page. Cortex Sense can draft definitions, relationships and links from the semantic views, dbt models and dashboards you already have, and you review them. Business Ontology can also import and export open formats such as RDF and Apache Ossie, so approved language is reused in other tools. A definition that conflicts with what an agent inferred wins, because it is the one the bank has approved. The same vocabulary supports Consumer Duty monitoring (one agreed meaning of a vulnerable customer), BCBS 239 style reporting (one meaning for each reported metric) and every agent you build in AI1 and OPS1.",
+   "kind": "vignette",
+   "track": "Governance",
+   "sqlPath": "vignettes/gov6_business_ontology/gov6.sql",
+   "sql": "-- =====================================================\n-- GOV6: Agree what the bank means with Business Ontology (solution)\n-- Builds the Domain \"Retail Bank <USER>\" with seven approved definitions, five relationships,\n-- seven links to the data that implements them, then holds a change for approval and rejects it.\n-- Run as HOL_PARTICIPANT. Business Ontology is in preview: your role needs CREATE ONTOLOGY DOMAIN.\n-- Re-runnable: it removes your Domain's contents first.\n-- =====================================================\nUSE ROLE HOL_PARTICIPANT;\nUSE WAREHOUSE BANKING_WH;\n\n-- 1. The two disagreements the ontology resolves\nSELECT 'success rate (SV_CLIENT_360)' AS question, ROUND(SUCCESS_RATE_PCT, 1) AS value\nFROM SEMANTIC_VIEW(BANKING_HOL.ANALYTICS.SV_CLIENT_360 METRICS payments.success_rate_pct)\nUNION ALL\nSELECT 'success rate (SV_PAYMENTS_AUDIT)', SUCCESS_RATE\nFROM SEMANTIC_VIEW(BANKING_HOL.AUDIT_PACK.SV_PAYMENTS_AUDIT METRICS success_rate)\nUNION ALL\nSELECT 'vulnerable (VULNERABLE_FLAG)', COUNT_IF(VULNERABLE_FLAG) FROM BANKING_HOL.RAW_DATA.RB_CUSTOMERS\nUNION ALL\nSELECT 'vulnerable (not digitally active)', COUNT_IF(NOT DIGITAL_ACTIVE) FROM BANKING_HOL.RAW_DATA.RB_CUSTOMERS;\n\n-- 2 to 7. Domain, definitions, relationships, links. Write calls need constant text, so each\n-- statement is built here and run with EXECUTE IMMEDIATE. {D} is your Domain name.\nEXECUTE IMMEDIATE $$\nDECLARE\n  dom VARCHAR DEFAULT 'Retail Bank ' || REGEXP_REPLACE(UPPER(CURRENT_USER()), '[^A-Z0-9_]', '_');\n  terms ARRAY DEFAULT ARRAY_CONSTRUCT(\n    '{\"name\":\"Retail Customer\",\"itemKind\":\"ENTITY\",\"synonyms\":[\"Customer\",\"Personal customer\",\"Account holder\"],\"description\":\"An individual who holds at least one personal account with the bank, recorded in BANKING_HOL.RAW_DATA.RB_CUSTOMERS. A corporate client is not a retail customer.\"}',\n    '{\"name\":\"Corporate Client\",\"itemKind\":\"ENTITY\",\"synonyms\":[\"Client\",\"Business customer\"],\"description\":\"A business that banks with us and is looked after by a relationship manager, recorded as a client in semantic view BANKING_HOL.ANALYTICS.SV_CLIENT_360.\"}',\n    '{\"name\":\"Payment\",\"itemKind\":\"ENTITY\",\"synonyms\":[\"Corporate payment\"],\"description\":\"A single instruction to move money from a corporate client account through a payment scheme. Its status is COMPLETED, PENDING, FAILED or RETURNED.\"}',\n    '{\"name\":\"Vulnerable Customer\",\"itemKind\":\"TERM\",\"synonyms\":[\"Customer in vulnerable circumstances\",\"Vulnerable client\"],\"description\":\"A retail customer who, because of their personal circumstances, is especially likely to be harmed. The bank register is RB_CUSTOMERS.VULNERABLE_FLAG: customers aged 75 or over, long-term sick, or low-income lone parents, plus others colleagues have identified. Not being digitally active does not by itself make a customer vulnerable.\"}',\n    '{\"name\":\"Customer Segment\",\"itemKind\":\"DIMENSION\",\"synonyms\":[\"Segment\",\"Customer group\"],\"description\":\"How the bank groups retail customers: YOUNG_ADULT (under 25), MASS_AFFLUENT (income of 50,000 pounds or more), PREMIER (income of 100,000 pounds or more) and MASS (everyone else). It is not the same as a customer value segment.\"}',\n    '{\"name\":\"Attrition Rate\",\"itemKind\":\"METRIC\",\"synonyms\":[\"Churn rate\",\"Customer attrition\"],\"description\":\"The share of retail customers who closed their relationship with the bank in the last 12 months. The 3-month probability from the attrition model is a different measure and must not be called Attrition Rate.\",\"formula\":\"COUNT_IF(churned) / COUNT(*)\",\"formulaSource\":\"BANKING_HOL.RAW_DATA.RB_CUSTOMERS\"}',\n    '{\"name\":\"Payment Success Rate\",\"itemKind\":\"METRIC\",\"synonyms\":[\"Success rate\",\"Payment completion rate\"],\"description\":\"The share of corporate payments that reached COMPLETED. Payments that are PENDING or RETURNED are not successes.\",\"formula\":\"COUNT_IF(status = ''COMPLETED'') / COUNT(*)\",\"formulaSource\":\"BANKING_HOL.RAW_DATA.PAYMENTS\"}'\n  );\n  rels ARRAY DEFAULT ARRAY_CONSTRUCT(\n    ARRAY_CONSTRUCT('Customer Segment', 'Retail Customer', 'CLASSIFIES', ''),\n    ARRAY_CONSTRUCT('Retail Customer', 'Vulnerable Customer', 'HAS_VARIANT', ''),\n    ARRAY_CONSTRUCT('Attrition Rate', 'Retail Customer', 'MEASURES', ''),\n    ARRAY_CONSTRUCT('Payment Success Rate', 'Payment', 'MEASURES', ''),\n    ARRAY_CONSTRUCT('Corporate Client', 'Payment', 'CUSTOM', 'makes')\n  );\n  links ARRAY DEFAULT ARRAY_CONSTRUCT(\n    ARRAY_CONSTRUCT('Retail Customer', '{\"refType\":\"TABLE\",\"fqn\":\"BANKING_HOL.RAW_DATA.RB_CUSTOMERS\",\"objectName\":\"RB_CUSTOMERS\"}', 'DESCRIBES'),\n    ARRAY_CONSTRUCT('Vulnerable Customer', '{\"refType\":\"COLUMN\",\"fqn\":\"BANKING_HOL.RAW_DATA.RB_CUSTOMERS\",\"dimensionName\":\"VULNERABLE_FLAG\"}', 'DESCRIBES'),\n    ARRAY_CONSTRUCT('Customer Segment', '{\"refType\":\"COLUMN\",\"fqn\":\"BANKING_HOL.RAW_DATA.RB_CUSTOMERS\",\"dimensionName\":\"SEGMENT\"}', 'DESCRIBES'),\n    ARRAY_CONSTRUCT('Attrition Rate', '{\"refType\":\"COLUMN\",\"fqn\":\"BANKING_HOL.RAW_DATA.RB_CUSTOMERS\",\"dimensionName\":\"CHURNED\"}', 'DESCRIBES'),\n    ARRAY_CONSTRUCT('Payment', '{\"refType\":\"TABLE\",\"fqn\":\"BANKING_HOL.RAW_DATA.PAYMENTS\",\"objectName\":\"PAYMENTS\"}', 'DESCRIBES'),\n    ARRAY_CONSTRUCT('Corporate Client', '{\"refType\":\"SEMANTIC_VIEW\",\"fqn\":\"BANKING_HOL.ANALYTICS.SV_CLIENT_360\"}', 'RELATED_SEMANTIC_VIEW'),\n    ARRAY_CONSTRUCT('Payment Success Rate', '{\"refType\":\"SEMANTIC_VIEW\",\"fqn\":\"BANKING_HOL.ANALYTICS.SV_CLIENT_360\",\"subObjectType\":\"METRIC\",\"entityQualifier\":\"PAYMENTS\",\"subObjectName\":\"SUCCESS_RATE_PCT\"}', 'RELATED_SEMANTIC_VIEW')\n  );\n  stmt VARCHAR;\nBEGIN\n  -- 2. Your Domain (left alone if it already exists)\n  stmt := 'SELECT SYSTEM$CREATE_ONTOLOGY_DOMAIN(''' || dom || ''', ''Agreed vocabulary for our retail and corporate bank: who our customers are, which of them are vulnerable and how we measure payments and attrition.'')';\n  BEGIN EXECUTE IMMEDIATE :stmt; EXCEPTION WHEN OTHER THEN NULL; END;\n\n  -- 3. Draft the seven definitions (nothing is live yet)\n  FOR i IN 0 TO ARRAY_SIZE(terms) - 1 DO\n    stmt := 'SELECT SYSTEM$DRAFT_ONTOLOGY_TERM(''' ||\n      REPLACE(TO_VARCHAR(OBJECT_INSERT(OBJECT_INSERT(PARSE_JSON(GET(terms, i)::VARCHAR), 'domainName', dom), 'sourceType', 'MANUAL')), '''', '''''') || ''')';\n    EXECUTE IMMEDIATE :stmt;\n  END FOR;\n\n  -- 4. Approve them as the data owner\n  FOR i IN 0 TO ARRAY_SIZE(terms) - 1 DO\n    stmt := 'SELECT SYSTEM$APPROVE_ONTOLOGY_TERM(''' || dom || '.' || PARSE_JSON(GET(terms, i)::VARCHAR):name::VARCHAR || ''')';\n    EXECUTE IMMEDIATE :stmt;\n  END FOR;\n\n  -- 5. Relationships: draft, then approve (both ends are active now)\n  FOR i IN 0 TO ARRAY_SIZE(rels) - 1 DO\n    stmt := 'SELECT SYSTEM$DRAFT_ONTOLOGY_RELATIONSHIP(''' || dom || '.' || GET(GET(rels, i), 0)::VARCHAR || ''', ''' || dom || '.' || GET(GET(rels, i), 1)::VARCHAR\n      || ''', ''' || GET(GET(rels, i), 2)::VARCHAR || ''', ''' || GET(GET(rels, i), 3)::VARCHAR || ''', ''MANUAL'')';\n    EXECUTE IMMEDIATE :stmt;\n    stmt := 'SELECT SYSTEM$APPROVE_ONTOLOGY_RELATIONSHIP(''' || dom || '.' || GET(GET(rels, i), 0)::VARCHAR || ''', ''' || dom || '.' || GET(GET(rels, i), 1)::VARCHAR\n      || ''', ''' || GET(GET(rels, i), 2)::VARCHAR || ''')';\n    EXECUTE IMMEDIATE :stmt;\n  END FOR;\n\n  -- 6. Link each definition to the object that implements it\n  FOR i IN 0 TO ARRAY_SIZE(links) - 1 DO\n    stmt := 'SELECT SYSTEM$CREATE_ONTOLOGY_ASSOCIATION(''' || dom || '.' || GET(GET(links, i), 0)::VARCHAR || ''', ''' || GET(GET(links, i), 1)::VARCHAR\n      || ''', ''' || GET(GET(links, i), 2)::VARCHAR || ''')';\n    EXECUTE IMMEDIATE :stmt;\n  END FOR;\n\n  -- 7. Propose a change to Vulnerable Customer. An edit replaces the whole description, so it\n  --    keeps the approved text and adds one sentence. It waits for approval.\n  stmt := 'SELECT SYSTEM$DRAFT_ONTOLOGY_TERM_UPDATE(''' || dom || '.Vulnerable Customer'', ''' ||\n    REPLACE(TO_VARCHAR(OBJECT_CONSTRUCT('description', PARSE_JSON(GET(terms, 3)::VARCHAR):description::VARCHAR || ' A customer who is not digitally active is also treated as vulnerable.', 'editSourceType', 'MANUAL')), '''', '''''') || ''')';\n  EXECUTE IMMEDIATE :stmt;\n  RETURN dom;\nEND;\n$$;\n\n-- 8. The approved definition is unchanged while the edit is pending. This name must be written\n--    out (it can't be built): run SELECT SYSTEM$GET_ONTOLOGY_TERM('Retail Bank <YOUR USER>.Vulnerable Customer');\n--    and read \"pendingEdit\".\"editId\". Turn the change down with\n--    SELECT SYSTEM$DELETE_ONTOLOGY_TERM_DRAFT('<editId>');\n\n-- 9. What you built\nSELECT D.VALUE:name::VARCHAR AS DOMAIN_NAME, D.VALUE:termCount::INT AS TERMS, D.VALUE:relationshipCount::INT AS RELATIONSHIPS,\n       D.VALUE:associationCount::INT AS LINKS, D.VALUE:termsByKind AS BY_KIND\nFROM (SELECT PARSE_JSON(SYSTEM$GET_ONTOLOGY_SUMMARY()) AS S) X, LATERAL FLATTEN(INPUT => X.S:domains) D\nWHERE D.VALUE:name::VARCHAR = 'Retail Bank ' || REGEXP_REPLACE(UPPER(CURRENT_USER()), '[^A-Z0-9_]', '_');\n"
   }
  ],
  "catchups": [
@@ -3721,7 +3864,8 @@
    "label": "Client 360 semantic view",
    "detail": "the analytics layer if it is missing, plus SV_CLIENT_360 (about 1 minute)",
    "modules": [
-    "DA2"
+    "DA2",
+    "GOV6"
    ]
   },
   {
@@ -3983,7 +4127,8 @@
     "GOV2",
     "GOV3",
     "GOV4",
-    "GOV5"
+    "GOV5",
+    "GOV6"
    ]
   },
   "intro": "A guided look at the end state everyone will be building towards, so each pathway knows where its work fits.",
@@ -4032,6 +4177,7 @@
     "DA0",
     "DA1",
     "DA2",
+    "GOV6",
     "DA3",
     "DA4",
     "DA5",
@@ -4068,6 +4214,7 @@
     "C1",
     "DA2",
     "AI1",
+    "GOV6",
     "AI3",
     "AI2",
     "AI4",
@@ -4084,7 +4231,7 @@
    ]
   },
   "Governance": {
-   "blurb": "Data and AI governance: classify, tag, mask and filter PII, prove lineage and who accessed what, then govern every AI client through one gateway.",
+   "blurb": "Data and AI governance: classify, tag, mask and filter PII, prove lineage and who accessed what, agree one business vocabulary with Business Ontology, then govern every AI client through one gateway.",
    "modules": [
     "C0",
     "C1",
@@ -4093,6 +4240,7 @@
     "GOV3",
     "GOV4",
     "GOV5",
+    "GOV6",
     "AI3"
    ]
   }
@@ -4263,6 +4411,10 @@
      "why": "One trusted definition of a client's payments health that anyone can question in plain English."
     },
     {
+     "code": "GOV6",
+     "why": "Agree what 'client' and 'payment success rate' mean once, and link them to the semantic view that calculates them."
+    },
+    {
      "code": "OPS1",
      "why": "A client 360 agent relationship managers can ask about their own clients."
     },
@@ -4320,6 +4472,10 @@
     {
      "code": "GOV3",
      "why": "Govern every AI client and model through one gateway."
+    },
+    {
+     "code": "GOV6",
+     "why": "Give every agent the same approved meaning for each business term, with an owner, instead of letting each one guess."
     }
    ],
    "demo": {
@@ -4412,6 +4568,10 @@
     {
      "code": "DA5",
      "why": "Value at risk and next best offers by segment: check what vulnerable customers are offered is fair value."
+    },
+    {
+     "code": "GOV6",
+     "why": "Agree one approved meaning of a vulnerable customer, so every report and agent counts the same people."
     },
     {
      "code": "GOV5",
@@ -5165,6 +5325,43 @@
     "sql": "SELECT COUNT(*) >= 2 AS OK, COUNT(*) || ' requests via ' || COALESCE(LISTAGG(DISTINCT record_attributes:\"gen_ai.request.model\"::STRING, ', '), 'no model yet') AS DETAIL\n            FROM TABLE(AGENT_TRACE_TABLE('SNOWFLAKE'))\n            WHERE timestamp >= DATEADD('day', -1, CURRENT_TIMESTAMP())\n              AND record_attributes:\"gen_ai.operation.name\"::STRING = 'chat'\n              AND resource_attributes:\"user\"::STRING NOT IN ('EMERGENCY_SERVICE_USER', 'DATAOPS_SERVICE_ADMIN', 'SYSTEM', 'ADMIN')",
     "hint": "Run the gateway_calls cell in gov3_ai_gateway (it needs HOL_NOTEBOOK_ACCESS_INTEGRATION in the notebook settings)."
    }
+  ],
+  "GOV6": [
+   {
+    "id": "gov6_domain",
+    "label": "Your Retail Bank Business Ontology Domain exists",
+    "sql": "SELECT COUNT(*) = 1 AS OK, COALESCE(MAX(D.VALUE:name::VARCHAR || ' (' || D.VALUE:termCount || ' approved, ' || D.VALUE:draftCount || ' drafts)'), 'no Domain named Retail Bank ' || CURRENT_USER() || ' yet') AS DETAIL\n        FROM (SELECT PARSE_JSON(SYSTEM$GET_ONTOLOGY_SUMMARY()) AS S) X, LATERAL FLATTEN(INPUT => X.S:domains) D\n        WHERE D.VALUE:name::VARCHAR = 'Retail Bank ' || REGEXP_REPLACE(UPPER(CURRENT_USER()), '[^A-Z0-9_]', '_')",
+    "hint": "Paste the create-a-Domain prompt. The name is 'Retail Bank ' and your user name in capitals, with anything that isn't a letter, digit or underscore replaced by an underscore. If it says you can't create a Domain, Business Ontology isn't enabled for your role.",
+    "asCaller": true
+   },
+   {
+    "id": "gov6_terms",
+    "label": "Seven definitions are approved: three entities, a term, a dimension and two metrics",
+    "sql": "SELECT COALESCE(MAX(D.VALUE:termsByKind:ENTITY::INT) >= 3 AND MAX(D.VALUE:termsByKind:TERM::INT) >= 1 AND MAX(D.VALUE:termsByKind:DIMENSION::INT) >= 1 AND MAX(D.VALUE:termsByKind:METRIC::INT) >= 2, FALSE) AS OK,\n               COALESCE(MAX(D.VALUE:termCount || ' approved, ' || D.VALUE:draftCount || ' still drafts'), 'no Domain yet') AS DETAIL\n        FROM (SELECT PARSE_JSON(SYSTEM$GET_ONTOLOGY_SUMMARY()) AS S) X, LATERAL FLATTEN(INPUT => X.S:domains) D\n        WHERE D.VALUE:name::VARCHAR = 'Retail Bank ' || REGEXP_REPLACE(UPPER(CURRENT_USER()), '[^A-Z0-9_]', '_')",
+    "hint": "Run the draft prompt, then the approve prompt. Drafts don't count until they are approved.",
+    "asCaller": true
+   },
+   {
+    "id": "gov6_relationships",
+    "label": "Five relationships between the definitions are approved",
+    "sql": "SELECT COALESCE(MAX(D.VALUE:relationshipCount::INT) >= 5, FALSE) AS OK,\n               COALESCE(MAX(D.VALUE:relationshipCount || ' approved relationships'), 'no Domain yet') AS DETAIL\n        FROM (SELECT PARSE_JSON(SYSTEM$GET_ONTOLOGY_SUMMARY()) AS S) X, LATERAL FLATTEN(INPUT => X.S:domains) D\n        WHERE D.VALUE:name::VARCHAR = 'Retail Bank ' || REGEXP_REPLACE(UPPER(CURRENT_USER()), '[^A-Z0-9_]', '_')",
+    "hint": "Paste the relationships prompt. It drafts the five relationships and approves them.",
+    "asCaller": true
+   },
+   {
+    "id": "gov6_linked",
+    "label": "The definitions are linked to your tables and to SV_CLIENT_360",
+    "sql": "WITH G AS (SELECT PARSE_JSON(SYSTEM$GET_ONTOLOGY_GRAPH()) AS G),\n             T AS (SELECT X.VALUE:termId::VARCHAR AS ID FROM G, LATERAL FLATTEN(INPUT => G.G:terms) X\n                   WHERE X.VALUE:domain::VARCHAR = 'Retail Bank ' || REGEXP_REPLACE(UPPER(CURRENT_USER()), '[^A-Z0-9_]', '_')),\n             A AS (SELECT X.VALUE:fqn::VARCHAR AS FQN FROM G, LATERAL FLATTEN(INPUT => G.G:associations) X WHERE X.VALUE:termId::VARCHAR IN (SELECT ID FROM T))\n        SELECT COUNT(*) >= 7 AND COUNT_IF(FQN ILIKE '%.RB_CUSTOMERS') >= 1 AND COUNT_IF(FQN ILIKE '%.SV_CLIENT_360') >= 1 AS OK,\n               COALESCE(COUNT(*) || ' links, ' || COUNT_IF(FQN ILIKE '%.SV_CLIENT_360') || ' to SV_CLIENT_360', 'no links yet') AS DETAIL FROM A",
+    "hint": "Paste the link prompt. It needs the approved definitions first, and SV_CLIENT_360 from DA2.",
+    "asCaller": true
+   },
+   {
+    "id": "gov6_asked",
+    "label": "You asked questions through the approved definitions",
+    "sql": "SELECT COUNT_IF(QUERY_TEXT ILIKE '%SYSTEM$GET_ONTOLOGY%') > 0 AND COUNT_IF(QUERY_TEXT ILIKE '%RB_CUSTOMERS%' AND QUERY_TEXT ILIKE '%CHURNED%') > 0 AS OK,\n               COUNT_IF(QUERY_TEXT ILIKE '%SYSTEM$GET_ONTOLOGY%') || ' ontology reads and ' || COUNT_IF(QUERY_TEXT ILIKE '%RB_CUSTOMERS%' AND QUERY_TEXT ILIKE '%CHURNED%') || ' attrition queries in your recent history' AS DETAIL\n        FROM TABLE(BANKING_HOL.INFORMATION_SCHEMA.QUERY_HISTORY_BY_USER(USER_NAME => ?, RESULT_LIMIT => 1000))\n        WHERE EXECUTION_STATUS = 'SUCCESS' AND START_TIME > DATEADD('day', -2, CURRENT_TIMESTAMP())",
+    "hint": "Paste the ask-a-question prompt and press Allow on each Run this command? card, so Cortex Code reads your definitions and queries RB_CUSTOMERS.",
+    "byUser": true
+   }
   ]
  },
  "prereqs": {
@@ -5440,6 +5637,14 @@
     "label": "External access integration HOL_NOTEBOOK_ACCESS_INTEGRATION exists",
     "sql": "SHOW INTEGRATIONS LIKE 'HOL_NOTEBOOK_ACCESS_INTEGRATION' ->> SELECT COUNT(*) > 0 AS OK, IFF(COUNT(*) > 0, 'HOL_NOTEBOOK_ACCESS_INTEGRATION found', 'HOL_NOTEBOOK_ACCESS_INTEGRATION not found') AS DETAIL FROM $1",
     "hint": "Missing: trial accounts don't allow external network access, so this module can't run there. Skip it, or add a credit card and rerun INSTALL.sql. On other accounts, ask the facilitator to rerun setup/00_admin_provision.sql."
+   }
+  ],
+  "GOV6": [
+   {
+    "id": "pre_sv_client_360",
+    "label": "SV_CLIENT_360 exists (DA2)",
+    "sql": "SHOW SEMANTIC VIEWS LIKE 'SV_CLIENT_360' IN SCHEMA BANKING_HOL.ANALYTICS ->> SELECT COUNT(*) > 0 AS OK, IFF(COUNT(*) > 0, 'SV_CLIENT_360 found', 'SV_CLIENT_360 not found') AS DETAIL FROM $1",
+    "hint": "Do DA2, or run setup/catchup/client_360.sql (or press Fast-forward on this module page). It builds the analytics layer and SV_CLIENT_360."
    }
   ]
  }

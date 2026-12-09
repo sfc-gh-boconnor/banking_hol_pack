@@ -57,6 +57,7 @@ Every attendee does the **shared core**, then follows one pathway. Vignettes are
 | B | [GOV2 Lineage, audit and trust](../vignettes/gov2_lineage_audit/) | 30 |
 | B | [GOV5 Protect personal data at scale](../vignettes/gov5_protect_at_scale/) (needs GOV4, or Fast-forward) | 40 |
 | B | [GOV3 AI governance with Cortex AI Gateway](../vignettes/gov3_ai_gateway/) | 40 |
+| B | [GOV6 Agree what the bank means with Business Ontology](../vignettes/gov6_business_ontology/) (needs DA2, or Fast-forward; optional, preview) | 50 |
 | B | [AI3](../vignettes/ai3_knowledge_extension/) discussion: why a knowledge extension is acceptable where Cortex Search is not | 15 |
 
 ## Catch-up order (any vignette, any time)
@@ -86,8 +87,8 @@ For senior attendees, or a team that wants to build one story together. Each use
 |---|---|---|
 | Stop APP scams and mule accounts | Retail | C0, DS2, AI4, AI5, GOV1 |
 | Keep the customers worth keeping | Retail | C0, DS0, DS1, DS4, DA5, DA6, DA3, AI4 |
-| Corporate client 360 and payment operations | Corporate | C1, DE1, DA0, DA2, OPS1, OPS2, DA1 |
-| Roll out AI safely | Every business | C1, GOV1, AI1, GOV2, GOV3 |
+| Corporate client 360 and payment operations | Corporate | C1, DE1, DA0, DA2, GOV6, OPS1, OPS2, DA1 |
+| Roll out AI safely | Every business | C1, GOV1, AI1, GOV2, GOV3, GOV6 |
 
 The list lives in `USE_CASES` in [lab-companion/lib/content.ts](../lab-companion/lib/content.ts).
 

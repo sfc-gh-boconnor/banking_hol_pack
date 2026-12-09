@@ -22,7 +22,8 @@ Use case: `vulnerable-outcomes` (Retail). Demo stop: retail tour, **What custome
 2. **AI4:** point out the vulnerability cues AI_CLASSIFY reads from each call transcript.
 3. **AI5:** search "calls like this one" to show a cue spotted once can be found everywhere.
 4. **DA5:** look at what each value segment is offered, and ask whether it's fair value for vulnerable customers.
-5. **GOV5:** show names, incomes and complaint text masked for analysts, and the coverage report.
+5. **GOV6:** show the approved definition of a vulnerable customer in Business Ontology, linked to `RB_CUSTOMERS.VULNERABLE_FLAG`, so every report and agent counts the same people.
+6. **GOV5:** show names, incomes and complaint text masked for analysts, and the coverage report.
 
 Tip: ask Cortex Code to compare complaints, redress and churn for vulnerable and other customers. It's a one-query outcome check on data the lab already has. On a freshly built lab, vulnerable customers complain slightly more per head but receive less redress per customer: a gap worth investigating, which is the point of the use case.
 

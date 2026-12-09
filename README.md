@@ -21,7 +21,7 @@ The corporate payments data model, dbt project, semantic view and dashboard star
 ```
 setup/          facilitator: provisioning, synthetic data, Iceberg publish, catch-up scripts
 core/           shared core for all attendees (C0 data estate tour, C1 Iceberg data product)
-vignettes/      27 self-contained modules, each with README.md + .sql
+vignettes/      28 self-contained modules, each with README.md + .sql
 pathways/       persona agendas, half-day template, shorter formats
 dbt/            dbt project (runs as a dbt Project on Snowflake)
 payments-dashboard/  Streamlit dashboard
@@ -64,6 +64,7 @@ docs/           data model, ERD and column dictionary
 | [GOV3](vignettes/gov3_ai_gateway/) | AI governance with Cortex AI Gateway (+ Business Ontology concept) | Governance | 40 |
 | [GOV4](vignettes/gov4_data_request/) | UK GDPR: answer a customer's data request from tagged personal data | Governance | 40 |
 | [GOV5](vignettes/gov5_protect_at_scale/) | Protect personal data at scale: one masking policy per data type on the tag, with a coverage report | Governance | 40 |
+| [GOV6](vignettes/gov6_business_ontology/) | Agree what the bank means with Business Ontology (preview): approved definitions, relationships and links to the data, with a change held for approval | Governance | 50 |
 | [APP0](vignettes/app0_plan_an_app/) | Plan an app with Cortex Code and build its data: queue, map locations, fraud network, protected evidence, semantic view | App Builder | 40 |
 | [APP1](vignettes/app1_fraud_investigator_app/) | Build, deploy and share a fraud investigator Next.js app on Snowflake App Runtime: map, network, Ask panel, evidence, no Git | App Builder | 70 |
 | [APP2](vignettes/app2_how_this_lab_is_built/) | See how this lab was built on Snowflake: content, clips and search in tables, clips described by AI from the video, your own search service and a lab assistant agent | App Builder | 35 |
@@ -75,7 +76,7 @@ docs/           data model, ERD and column dictionary
 | **E2E Real-Time Analytics**: connectivity, transformation, serving | DE3 a live payment feed into Snowflake Postgres, mirrored continuously into Snowflake-managed Iceberg (Data Mirroring, preview), a 1 minute dynamic table, and an interactive warehouse (GA) serving the ops floor; concept notes on Snowpipe Streaming, Elastic Channels and streaming transformations |
 | **Business users and AI apps** | OPS1 and OPS3 Snowflake CoWork: governed answers, saved charts, Deep Research, automations, generated documents, and AI dashboards built by Cortex Code (preview); APP0 and APP1 an app planned, built, deployed and shared with Cortex Code from a workspace |
 | **Executive demo** | Lab Companion > Executive demo: a click-through retail and corporate tour on its own `BANKING_DEMO` database (maps, catchments, attrition model, fraud network, fuzzy matching, assistant), built by `LOAD_LAB_DATA('DEMO')` |
-| **AI governance** | GOV3 one governed endpoint (Cortex AI Gateway, preview) with model policy, traces and per-user usage; Business Ontology (private preview) as the business-wide vocabulary |
+| **AI governance** | GOV3 one governed endpoint (Cortex AI Gateway, preview) with model policy, traces and per-user usage; GOV6 Business Ontology (preview) as the business-wide vocabulary, with approved definitions linked to the data |
 | **Data governance** | GOV1 classification, tags, masking and row access; GOV2 lineage, access history and the audit pack |
 
 See [pathways/](pathways/README.md) for the half-day agenda and which vignettes each persona runs.

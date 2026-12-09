@@ -91,6 +91,7 @@ const GOVERN: Box[] = [
   { name: "Protect: masking and tags", detail: "masking policies by role, personal data tags, network rules and policies on every egress and ingress", modules: ["GOV1", "GOV4", "GOV5"] },
   { name: "Trust: lineage and audit", detail: "lineage, access history, AI observability traces", modules: ["GOV2", "GOV3"] },
   { name: "AI and requests", detail: "model access via roles, AI Gateway, data subject requests", modules: ["GOV4"] },
+  { name: "Meaning: business ontology", detail: "approved business terms and metrics, with owners, linked to the data and semantic views that implement them", modules: ["GOV6"] },
 ]
 
 export function PlatformDiagram() {

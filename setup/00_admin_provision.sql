@@ -438,6 +438,12 @@ BEGIN
     GRANT APPLICATION ROLE SNOWFLAKE.EVENTS_VIEWER TO ROLE HOL_PARTICIPANT;
   EXCEPTION WHEN OTHER THEN missing := missing + 1;
   END;
+  -- GOV6: Business Ontology is a preview that is switched on per account. Try the grant, but
+  -- never retry for it: where the feature is off, GOV6 is an optional module.
+  BEGIN
+    GRANT CREATE ONTOLOGY DOMAIN ON ACCOUNT TO ROLE HOL_PARTICIPANT;
+  EXCEPTION WHEN OTHER THEN NULL;
+  END;
   IF (missing = 0) THEN
     ALTER TASK IF EXISTS BANKING_HOL.LAB.RETRY_LATE_GRANTS_TASK SUSPEND;
     RETURN 'All late grants in place';

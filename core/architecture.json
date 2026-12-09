@@ -67,6 +67,6 @@
     "name": "Govern",
     "icon": "ShieldCheck",
     "detail": "roles and read-only sources, masking and tags, lineage and access history, the AI Gateway, data requests. Agents run as the user, so policies follow the data all the way to the answer",
-    "modules": ["GOV1", "GOV2", "GOV3", "GOV4", "GOV5"]
+    "modules": ["GOV1", "GOV2", "GOV3", "GOV4", "GOV5", "GOV6"]
   }
 }
