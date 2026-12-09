@@ -119,20 +119,28 @@ export function WalkInDesk({ onAdded }: { onAdded: () => void }) {
  * enrols their own MFA (Snowflake requires it for password sign-ins) and gives their name in the app.
  * The passwords are only in this dialog: print before closing it.
  */
-export function SpareSeats({ existing, onAdded }: { existing: string[]; onAdded: () => void }) {
+export function SpareSeats({ existing, onAdded, inline = false, onBusyChange }: {
+  existing: string[]
+  onAdded: (created: number) => void
+  inline?: boolean
+  onBusyChange?: (busy: boolean) => void
+}) {
   const info = useLabMode().data
   const [open, setOpen] = useState(false)
-  const [count, setCount] = useState(10)
+  const [count, setCount] = useState("10")
+  const seats = Number(count)
+  const validCount = Number.isInteger(seats) && seats >= 1 && seats <= MAX_SEATS
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [cards, setCards] = useState<Result[] | null>(null)
 
   async function create() {
-    setBusy(true); setError(null)
+    if (busy || !validCount) return
+    setBusy(true); setError(null); onBusyChange?.(true)
     const made: Result[] = []
     try {
-      const names = nextSeatNames(existing, count)
+      const names = nextSeatNames(existing, seats)
       const groups = batches(names)
       let first: string | undefined
       let failedSeats = 0
@@ -155,25 +163,46 @@ export function SpareSeats({ existing, onAdded }: { existing: string[]; onAdded:
       made.sort((a, b) => a.username.localeCompare(b.username))
       if (!made.length) throw new Error(first || "No seats were created")
       // spare seats build in their own databases: the lab must be multi-user, and sized for them
-      await postJson("/api/lab-mode", { mode: "MULTI" }).catch(() => {})
+      if (!inline) await postJson("/api/lab-mode", { mode: "MULTI" }).catch(() => {})
       if (failedSeats) setError(`${failedSeats} seat${failedSeats === 1 ? "" : "s"} weren't made (${first ?? "request failed"}). Make more afterwards: the numbers carry on`)
       setCards(made)
-      onAdded()
+      onAdded(made.length)
     } catch (e) {
       // a later batch failing must not lose the passwords of the seats already made
-      if (made.length) { setCards(made); onAdded() }
+      if (made.length) { setCards(made); onAdded(made.length) }
       setError(e instanceof Error ? e.message : String(e))
     } finally {
-      setBusy(false); setProgress(null)
+      setBusy(false); setProgress(null); onBusyChange?.(false)
     }
   }
 
   function close() { setOpen(false); setCards(null); setError(null) }
 
+  const countForm = (
+    <>
+      <label className="block space-y-1 text-sm"><span className="text-xs text-muted-foreground">Number of attendees (1 to {MAX_SEATS})</span>
+        <Input type="number" min={1} max={MAX_SEATS} step={1} className="w-full" disabled={busy} value={count} onChange={(e) => setCount(e.target.value)} /></label>
+      {validCount && seats > SEAT_BATCH && !progress && <p className="text-xs text-muted-foreground">Allow about {Math.ceil((seats * 7) / 60)} minutes. Keep this page open until it finishes.</p>}
+      {progress && <Progress value={progress.done} max={progress.total} label={`${progress.done} of ${progress.total} seats set up. Keep this page open.`} />}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    </>
+  )
+  const createButton = <Button disabled={!validCount || busy} onClick={create}>{busy ? "Creating attendees..." : validCount ? `Create ${seats} attendee${seats === 1 ? "" : "s"}` : "Create attendees"}</Button>
+  const seatCards = cards && <SeatCards cards={cards} error={error} onClose={close} />
+
+  if (inline) return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">Create numbered sign-ins and download or print QR cards. Attendees enter their names when they join.</p>
+      {countForm}
+      {createButton}
+      {seatCards}
+    </div>
+  )
+
   return (
     <>
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}><QrCode className="h-4 w-4" />Quick add by number</Button>
-      <Dialog open={open && !cards} onOpenChange={(o) => !o && close()}>
+      <Dialog open={open && !cards} onOpenChange={(o) => !o && !busy && close()}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Quick add attendees</DialogTitle>
@@ -183,20 +212,16 @@ export function SpareSeats({ existing, onAdded }: { existing: string[]; onAdded:
               carry on. Afterwards, <b>Delete unused spare seats</b> removes the ones nobody claimed.
             </DialogDescription>
           </DialogHeader>
-          <label className="space-y-1 text-sm"><span className="text-xs text-muted-foreground">How many attendees (1 to 500)</span>
-            <Input type="number" min={1} max={MAX_SEATS} className="w-full" value={count} onChange={(e) => setCount(Math.max(1, Math.min(MAX_SEATS, Number(e.target.value) || 1)))} /></label>
-          {count > SEAT_BATCH && !progress && <p className="text-xs text-muted-foreground">Allow about {Math.max(1, Math.ceil((count * 7) / 60))} minute{count * 7 > 60 ? "s" : ""} (about 7 seconds a seat). Keep this page open until it finishes.</p>}
-          {progress && <Progress value={progress.done} max={progress.total} label={`${progress.done} of ${progress.total} seats set up. Keep this page open.`} />}
+          {countForm}
           {info?.mode !== "MULTI" && <p className="text-xs text-muted-foreground">The lab is standalone now: making spare seats switches it to multi-user.</p>}
-          {error && <p className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
-            <Button variant="ghost" onClick={close}>Cancel</Button>
-            <Button disabled={busy} onClick={create}>{busy ? "Creating attendees..." : `Create ${count} attendee${count === 1 ? "" : "s"}`}</Button>
+            <Button variant="ghost" disabled={busy} onClick={close}>Cancel</Button>
+            {createButton}
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {cards && <SeatCards cards={cards} error={error} onClose={close} />}
+      {seatCards}
     </>
   )
 }
@@ -205,7 +230,7 @@ export function SpareSeats({ existing, onAdded }: { existing: string[]; onAdded:
  * The seat cards, shown once: print them, or download them as a PDF (eight to an A4 page) or a CSV.
  * The passwords are in this browser only and gone when it closes.
  */
-export function SeatCards({ cards, error, onClose }: { cards: Result[]; error?: string | null; onClose: () => void }) {
+export function SeatCards({ cards, error, onClose, onSaved }: { cards: Result[]; error?: string | null; onClose: () => void; onSaved?: () => void }) {
   const info = useLabMode().data
   // the QR code goes straight to the app; the printed link is the short one when there is one
   const target = info?.appUrl ?? info?.snowsightUrl ?? ""
@@ -219,6 +244,7 @@ export function SeatCards({ cards, error, onClose }: { cards: Result[]; error?: 
     try {
       const png = qr.current?.querySelector("canvas")?.toDataURL("image/png") ?? null
       downloadFile(`lab-seat-cards-${stamp}.pdf`, await seatCardsPdf(cards, printed, png), "application/pdf")
+      onSaved?.()
     } finally {
       setPdfBusy(false)
     }
@@ -233,8 +259,8 @@ export function SeatCards({ cards, error, onClose }: { cards: Result[]; error?: 
       <div className="mb-4 flex flex-wrap items-center gap-3 print:hidden">
         <p className="flex-1 text-sm"><span className="font-semibold">Save these now: {cards.length} seat{cards.length === 1 ? "" : "s"}.</span> The passwords are shown once and not stored anywhere.</p>
         <Button onClick={pdf} disabled={pdfBusy}><FileText className="h-4 w-4" />{pdfBusy ? "Making PDF..." : "Download PDF"}</Button>
-        <Button variant="outline" onClick={() => downloadFile(`lab-seats-${stamp}.csv`, seatsCsv(cards, info?.snowsightUrl ?? "", printed), "text/csv")}><Download className="h-4 w-4" />Download CSV</Button>
-        <Button variant="outline" onClick={() => window.print()}><Printer className="h-4 w-4" />Print cards</Button>
+        <Button variant="outline" onClick={() => { downloadFile(`lab-seats-${stamp}.csv`, seatsCsv(cards, info?.snowsightUrl ?? "", printed), "text/csv"); onSaved?.() }}><Download className="h-4 w-4" />Download CSV</Button>
+        <Button variant="outline" onClick={() => { window.print(); onSaved?.() }}><Printer className="h-4 w-4" />Print cards</Button>
         <Button variant="ghost" onClick={onClose}>Done</Button>
       </div>
       {error && <p className="mb-4 text-sm text-destructive print:hidden">Some seats weren&apos;t made: {error}. The ones below were: save them, then make the rest.</p>}

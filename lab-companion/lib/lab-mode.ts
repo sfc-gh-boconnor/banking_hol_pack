@@ -25,7 +25,8 @@ export async function setLabMode(mode: LabMode, by: string): Promise<void> {
   )
 }
 
-/** Where this user builds. The facilitator (not an attendee) and every standalone user: BANKING_HOL. */
+/** Where this user builds. Every standalone user: BANKING_HOL. A facilitator who registered in the onboarding
+ *  wizard builds in their own lab (LAB.FACILITATOR_LABS, setup/21); one who didn't, in BANKING_HOL. */
 export async function namespaceOf(user: string): Promise<LabNamespace> {
   if ((await getLabMode()) !== "MULTI") return SHARED_NAMESPACE
   const sql = (pool: boolean) =>
@@ -33,9 +34,13 @@ export async function namespaceOf(user: string): Promise<LabNamespace> {
   const binds = [user.toUpperCase()]
   // NOTEBOOK_POOL arrived later: an account set up before it has no such column
   const [row] = await querySnowflake(sql(true), { binds }).catch(() => querySnowflake(sql(false), { binds }))
-  if (!row?.LAB_DB) return SHARED_NAMESPACE
+  if (!row?.LAB_DB) {
+    const [own] = await querySnowflake("SELECT LAB_DB, LAB_ROLE FROM BANKING_HOL.LAB.FACILITATOR_LABS WHERE USER_NAME = ?", { binds })
+      .catch(() => []) // setup/21 not run on this account yet
+    return own?.LAB_DB ? { db: String(own.LAB_DB), role: String(own.LAB_ROLE), notebookPool: "NOTEBOOK_POOL" } : SHARED_NAMESPACE
+  }
   const db = String(row.LAB_DB)
-  return { db, role: String(row.LAB_ROLE), suffix: db.replace(/^LAB/, ""), notebookPool: row.NOTEBOOK_POOL ? String(row.NOTEBOOK_POOL) : undefined }
+  return { db, role: String(row.LAB_ROLE), notebookPool: row.NOTEBOOK_POOL ? String(row.NOTEBOOK_POOL) : undefined }
 }
 
 /** Where a module's steps and checks point for this user: a shared module (DE3) always uses BANKING_HOL. */

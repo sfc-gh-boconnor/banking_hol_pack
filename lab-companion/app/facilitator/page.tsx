@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { FacilitatorBoard } from "@/components/lab/facilitator-board"
 import { HelperConsole } from "@/components/lab/helper-console"
 import { DataRefresh } from "@/components/lab/data-refresh"
+import { OnboardingEntry } from "@/components/lab/onboarding-wizard"
 import { EmptyState } from "@/components/empty-state"
 import { getContent } from "@/lib/live-content"
 import { isLabAdmin, isLabHelper } from "@/lib/lab-mode"
@@ -30,6 +31,7 @@ export default async function FacilitatorPage() {
         description="Who is where, who is stuck and who has a hand up. Message one attendee or the whole room, and open the step they're on."
         actions={admin ? (
           <>
+            <Button asChild variant="outline" size="sm"><Link href="/facilitator/onboarding">Set-up checklist</Link></Button>
             <Button asChild variant="outline" size="sm"><Link href="/facilitator/slides"><Presentation className="h-4 w-4" />Slides</Link></Button>
             <Button asChild variant="outline" size="sm"><Link href="/facilitator/slides/edit">Edit slides</Link></Button>
             <Button asChild variant="outline" size="sm"><Link href="/facilitator/hackathon">Hackathon</Link></Button>
@@ -39,6 +41,7 @@ export default async function FacilitatorPage() {
           <Button asChild variant="outline" size="sm"><Link href="/facilitator/slides"><Presentation className="h-4 w-4" />Slides</Link></Button>
         )}
       />
+      {admin && <OnboardingEntry />}
       <HelperConsole />
       <FacilitatorBoard modules={modules} />
       {admin && <DataRefresh />}

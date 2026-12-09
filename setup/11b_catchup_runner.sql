@@ -99,6 +99,15 @@ BEGIN
         IF (mode = 'MULTI') THEN
             SELECT COALESCE(MAX(LAB_DB), 'BANKING_HOL'), COALESCE(MAX(LAB_ROLE), 'HOL_PARTICIPANT') INTO :lab_db, :lab_role
                 FROM BANKING_HOL.LAB.ATTENDEES WHERE USER_NAME = UPPER(:who) AND STATUS = 'ACTIVE';
+            -- a facilitator who registered in the onboarding wizard (setup/21_onboarding.sql) has their own lab
+            IF (lab_db = 'BANKING_HOL') THEN
+                BEGIN
+                    SELECT COALESCE(MAX(LAB_DB), 'BANKING_HOL'), COALESCE(MAX(LAB_ROLE), 'HOL_PARTICIPANT') INTO :lab_db, :lab_role
+                        FROM BANKING_HOL.LAB.FACILITATOR_LABS WHERE USER_NAME = UPPER(:who);
+                EXCEPTION
+                    WHEN OTHER THEN NULL;   -- setup/21 not run on this account yet
+                END;
+            END IF;
         END IF;
     EXCEPTION
         WHEN OTHER THEN NULL;   -- an account without setup/17: standalone

@@ -88,9 +88,11 @@ Source of truth for the look: https://www.snowflake.com/brand-guidelines/. The f
 - **Brand:** real Snowflake logo only, Texta and Lato only, Snowflake Blue, Mid Blue, Midnight and white. No emoji, no exclamation marks, UK spelling. Dark slides are only the title and sign-in slides. The sign-in slide stays last and is never hidden.
 - **Projector sizes:** body text 28 px, nothing under 24 px. The app sets these; don't try to override them.
 
-## The Team poster
+## Related skills
 
-**Facilitator > Admin > Team > Team poster** draws a humorous poster from the profile photos of people ticked **Show on slides** (three themes, AI-written captions from names, job titles and roles only, all editable) and adds it as a picture slide. It needs the facilitator in the browser, so it is not part of this skill's push. The finished picture can also be downloaded as a PNG and used as a local file here.
+- **`hol-slide-editor`**: the in-app chat editor (**Facilitator > Slides > Edit**), its model, validation and how to change a rule or layout.
+- **`hol-team-poster`**: the Team poster (themes, captions, privacy). Its **Download PNG** can be pushed here as a local file.
+- **`lab-kit-reuse`**: lifting slides-as-data into another lab project.
 
 ## Changing a layout or a rule (needs a deploy)
 

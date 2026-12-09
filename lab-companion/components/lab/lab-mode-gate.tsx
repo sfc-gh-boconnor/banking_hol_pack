@@ -1,14 +1,15 @@
 "use client"
 
 import type React from "react"
-import { useState } from "react"
-import { usePathname } from "next/navigation"
+import { useEffect, useState } from "react"
+import { usePathname, useRouter } from "next/navigation"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { User, Users } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { AttendeeImport } from "@/components/lab/attendee-import"
 import { ClaimSeat } from "@/components/lab/claim-seat"
+import { SpareSeats } from "@/components/lab/walk-in-desk"
 import { postJson, useLabMode } from "@/components/lab/use-lab-mode"
 import { cn } from "@/lib/utils"
 
@@ -19,9 +20,14 @@ import { cn } from "@/lib/utils"
 export function LabModeGate({ children }: { children: React.ReactNode }) {
   const path = usePathname() ?? "/"
   const q = useLabMode()
+  const [settingUp, setSettingUp] = useState(false)
   // a walk-in on a spare seat card says who they are before anything else, on every path
   if (q.data?.unclaimedSpare) return <ClaimSeat />
-  if (path.startsWith("/facilitator") || !q.data || q.data.mode) return <>{children}</>
+  // Mode changes before the facilitator finishes saving the newly created sign-ins.
+  if (settingUp && q.data?.admin) return <ModeWizard onStart={() => setSettingUp(true)} onDone={() => setSettingUp(false)} />
+  if (!q.data || q.data.mode) return <>{children}</>
+  // the facilitator's other pages stay open; their first stop (/ or /facilitator) opens the onboarding wizard
+  if (path.startsWith("/facilitator") && (path !== "/facilitator" || !q.data.admin)) return <>{children}</>
   if (!q.data.admin) {
     return (
       <main className="mx-auto max-w-2xl px-6 py-12">
@@ -34,29 +40,50 @@ export function LabModeGate({ children }: { children: React.ReactNode }) {
       </main>
     )
   }
-  return <ModeWizard />
+  return <FirstRunRedirect />
 }
 
-export function ModeWizard({ current, onDone }: { current?: "SINGLE" | "MULTI" | null; onDone?: () => void }) {
+/** A facilitator's first visit, before the lab type is chosen: the onboarding wizard (/facilitator/onboarding). */
+function FirstRunRedirect() {
+  const router = useRouter()
+  useEffect(() => { router.replace("/facilitator/onboarding") }, [router])
+  return <main className="mx-auto max-w-2xl px-6 py-12 text-sm text-muted-foreground">Opening your lab set-up...</main>
+}
+
+export function ModeWizard({ current, onStart, onDone }: { current?: "SINGLE" | "MULTI" | null; onStart?: () => void; onDone?: () => void }) {
   const qc = useQueryClient()
   const [choice, setChoice] = useState<"SINGLE" | "MULTI" | null>(null)
-  const [created, setCreated] = useState(0)
+  const [method, setMethod] = useState<"number" | "csv">("number")
+  const [added, setAdded] = useState(false)
+  const [adding, setAdding] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // attendees added before (e.g. switching back from standalone): they count too
-  const existing = useQuery<{ attendees: { STATUS: string }[] }>({
+  const roster = useQuery<{ attendees: { USER_NAME: string }[] }>({
     queryKey: ["attendees"],
-    queryFn: async () => (await fetch("/api/attendees")).json(),
-  }).data?.attendees?.length ?? 0
-  const total = created + existing
+    queryFn: async () => {
+      const response = await fetch("/api/attendees")
+      if (!response.ok) throw new Error("Could not load the attendee list")
+      return response.json()
+    },
+  })
+  const names = roster.data?.attendees?.map((attendee) => attendee.USER_NAME) ?? []
   // multi-user switches on as soon as attendees exist, so leaving the page can't lose the switch;
   // the lab-mode cache is refreshed on Done, so the passwords stay on screen until then
   const [switched, setSwitched] = useState(false)
 
-  async function switchOn(attendees: number) {
+  function attendeeProvisioning(active: boolean) {
+    if (active) onStart?.()
+    setAdding(active)
+  }
+
+  async function switchOn() {
+    onStart?.()
+    setSwitched(false)
     setBusy(true); setError(null)
     try {
-      await postJson("/api/lab-mode", { mode: "MULTI", attendees })
+      const result = await postJson<{ capacity?: { error?: string } }>("/api/lab-mode", { mode: "MULTI" })
+      if (result.capacity?.error) throw new Error(`Multi-user is on, but compute could not be sized: ${result.capacity.error}`)
       setSwitched(true)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -64,6 +91,13 @@ export function ModeWizard({ current, onDone }: { current?: "SINGLE" | "MULTI" |
       setBusy(false)
     }
   }
+  function attendeesAdded(count: number) {
+    if (!count) return
+    setAdded(true)
+    void qc.invalidateQueries({ queryKey: ["attendees"] })
+    void switchOn()
+  }
+
   async function done() {
     await qc.invalidateQueries({ queryKey: ["lab-mode"] })
     await qc.invalidateQueries({ queryKey: ["attendees"] })
@@ -71,6 +105,7 @@ export function ModeWizard({ current, onDone }: { current?: "SINGLE" | "MULTI" |
   }
 
   async function finish(mode: "SINGLE" | "MULTI", attendees = 1) {
+    onStart?.()
     setBusy(true); setError(null)
     try {
       await postJson("/api/lab-mode", { mode, attendees })
@@ -86,6 +121,7 @@ export function ModeWizard({ current, onDone }: { current?: "SINGLE" | "MULTI" |
   const option = (mode: "SINGLE" | "MULTI", icon: React.ReactNode, title: string, body: string) => (
     <button
       type="button"
+      disabled={busy || adding || added || switched}
       onClick={() => setChoice(mode)}
       className={cn("flex-1 rounded-lg border p-4 text-left transition hover:border-primary", choice === mode && "border-primary bg-primary/5 ring-1 ring-primary")}
     >
@@ -106,7 +142,7 @@ export function ModeWizard({ current, onDone }: { current?: "SINGLE" | "MULTI" |
             {option("SINGLE", <User className="h-4 w-4" />, "Just me (standalone)",
               "One person works through the lab in this account: a DataOps event seat, a trial or your own rehearsal. Everything builds in BANKING_HOL.")}
             {option("MULTI", <Users className="h-4 w-4" />, "Several attendees (multi-user)",
-              "A room or a hackathon shares this account. You upload the attendee list; each gets a sign-in with a one-time password and their own lab database, and you get a live helper console.")}
+              "A room or a hackathon shares this account. Create numbered sign-ins or upload a CSV. Each attendee gets their own lab database, and you get a live helper console.")}
           </div>
 
           {choice === "SINGLE" && (
@@ -116,21 +152,31 @@ export function ModeWizard({ current, onDone }: { current?: "SINGLE" | "MULTI" |
           {choice === "MULTI" && (
             <div className="space-y-4 border-t pt-4">
               <h3 className="font-heading text-sm font-extrabold uppercase tracking-wide">Add your attendees</h3>
-              <AttendeeImport onDone={(n) => { const t = created + n; setCreated(t); if (n > 0) switchOn(t + existing) }} />
+              <fieldset className="flex flex-wrap gap-4 text-sm" disabled={adding || busy || added || switched}>
+                <legend className="sr-only">How to add attendees</legend>
+                <label className="flex items-center gap-2"><input type="radio" name="attendee-method" checked={method === "number"} onChange={() => setMethod("number")} /> Add by number</label>
+                <label className="flex items-center gap-2"><input type="radio" name="attendee-method" checked={method === "csv"} onChange={() => setMethod("csv")} /> Upload a CSV</label>
+              </fieldset>
+              {method === "csv" ? (
+                <AttendeeImport switchMode={false} onDone={attendeesAdded} onBusyChange={attendeeProvisioning} />
+              ) : roster.isError && !roster.data ? (
+                <p role="alert" className="text-sm text-destructive">Could not load the attendee list. <Button variant="outline" size="sm" onClick={() => roster.refetch()}>Retry</Button></p>
+              ) : roster.isPending ? (
+                <p role="status" className="text-sm text-muted-foreground">Loading the attendee list...</p>
+              ) : (
+                <SpareSeats inline existing={names} onAdded={attendeesAdded} onBusyChange={attendeeProvisioning} />
+              )}
               <div className="flex flex-wrap items-center gap-3 border-t pt-4">
                 {switched ? (
                   <>
-                    <span className="text-sm font-medium text-success">Multi-user is on for {total} attendee{total === 1 ? "" : "s"}, and compute is sized for them.</span>
-                    <Button onClick={done}>Done</Button>
-                    <span className="text-xs text-muted-foreground">Save the passwords above first: they aren&apos;t shown again.</span>
+                    <span className="text-sm font-medium text-success">Multi-user is on, and compute is sized for the room.</span>
+                    <Button disabled={busy || adding} onClick={done}>Done</Button>
+                    {added && <span className="text-xs text-muted-foreground">Save the sign-in details before you finish. They aren&apos;t shown again.</span>}
                   </>
-                ) : existing > 0 && created === 0 ? (
-                  <>
-                    <Button disabled={busy} onClick={() => switchOn(existing)}>
-                      {busy ? "Switching..." : `Switch to multi-user for the ${existing} attendee${existing === 1 ? "" : "s"} already added`}
-                    </Button>
-                    <span className="text-xs text-muted-foreground">Or add more above first.</span>
-                  </>
+                ) : added || names.length > 0 ? (
+                  <Button variant={added ? "default" : "outline"} disabled={busy || adding} onClick={switchOn}>
+                    {busy ? "Switching..." : added ? "Retry multi-user setup" : "Use existing attendees"}
+                  </Button>
                 ) : (
                   <span className="text-xs text-muted-foreground">
                     {busy ? "Switching to multi-user and sizing compute..." : "The lab switches to multi-user as soon as you create the attendees, and the shared warehouse and notebook compute are sized for the room."}
