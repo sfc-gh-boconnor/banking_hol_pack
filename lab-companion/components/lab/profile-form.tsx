@@ -11,7 +11,11 @@ const SKIP_KEY = "hol-profile-skipped"
 const field = "w-full rounded-md border bg-background px-3 py-2 text-sm"
 
 /** First name, surname, email, job title, photo and whether to appear on the slides. Saves to /api/people. */
-export function ProfileForm({ target, roleLabel, onDone, onSkip }: { target?: string; roleLabel?: PersonLite["ROLE_LABEL"]; onDone: () => void; onSkip?: () => void }) {
+type SavedProfile = { first_name: string; last_name: string; email: string; job_title: string; show_on_slides: boolean }
+
+type ProfileDone = (profile: SavedProfile) => void | Promise<void>
+
+export function ProfileForm({ target, roleLabel, onDone, onSkip }: { target?: string; roleLabel?: PersonLite["ROLE_LABEL"]; onDone: ProfileDone; onSkip?: () => void }) {
   const data = usePeople()
   const who = (target ?? data?.user ?? "").toUpperCase()
   const existing = data?.people.find((p) => p.USER_NAME === who)
@@ -36,7 +40,7 @@ export function ProfileForm({ target, roleLabel, onDone, onSkip }: { target?: st
       const j = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(j.error ?? "Couldn't save")
       await loadPeople(true)
-      onDone()
+      await onDone(f)
     } catch (e) {
       setProblem(e instanceof Error ? e.message : "Couldn't save")
     } finally {
@@ -76,14 +80,14 @@ export function ProfileForm({ target, roleLabel, onDone, onSkip }: { target?: st
   )
 }
 
-export function ProfileDialog({ open, onClose, target, roleLabel, title = "Your profile", description = "Your photo and job title show beside your messages. Everyone in the lab can see them." }: {
-  open: boolean; onClose: () => void; target?: string; roleLabel?: PersonLite["ROLE_LABEL"]; title?: string; description?: string
+export function ProfileDialog({ open, onClose, target, roleLabel, title = "Your profile", description = "Your photo and job title show beside your messages. Everyone in the lab can see them.", onSaved }: {
+  open: boolean; onClose: () => void; target?: string; roleLabel?: PersonLite["ROLE_LABEL"]; title?: string; description?: string; onSaved?: ProfileDone
 }) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-lg">
         <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription></DialogHeader>
-        {open && <ProfileForm target={target} roleLabel={roleLabel} onDone={onClose} />}
+        {open && <ProfileForm target={target} roleLabel={roleLabel} onDone={async (profile) => { await onSaved?.(profile); onClose() }} />}
       </DialogContent>
     </Dialog>
   )

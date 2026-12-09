@@ -18,8 +18,7 @@ type Login = { USER_NAME: string; FIRST_NAME: string | null; LAST_NAME: string |
 export function TeamCard() {
   const data = usePeople()
   const [logins, setLogins] = useState<Login[] | null>(null)
-  const [editing, setEditing] = useState<{ user: string; label: PersonLite["ROLE_LABEL"] } | null>(null)
-  const [afterCards, setAfterCards] = useState<{ user: string; label: PersonLite["ROLE_LABEL"] } | null>(null)
+  const [editing, setEditing] = useState<{ user: string; label: PersonLite["ROLE_LABEL"]; createLogin?: boolean } | null>(null)
   const [cards, setCards] = useState<Result[] | null>(null)
   const [adding, setAdding] = useState("")
   const [addLabel, setAddLabel] = useState<"FACILITATOR" | "HELPER">("HELPER")
@@ -92,16 +91,11 @@ export function TeamCard() {
     await fetch(`/api/people?user=${encodeURIComponent(p.USER_NAME)}`, { method: "DELETE" })
     await loadPeople(true)
   }
-  async function add() {
+  function add() {
     const user = adding.trim().toUpperCase()
-    const next = { user, label: addLabel as PersonLite["ROLE_LABEL"] }
     setAdding("")
-    // a helper needs a login and a lab database; a co-facilitator is an existing account user
-    if (addLabel === "HELPER" && !loginOf(user)) {
-      if (await createLogin(user)) setAfterCards(next) // profile form opens once the card is closed
-      return
-    }
-    setEditing(next)
+    // Save the profile first. For a helper, the same Save action then creates the login, lab and helper role.
+    setEditing({ user, label: addLabel, createLogin: addLabel === "HELPER" })
   }
 
   return (
@@ -154,13 +148,19 @@ export function TeamCard() {
         {note && <p className="text-xs text-muted-foreground">{note}</p>}
         {problem && <p role="alert" className="text-xs text-destructive">{problem}</p>}
       </CardContent>
-      {cards && (
-        <SeatCards cards={cards} onClose={() => { setCards(null); if (afterCards) { setEditing(afterCards); setAfterCards(null) } }} />
-      )}
+      {cards && <SeatCards cards={cards} onClose={() => setCards(null)} />}
       {editing && !cards && (
         <ProfileDialog
           open onClose={() => setEditing(null)} target={editing.user} roleLabel={editing.label}
-          title={`Profile for ${editing.user}`} description="Photo, name and job title. Tick Show me on the slides to put them on the opening slides."
+          onSaved={editing.createLogin ? async (profile) => {
+            const ok = await createLogin(editing.user, {
+              USER_NAME: editing.user, FIRST_NAME: profile.first_name || null, LAST_NAME: profile.last_name || null,
+              EMAIL: profile.email || null, JOB_TITLE: profile.job_title || null, ROLE_LABEL: "HELPER",
+              SHOW_ON_SLIDES: profile.show_on_slides, HAS_PHOTO: false, PHOTO_VERSION: 0,
+            })
+            if (!ok) throw new Error("The profile was saved, but the login and lab were not created")
+          } : undefined}
+          title={`Profile for ${editing.user}`} description={editing.createLogin ? "Complete this profile, then Save will create the Snowflake login, lab database and helper role in one go." : "Photo, name and job title. Tick Show me on the slides to put them on the opening slides."}
         />
       )}
     </Card>
