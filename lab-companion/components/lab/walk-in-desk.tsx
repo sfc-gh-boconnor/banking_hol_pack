@@ -172,18 +172,18 @@ export function SpareSeats({ existing, onAdded }: { existing: string[]; onAdded:
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}><QrCode className="h-4 w-4" />Spare seats</Button>
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)}><QrCode className="h-4 w-4" />Quick add by number</Button>
       <Dialog open={open && !cards} onOpenChange={(o) => !o && close()}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Make spare seats</DialogTitle>
+            <DialogTitle>Quick add attendees</DialogTitle>
             <DialogDescription>
-              Each seat is a sign-in (ATTENDEE_001, ATTENDEE_002, ...) with its own lab database, printed as a card with a QR code.
+              Choose how many attendees (1 to 500) and select Create: no CSV needed. Each is a sign-in (ATTENDEE_001, ATTENDEE_002, ...) with its own lab database, printed as a card with a QR code.
               Hand a card to each attendee: they sign in, set up MFA and enter their name. Run out on the day? Make more: the numbers
               carry on. Afterwards, <b>Delete unused spare seats</b> removes the ones nobody claimed.
             </DialogDescription>
           </DialogHeader>
-          <label className="space-y-1 text-sm"><span className="text-xs text-muted-foreground">How many seats</span>
+          <label className="space-y-1 text-sm"><span className="text-xs text-muted-foreground">How many attendees (1 to 500)</span>
             <Input type="number" min={1} max={MAX_SEATS} className="w-full" value={count} onChange={(e) => setCount(Math.max(1, Math.min(MAX_SEATS, Number(e.target.value) || 1)))} /></label>
           {count > SEAT_BATCH && !progress && <p className="text-xs text-muted-foreground">Allow about {Math.max(1, Math.ceil((count * 7) / 60))} minute{count * 7 > 60 ? "s" : ""} (about 7 seconds a seat). Keep this page open until it finishes.</p>}
           {progress && <Progress value={progress.done} max={progress.total} label={`${progress.done} of ${progress.total} seats set up. Keep this page open.`} />}
@@ -191,7 +191,7 @@ export function SpareSeats({ existing, onAdded }: { existing: string[]; onAdded:
           {error && <p className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
             <Button variant="ghost" onClick={close}>Cancel</Button>
-            <Button disabled={busy} onClick={create}>{busy ? "Creating seats..." : `Create ${count} seats`}</Button>
+            <Button disabled={busy} onClick={create}>{busy ? "Creating attendees..." : `Create ${count} attendee${count === 1 ? "" : "s"}`}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

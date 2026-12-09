@@ -268,9 +268,9 @@ export function AdminPanel() {
             {unusedSpares.length > 0 && <Button variant="outline" size="sm" disabled={busy} onClick={() => confirmDelete(unusedSpares, `Delete ${unusedSpares.length} unused spare seat${unusedSpares.length === 1 ? "" : "s"}?`)}><Trash2 className="h-4 w-4" />Delete unused spare seats ({unusedSpares.length})</Button>}
             {attendees.length > 0 && <Button variant="outline" size="sm" disabled={busy} onClick={() => previewReset("*")}><RotateCcw className="h-4 w-4" />Reset everyone</Button>}
             <ProjectorQr />
-            <SpareSeats existing={attendees.map((a) => a.USER_NAME)} onAdded={refresh} />
             <WalkInDesk onAdded={refresh} />
-            <Button size="sm" onClick={() => setAdding((a) => !a)}><UserPlus className="h-4 w-4" />{adding ? "Close" : "Add attendees"}</Button>
+            <SpareSeats existing={attendees.map((a) => a.USER_NAME)} onAdded={refresh} />
+            <Button size="sm" onClick={() => setAdding((a) => !a)}><UserPlus className="h-4 w-4" />{adding ? "Close" : "Add from CSV"}</Button>
           </div>
         </CardHeader>
         <CardContent className="space-y-4">

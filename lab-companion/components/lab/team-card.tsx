@@ -41,7 +41,8 @@ export function TeamCard() {
         <CardDescription>The facilitator and helpers shown on the opening slides and beside messages. Tick Show on slides for each person you want attendees to see.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {team.length === 0 && <p className="text-sm text-muted-foreground">Nobody yet. Add yourself first, then your helpers.</p>}
+        {!data && <p className="text-sm text-muted-foreground">Loading the team</p>}
+        {data && team.length === 0 && <p className="text-sm text-muted-foreground">Nobody yet. Add yourself first, then your helpers.</p>}
         {team.map((p) => (
           <div key={p.USER_NAME} className="flex flex-wrap items-center gap-3 rounded-md border p-2">
             <Avatar user={p.USER_NAME} size={40} />
