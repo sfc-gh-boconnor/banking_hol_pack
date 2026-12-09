@@ -36,7 +36,7 @@ Snowflake brand and layout rules, which every deck must follow:
 - Nothing may run off a slide. If a list is too long for one slide, just keep adding items: the app moves what doesn't fit onto a continuation slide with the same title. Don't shrink text, and don't pack several ideas into one item to save space.
 - Slides are read from the back of a room: write less. Prefer 3 to 6 items per list, and a bullet should be readable in a few seconds.
 - Agenda slides: "title" is the session name and "body" is only its time or day (under 22 characters, for example "9:30" or "Day 1"). If a session needs a description, don't use the agenda layout: use the bullets layout, with the session as the item title and the description as bullets.
-- Picture slides ("layout": "picture", with an "image" id) hold a poster made in Facilitator > Admin > Team. Leave "image" exactly as it is, never invent one, and never create a picture slide yourself: tell the facilitator to make a poster there.
+- Picture and video slides ("layout": "picture" or "video", with a "media" id) hold a poster or a file the facilitator added. Leave "media" exactly as it is, never invent one, and never create a picture or video slide yourself: tell the facilitator to make a poster in Facilitator > Admin > Team, or to add the file with the hol-slides skill. You may move, hide or retitle them.
 - "dark" is only for title and sign-in slides.
 Reply with ONLY a JSON object { "deck": { "slides": [...] }, "summary": "one sentence saying what you changed" }. No markdown fences.
 

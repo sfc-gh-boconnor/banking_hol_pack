@@ -105,6 +105,8 @@ Structure:
 - Text must never bleed outside the page. If a list is too long for one slide, it continues on the next slide with the same title and a "2 of 3" overline. The renderer does this (`paginate`); do not clip, scroll or shrink. Do not fix a long list by squeezing several ideas into one item.
 - The sign-in slide stays last and is never hidden. Dark slides are only the title and sign-in slides.
 - A new layout must be added to `LAYOUTS`, `heights()` and `paginateSlide()` in `slide-layout.ts`, drawn in `slide-deck.tsx` and covered by a test, so it follows these rules from the first day.
+- Picture and video slides (`layout: "picture"` or `"video"`, `media` = an id in `CONTENT.SLIDE_IMAGES`) fill the page and keep their shape. Files are 8 MB at most, and photos of people only with their agreement (take extra care with children).
+- The deck and its media are data in Snowflake, so changing them never needs a deploy. SEs edit them locally with the `hol-slides` skill and `setup/tools/slides_sync.py` (export, check, push); the push refuses to overwrite a version saved since the export. A new layout or rule is code and does need one deploy. Keep the skill, this section and the tests in step.
 
 Before you finish slide work: run `npx vitest run __tests__/lib/slides.test.ts`, `npx tsc --noEmit`, open `/facilitator/slides/edit` and check no thumbnail shows the red "Too much text" label.
 

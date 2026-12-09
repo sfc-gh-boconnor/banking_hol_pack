@@ -178,7 +178,7 @@ Every account gets the **Lab Companion**, a React app on Snowflake App Runtime (
 - **Instructions:** each module's steps and SQL, generated from this repo.
 - **Check my work:** a button per module that validates the objects the attendee actually built.
 - **Progress:** stored in `BANKING_HOL.LAB.LAB_PROGRESS`.
-- **Facilitator view:** `/facilitator` shows who is stuck.
+- **Facilitator view:** `/facilitator` shows who is stuck. **Admin > Team** holds the facilitator and helpers (job title, photo, login and lab for each helper) and makes a funny **Team poster**. **Slides** shows the opening deck and **Slides > Edit** changes it by chat; it is data in Snowflake, so an SE can also edit it locally with Cortex Code (images and videos included) and push it with `setup/tools/slides_sync.py`, no redeploy (the `hol-slides` skill).
 
 The provisioning script prints the app URL at the end.
 

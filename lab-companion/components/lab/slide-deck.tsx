@@ -219,12 +219,17 @@ export function SlideView({ slide, data }: { slide: Slide | RenderSlide; data: D
         </Frame>
       )
     case "picture":
-      // a full-page picture (the Team poster): it fills the stage and keeps its shape, so nothing can run off the page
+    case "video": {
+      // a full-page picture or video (the Team poster, or a file pushed with slides_sync.py): it fills the stage and keeps
+      // its shape, so nothing can run off the page. Videos play muted and loop; press M to hear one.
+      const src = slide.media ? `/api/slides/images/${encodeURIComponent(slide.media)}` : null
       return (
         <div className="relative flex h-full w-full items-center justify-center bg-black">
-          {slide.image ? <img src={`/api/slides/images/${encodeURIComponent(slide.image)}`} alt={slide.title ?? "Team poster"} className="h-full w-full object-contain" /> : null}
+          {src && slide.layout === "picture" ? <img src={src} alt={slide.title ?? "Picture"} className="h-full w-full object-contain" /> : null}
+          {src && slide.layout === "video" ? <video src={src} autoPlay muted loop playsInline preload="auto" aria-label={slide.title ?? "Video"} className="h-full w-full object-contain" /> : null}
         </div>
       )
+    }
     case "architecture":
       return (
         <Frame dark={slide.dark}>
@@ -385,6 +390,7 @@ export function SlideDeck({ deck, data }: { deck: DeckSpec; data: DeckData }) {
       else if (e.key === "Home") setI(0)
       else if (e.key === "End") setI(last)
       else if (e.key.toLowerCase() === "f") full()
+      else if (e.key.toLowerCase() === "m") { const v = document.querySelector("video"); if (v) v.muted = !v.muted }
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)

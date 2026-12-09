@@ -84,7 +84,7 @@ function TeamPosterDialog({ onClose }: { onClose: (added: boolean) => void }) {
       const current = await fetch("/api/slides", { cache: "no-store" }).then((r) => r.json()) as { deck: DeckSpec }
       const slides = current.deck.slides.filter((s) => !(s.layout === "picture" && s.id.startsWith("poster")))
       const at = slides.findIndex((s) => s.layout === "signin")
-      slides.splice(at < 0 ? slides.length : at, 0, { id: "poster", layout: "picture", title: "Team poster", image: id })
+      slides.splice(at < 0 ? slides.length : at, 0, { id: "poster", layout: "picture", title: "Team poster", media: id })
       await postJson("/api/slides", { action: "SET", deck: { slides } })
       setDone(true)
     } catch (e) {

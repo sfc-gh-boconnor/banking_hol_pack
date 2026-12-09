@@ -80,6 +80,10 @@ To add a section: add a page under `lab-companion/app/<name>/page.tsx` (use `Pag
 
 Two tabs are added outside `SECTIONS`, by who is looking: **Facilitator** for helpers and facilitators, and in hackathon mode **Hackathon** (after Labs), or **Judging** for a judge. Both come from `/api/lab-mode` (`flavour`, `judge`); see the `hol-hackathon` skill.
 
+## The opening deck has its own architecture slide
+
+The facilitator's opening slides (see the `hol-slides` skill) include an **architecture** slide for how the Lab Companion itself is built (three columns of boxes, drawn in `components/lab/slide-deck.tsx`, `case "architecture"`). It is separate from `/architecture` (the platform lanes above). If a change here alters how the Lab Companion is built or what it stores (a new table, service or AI feature), update that slide's boxes and the `vignettes/app2_how_this_lab_is_built` module in the same change, then redeploy: the slide is code, not data.
+
 ## Stopping points
 
 - ✋ Step 1, before adding or renaming a lane

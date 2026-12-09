@@ -1,7 +1,7 @@
 // The opening slides as data: the spec the editor changes and the deck renders. No server imports, so the
 // browser, the API routes and the tests all share one validator.
 
-export const LAYOUTS = ["title", "cards", "numbered", "bullets", "agenda", "pathways", "usecases", "architecture", "picture", "facilitator", "helpers", "help", "signin"] as const
+export const LAYOUTS = ["title", "cards", "numbered", "bullets", "agenda", "pathways", "usecases", "architecture", "picture", "video", "facilitator", "helpers", "help", "signin"] as const
 export type Layout = (typeof LAYOUTS)[number]
 
 export type SlideItem = { title?: string; body?: string }
@@ -15,8 +15,8 @@ export type Slide = {
   subtitle?: string
   body?: string
   items?: SlideItem[]
-  /** picture layout only: the id of a picture in CONTENT.SLIDE_IMAGES (the Team poster) */
-  image?: string
+  /** picture and video layouts only: the id of a file in CONTENT.SLIDE_IMAGES (the Team poster, or media pushed with setup/tools/slides_sync.py) */
+  media?: string
 }
 export type DeckSpec = { slides: Slide[] }
 
@@ -24,7 +24,7 @@ export const MAX_SLIDES = 20
 export const MAX_ITEMS = 8
 const MAX_TEXT = 400
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/
-const IMAGE = /^[A-Za-z0-9-]{8,40}$/
+const MEDIA = /^[A-Za-z0-9-]{8,40}$/
 
 /** Layouts that show a list of items, and how many they hold. */
 export const ITEM_LAYOUTS: Partial<Record<Layout, number>> = { cards: 4, numbered: 6, bullets: MAX_ITEMS, agenda: MAX_ITEMS, help: 4 }
@@ -88,9 +88,9 @@ export function validateDeck(input: unknown): { ok: true; deck: DeckSpec } | { o
     if (!LAYOUTS.includes(s.layout)) return fail(`${at}: "${String(s.layout)}" isn't a layout. Use ${LAYOUTS.join(", ")}`)
     for (const k of ["kicker", "title", "subtitle", "body"] as const) if (s[k] !== undefined && !isText(s[k])) return fail(`${at}: ${k} must be text under ${MAX_TEXT} characters`)
     for (const k of ["dark", "hidden"] as const) if (s[k] !== undefined && typeof s[k] !== "boolean") return fail(`${at}: ${k} must be true or false`)
-    if (s.layout === "picture") {
-      if (typeof s.image !== "string" || !IMAGE.test(s.image)) return fail(`${at}: a picture slide needs a picture. Make one in Facilitator > Admin > Team > Team poster`)
-    } else if (s.image !== undefined) return fail(`${at}: only a picture slide has a picture`)
+    if (s.layout === "picture" || s.layout === "video") {
+      if (typeof s.media !== "string" || !MEDIA.test(s.media)) return fail(`${at}: a ${s.layout} slide needs its ${s.layout === "video" ? "video" : "picture"}. Make a poster in Facilitator > Admin > Team, or push a file with setup/tools/slides_sync.py`)
+    } else if (s.media !== undefined) return fail(`${at}: only a picture or video slide has media`)
     let items: SlideItem[] | undefined
     if (s.items !== undefined) {
       if (!Array.isArray(s.items) || s.items.length > MAX_ITEMS) return fail(`${at}: items must be a list of up to ${MAX_ITEMS}`)
@@ -106,7 +106,7 @@ export function validateDeck(input: unknown): { ok: true; deck: DeckSpec } | { o
       ...(s.kicker !== undefined ? { kicker: s.kicker } : {}), ...(s.title !== undefined ? { title: s.title } : {}),
       ...(s.subtitle !== undefined ? { subtitle: s.subtitle } : {}), ...(s.body !== undefined ? { body: s.body } : {}),
       ...(items ? { items } : {}),
-      ...(s.layout === "picture" && s.image ? { image: s.image } : {}),
+      ...((s.layout === "picture" || s.layout === "video") && s.media ? { media: s.media } : {}),
     })
   }
   const last = slides[slides.length - 1]

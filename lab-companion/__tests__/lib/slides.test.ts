@@ -147,18 +147,27 @@ describe("layout rules", () => {
 describe("picture slides", () => {
   const sign = defaultDeck().slides.at(-1)!
   it("accepts a picture slide with an image id, and drops an image from any other layout", () => {
-    const ok = validateDeck({ slides: [{ id: "poster", layout: "picture", image: "1b4e28ba-2fa1-11d2-883f-0016d3cca427" }, sign] })
+    const ok = validateDeck({ slides: [{ id: "poster", layout: "picture", media: "1b4e28ba-2fa1-11d2-883f-0016d3cca427" }, sign] })
     expect(ok.ok).toBe(true)
-    if (ok.ok) expect(ok.deck.slides[0].image).toBe("1b4e28ba-2fa1-11d2-883f-0016d3cca427")
-    expect(validateDeck({ slides: [{ id: "a", layout: "title", image: "1b4e28ba-2fa1-11d2-883f-0016d3cca427" }, sign] }).ok).toBe(false)
+    if (ok.ok) expect(ok.deck.slides[0].media).toBe("1b4e28ba-2fa1-11d2-883f-0016d3cca427")
+    expect(validateDeck({ slides: [{ id: "a", layout: "title", media: "1b4e28ba-2fa1-11d2-883f-0016d3cca427" }, sign] }).ok).toBe(false)
+  })
+  it("a video slide works the same way: needs a media id, is one page, and keeps it", () => {
+    const id = "1b4e28ba-2fa1-11d2-883f-0016d3cca427"
+    const ok = validateDeck({ slides: [{ id: "clip", layout: "video", title: "Welcome", media: id }, sign] })
+    expect(ok.ok).toBe(true)
+    if (ok.ok) expect(ok.deck.slides[0].media).toBe(id)
+    expect(validateDeck({ slides: [{ id: "clip", layout: "video" }, sign] }).ok).toBe(false)
+    expect(lintDeck([{ id: "clip", layout: "video", media: id }, sign])).toEqual([])
+    expect(paginate([{ id: "clip", layout: "video", media: id }, sign], layoutData)).toHaveLength(2)
   })
   it("refuses a picture slide without a usable image id", () => {
     expect(validateDeck({ slides: [{ id: "poster", layout: "picture" }, sign] }).ok).toBe(false)
-    expect(validateDeck({ slides: [{ id: "poster", layout: "picture", image: "../../etc/passwd" }, sign] }).ok).toBe(false)
-    expect(validateDeck({ slides: [{ id: "poster", layout: "picture", image: "x" }, sign] }).ok).toBe(false)
+    expect(validateDeck({ slides: [{ id: "poster", layout: "picture", media: "../../etc/passwd" }, sign] }).ok).toBe(false)
+    expect(validateDeck({ slides: [{ id: "poster", layout: "picture", media: "x" }, sign] }).ok).toBe(false)
   })
   it("a picture slide is one page and passes the lint", () => {
-    const slides = [{ id: "poster", layout: "picture" as const, image: "1b4e28ba-2fa1-11d2-883f-0016d3cca427" }, sign]
+    const slides = [{ id: "poster", layout: "picture" as const, media: "1b4e28ba-2fa1-11d2-883f-0016d3cca427" }, sign]
     expect(lintDeck(slides)).toEqual([])
     expect(paginate(slides, layoutData)).toHaveLength(2)
   })
