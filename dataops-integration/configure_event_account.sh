@@ -80,7 +80,8 @@ sql "USE ROLE ACCOUNTADMIN; CREATE OR REPLACE TASK policy_db.policies.MFA_USERS_
   AS EXECUTE IMMEDIATE \$\$
   DECLARE c RESULTSET; n STRING;
   BEGIN
-    c := (SELECT NAME FROM SNOWFLAKE.ACCOUNT_USAGE.USERS WHERE DELETED_ON IS NULL AND TYPE = 'PERSON');
+    SHOW GRANTS OF ROLE ACCOUNTADMIN;
+    c := (SELECT u.NAME FROM SNOWFLAKE.ACCOUNT_USAGE.USERS u WHERE u.DELETED_ON IS NULL AND u.TYPE = 'PERSON' AND u.NAME NOT IN (SELECT \"grantee_name\" FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))));
     FOR r IN c DO n := r.NAME; ALTER USER IDENTIFIER(:n) SET MINS_TO_BYPASS_MFA = 1440; END FOR;
   END; \$\$;
 ALTER TASK policy_db.policies.MFA_USERS_BYPASS RESUME;
@@ -257,10 +258,12 @@ EOF
   LOG=$(mktemp)
   sqlfile_checked "$WS_SQL" "$LOG" || { echo "FAILED: Workspace deploy"; rm -f "$WS_SQL" "$LOG"; exit 1; }
   rm -f "$WS_SQL" "$LOG"
+  echo "Workspace $WS_NAME deployed"
 fi
 
 # ---- Lab Companion: wait for the build, then export its URL ---------------------
 # Last, because the instructions page needs the URL and the job must not end without it
+echo "==> [$(date -u +%H:%M:%S) UTC] Waiting for the Lab Companion build (6-10 minutes on a new account)"
 if ! wait "$APP_PID" || grep -q "─ Error" "$APP_LOG"; then
   echo "FAILED: Lab Companion build. Fallback: setup/install_lab_companion.sh $CONN"
   grep -A8 "─ Error\|Error" "$APP_LOG" | head -12; rm -f "$APP_LOG"; exit 1
