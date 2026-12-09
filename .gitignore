@@ -24,6 +24,9 @@ media/out/
 # your recording account (copy config.example.json)
 media/config.json
 
+# Cortex Code working plans (local notes; skills under .snowflake/cortex/skills stay tracked)
+.snowflake/cortex/plans/
+
 # Private keys never belong in the repo (instructor keys: only the .pub is committed)
 *.pem
 *.p8
