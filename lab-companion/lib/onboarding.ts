@@ -3,7 +3,7 @@
 // the lab mode) first and the wizard's own record (LAB.ONBOARDING_STATE, setup/21) second, so an event set up
 // partly through Admin shows correctly.
 
-export const STEP_IDS = ["register", "mode", "short_link", "attendees", "cards", "mfa", "helpers", "ready"] as const
+export const STEP_IDS = ["register", "mode", "short_link", "attendees", "cards", "mfa", "helpers", "snowday", "ready"] as const
 export type StepId = (typeof STEP_IDS)[number]
 export type StepStatus = "NOT_STARTED" | "IN_PROGRESS" | "PARTIAL" | "DONE" | "SKIPPED" | "ERROR" | "EXPIRED"
 export type StoredStep = { status: string; detail?: Record<string, unknown> | null; updatedAt?: string | null }
@@ -18,6 +18,7 @@ export const STEPS: StepDef[] = [
   { id: "cards", title: "Save the sign-in cards", summary: "Print or download the cards: the passwords are shown once.", optional: false, minutes: 2 },
   { id: "mfa", title: "Make sign-in easier", summary: "Let attendees skip MFA for the lab day (24 hours at most).", optional: true, minutes: 1 },
   { id: "helpers", title: "Add your helpers", summary: "Helpers with a photo, and their sign-in details to share privately.", optional: true, minutes: 5 },
+  { id: "snowday", title: "Plan your Snowday", summary: "Build the agenda from labs, breaks, lunch and quizzes, test it with helpers and publish it.", optional: true, minutes: 15 },
   { id: "ready", title: "Ready to welcome attendees", summary: "Check everything is in place and open the projector screen.", optional: false, minutes: 1 },
 ]
 
@@ -30,6 +31,8 @@ export type OnboardingFacts = {
   shortUrl: string | null
   attendees: number
   helpers: number
+  /** the furthest any Snowday has got (setup/22): attendees see it once PUBLISHED */
+  snowday?: "DRAFT" | "TESTING" | "PUBLISHED" | null
   /** the latest provisioning job, if any batch is not done */
   openJob: { jobId: string; total: number; done: number; failed: number; pending: number } | null
 }
@@ -60,6 +63,11 @@ export function deriveSteps(facts: OnboardingFacts, stored: Partial<Record<StepI
     helpers: facts.helpers
       ? { status: "DONE", note: `${facts.helpers} helper${facts.helpers === 1 ? "" : "s"}` }
       : { status: rec("helpers") === "SKIPPED" ? "SKIPPED" : "NOT_STARTED", note: "" },
+    snowday: facts.snowday === "PUBLISHED"
+      ? { status: "DONE", note: "Published: attendees see it on the event days" }
+      : facts.snowday
+      ? { status: "IN_PROGRESS", note: facts.snowday === "TESTING" ? "Helpers are testing it" : "Draft: publish it when ready" }
+      : { status: rec("snowday") === "SKIPPED" ? "SKIPPED" : "NOT_STARTED", note: "" },
     ready: { status: "NOT_STARTED", note: "" },
   }
   const required = STEPS.filter((s) => !s.optional && s.id !== "ready")
@@ -93,9 +101,10 @@ export function currentStep(steps: StepState[]): StepId {
   return steps.find((s) => s.status !== "DONE" && s.status !== "SKIPPED")?.id ?? "ready"
 }
 
-export type JobBatch = { batchNo: number; usernames: string[]; status: "PENDING" | "RUNNING" | "DONE" | "FAILED"; error?: string | null }
+export type JobBatch = { batchNo: number; usernames: string[]; status: "PENDING" | "RUNNING" | "DONE" | "FAILED"; error?: string | null; made?: number; busy?: boolean }
 
-/** The batches still to run when a job is resumed: pending, failed, and running ones left by a closed tab. */
+/** The batches still to run when a job is resumed: pending, failed, and running ones left by a closed tab.
+ *  A batch still busy on the server is included so the page waits for it: RUN_BATCH never starts it twice. */
 export function batchesToRun(job: JobBatch[]): JobBatch[] {
   return job.filter((b) => b.status !== "DONE").sort((a, b) => a.batchNo - b.batchNo)
 }
@@ -107,6 +116,7 @@ export const SETTABLE: Partial<Record<StepId, StepStatus[]>> = {
   cards: ["DONE", "NOT_STARTED"],
   mfa: ["DONE", "SKIPPED", "NOT_STARTED"],
   helpers: ["SKIPPED", "NOT_STARTED"],
+  snowday: ["SKIPPED", "NOT_STARTED"],
   register: ["ERROR"],
 }
 

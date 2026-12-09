@@ -59,6 +59,8 @@ EXECUTE IMMEDIATE FROM @BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/setup/19
 EXECUTE IMMEDIATE FROM @BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/setup/20_people_and_slides.sql;
 -- the facilitator onboarding wizard: its progress, attendee batches and the facilitator's own lab
 EXECUTE IMMEDIATE FROM @BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/setup/21_onboarding.sql;
+-- the Snowday builder: agendas, quizzes and helpers' test notes
+EXECUTE IMMEDIATE FROM @BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/setup/22_snowday.sql;
 
 -- -----------------------------------------------------
 -- 3. Switch on AI (models from any region, as DataOps events do), then check it

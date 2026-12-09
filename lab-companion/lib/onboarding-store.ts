@@ -8,7 +8,7 @@ const LAB = "BANKING_HOL.LAB"
 
 export async function loadFacts(user: string): Promise<OnboardingFacts> {
   const u = user.toUpperCase()
-  const [mode, own, config, counts, job] = await Promise.all([
+  const [mode, own, config, counts, job, snow] = await Promise.all([
     getLabMode(),
     querySnowflake(`SELECT LAB_DB FROM ${LAB}.FACILITATOR_LABS WHERE USER_NAME = ?`, { binds: [u] }).catch(() => []),
     querySnowflake(`SELECT MAX(VALUE) AS V FROM ${LAB}.SETUP_CONFIG WHERE KEY = 'SHORT_URL'`).catch(() => []),
@@ -16,6 +16,10 @@ export async function loadFacts(user: string): Promise<OnboardingFacts> {
       `SELECT COUNT_IF(STATUS = 'ACTIVE' AND NOT COALESCE(IS_HELPER, FALSE)) AS A, COUNT_IF(STATUS = 'ACTIVE' AND IS_HELPER) AS H FROM ${LAB}.ATTENDEES`,
     ).catch(() => []),
     openJob(),
+    querySnowflake(
+      `SELECT MAX(CASE STATUS WHEN 'PUBLISHED' THEN 3 WHEN 'TESTING' THEN 2 WHEN 'DRAFT' THEN 1 ELSE 0 END) AS S
+         FROM (SELECT STATUS FROM BANKING_HOL.CONTENT.SNOWDAYS QUALIFY ROW_NUMBER() OVER (PARTITION BY SNOWDAY_ID ORDER BY VERSION DESC) = 1)`,
+    ).catch(() => []),
   ])
   return {
     user: u,
@@ -26,6 +30,7 @@ export async function loadFacts(user: string): Promise<OnboardingFacts> {
     attendees: Number(counts[0]?.A ?? 0),
     helpers: Number(counts[0]?.H ?? 0),
     openJob: job && (job.failed || job.pending) ? job : null,
+    snowday: (([null, "DRAFT", "TESTING", "PUBLISHED"] as const)[Number(snow[0]?.S ?? 0)] ?? null),
   }
 }
 
@@ -65,12 +70,19 @@ async function openJob(): Promise<OnboardingFacts["openJob"]> {
   return { jobId: String(r.JOB_ID), total, done, failed, pending: total - done - failed }
 }
 
+/** A job's batches. `busy`: RUNNING and touched in the last 10 minutes, so its procedure call is probably still
+ *  going (the browser's request may have been cut off while Snowflake carried on). */
 export async function jobBatches(jobId: string): Promise<JobBatch[]> {
   const rows = await querySnowflake(
-    `SELECT BATCH_NO, USERNAMES::VARCHAR AS U, STATUS, ERROR FROM ${LAB}.PROVISION_JOBS WHERE JOB_ID = ? ORDER BY BATCH_NO`,
+    `SELECT BATCH_NO, USERNAMES::VARCHAR AS U, STATUS, ERROR, MADE,
+            STATUS = 'RUNNING' AND UPDATED_AT > DATEADD('minute', -10, CURRENT_TIMESTAMP()) AS BUSY
+       FROM ${LAB}.PROVISION_JOBS WHERE JOB_ID = ? ORDER BY BATCH_NO`,
     { binds: [jobId] },
   )
-  return rows.map((r) => ({ batchNo: Number(r.BATCH_NO), usernames: JSON.parse(String(r.U ?? "[]")), status: String(r.STATUS) as JobBatch["status"], error: r.ERROR ?? null }))
+  return rows.map((r) => ({
+    batchNo: Number(r.BATCH_NO), usernames: JSON.parse(String(r.U ?? "[]")), status: String(r.STATUS) as JobBatch["status"],
+    error: r.ERROR ?? null, made: Number(r.MADE ?? 0), busy: r.BUSY === true || r.BUSY === "true",
+  }))
 }
 
 /** Records a new job's batches before any runs, so a closed tab can carry on from the list. */

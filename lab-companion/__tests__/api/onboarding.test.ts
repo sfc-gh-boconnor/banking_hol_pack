@@ -41,6 +41,21 @@ describe("/api/onboarding", () => {
     expect(store.setStep).toHaveBeenCalledWith("register", "ERROR", expect.anything(), "FAC_USER")
   })
 
+  it("never starts a batch that is still busy on the server", async () => {
+    store.jobBatches.mockResolvedValue([{ batchNo: 5, usernames: ["ATTENDEE_009"], status: "RUNNING", busy: true }])
+    const r = await (await post({ action: "RUN_BATCH", jobId: JOB, batchNo: 5 })).json()
+    expect(r.running).toBe(true)
+    expect(mode.callVariant).not.toHaveBeenCalled()
+    expect(store.markBatch).not.toHaveBeenCalled()
+  })
+
+  it("plans new seats two to a batch", async () => {
+    store.startJob.mockResolvedValue(JOB)
+    store.jobBatches.mockResolvedValue([])
+    await post({ action: "START_JOB", count: 5, target: 6 })
+    expect((store.startJob.mock.calls[0][0] as string[][]).map((g) => g.length)).toEqual([2, 2, 1])
+  })
+
   it("never runs a finished batch again", async () => {
     store.jobBatches.mockResolvedValue([{ batchNo: 1, usernames: ["ATTENDEE_002"], status: "DONE" }])
     const r = await (await post({ action: "RUN_BATCH", jobId: JOB, batchNo: 1 })).json()

@@ -140,6 +140,7 @@ export function OnboardingWizard() {
           {step === "cards" && <CardsStep facts={facts} cards={cards} onCards={setCards} onBusy={setLocked} />}
           {step === "mfa" && <MfaStep facts={facts} onBusy={setLocked} />}
           {step === "helpers" && <HelpersStep />}
+          {step === "snowday" && <SnowdayStep />}
           {step === "ready" && <ReadyStep steps={steps} onOpen={setStepId} />}
           <div className="flex flex-wrap gap-2 border-t pt-4">
             <Button variant="ghost" disabled={locked || idx === 0} onClick={() => go(-1)}>Back</Button>
@@ -155,7 +156,7 @@ export function OnboardingWizard() {
   )
 }
 
-const SKIPPABLE: StepId[] = ["short_link", "mfa", "helpers"]
+const SKIPPABLE: StepId[] = ["short_link", "mfa", "helpers", "snowday"]
 const label = (s: StepState["status"]) =>
   ({ DONE: "Done", SKIPPED: "Skipped", ERROR: "Needs attention", EXPIRED: "Expired", IN_PROGRESS: "In progress", PARTIAL: "Part done", NOT_STARTED: "To do" })[s]
 
@@ -256,24 +257,61 @@ function AttendeesStep({ facts, onCards, onBusy }: { facts: OnboardingFacts; onC
   const [method, setMethod] = useState<"number" | "csv">("number")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [prog, setProg] = useState<{ done: number; total: number; seats: number; failed: number } | null>(null)
+  const [prog, setProg] = useState<{ done: number; total: number; seats: number; failed: number; totalSeats: number; before: number } | null>(null)
   const started = useRef(0)
   const n = Number(target)
   const valid = Number.isInteger(n) && n >= 1 && n <= MAX_SEATS
   const toMake = valid ? Math.max(0, n - facts.attendees) : 0
+  // batches run four at a time and finish together, so the bar follows seats made, counted every 5 seconds,
+  // and the clock ticks on its own
+  const [live, setLive] = useState(0)
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!busy || !prog) return
+    const clock = setInterval(() => tick((t) => t + 1), 1000)
+    const poll = setInterval(async () => {
+      const r = await fetch("/api/attendees", { cache: "no-store" }).then((x) => x.json()).catch(() => null)
+      const count = (r?.attendees ?? []).filter((a: { IS_HELPER: boolean }) => !a.IS_HELPER).length
+      if (r?.attendees) setLive(Math.max(0, count - prog.before))
+    }, 5000)
+    return () => { clearInterval(clock); clearInterval(poll) }
+  }, [busy, prog?.before])  // eslint-disable-line react-hooks/exhaustive-deps
 
   if (facts.mode !== "MULTI") return <p>This lab is standalone, so there are no attendee sign-ins to make. Choose <b>Multi-user</b> in step 2 for an event.</p>
+
+  /** A batch whose request was cut off (or is still busy on the server): wait for its real outcome. */
+  async function settle(jobId: string, batchNo: number): Promise<{ failed: boolean; lost: number }> {
+    for (let i = 0; i < 60; i++) {
+      await new Promise((r) => setTimeout(r, 10_000))
+      const job = await postJson<{ batches: JobBatch[] }>("/api/onboarding", { action: "JOB", jobId }).catch(() => null)
+      const b = job?.batches.find((x) => x.batchNo === batchNo)
+      if (b && b.status === "DONE") return { failed: false, lost: b.made ?? b.usernames.length }
+      if (b && (b.status === "FAILED" || (b.status === "RUNNING" && !b.busy))) return { failed: true, lost: 0 }
+    }
+    return { failed: true, lost: 0 }
+  }
 
   async function run(jobId: string, todo: JobBatch[]) {
     setBusy(true); onBusy(true); setError(null)
     started.current = Date.now()
     let failed = 0
-    setProg({ done: 0, total: todo.length, seats: 0, failed: 0 })
+    let lost = 0
+    setLive(0)
+    setProg({ done: 0, total: todo.length, seats: 0, failed: 0, totalSeats: todo.reduce((k, b) => k + b.usernames.length, 0), before: facts.attendees })
     try {
       await runBatches(
         todo.map((b) => [b]),
-        ([b]) => postJson<{ results?: Result[]; failed?: boolean; error?: string }>("/api/onboarding", { action: "RUN_BATCH", jobId, batchNo: b.batchNo })
-          .catch((e) => ({ results: [] as Result[], failed: true, error: e instanceof Error ? e.message : String(e) })),
+        async ([b]): Promise<{ results?: Result[]; failed?: boolean }> => {
+          const r = await postJson<{ results?: Result[]; failed?: boolean; running?: boolean; error?: string }>("/api/onboarding", { action: "RUN_BATCH", jobId, batchNo: b.batchNo })
+            .catch(() => ({ results: [] as Result[], running: true }))
+          // a dropped request isn't a failed batch: Snowflake carries on, so check what it did
+          if (r.running) {
+            const s = await settle(jobId, b.batchNo)
+            lost += s.lost
+            return { results: [] as Result[], failed: s.failed }
+          }
+          return r
+        },
         (_g, r) => {
           const made = (r.results ?? []).filter((x) => x.password)
           if (made.length) onCards(made)
@@ -284,7 +322,11 @@ function AttendeesStep({ facts, onCards, onBusy }: { facts: OnboardingFacts; onC
       )
       // size compute once for the whole room (what Admin's spare seats do)
       await postJson("/api/lab-mode", { mode: "MULTI" }).catch(() => {})
-      if (failed) setError(`${failed} batch${failed === 1 ? "" : "es"} didn't finish. Select Retry: seats already made are kept and never made twice.`)
+      const notes = [
+        failed ? `${failed} batch${failed === 1 ? "" : "es"} didn't finish. Select Retry: seats already made are kept and never made twice.` : "",
+        lost ? `${lost} seat${lost === 1 ? " was" : "s were"} made while this page lost touch, so their passwords didn't reach it: re-issue them in the next step.` : "",
+      ].filter(Boolean)
+      if (notes.length) setError(notes.join(" "))
     } finally {
       setBusy(false); onBusy(false); refresh()
     }
@@ -301,7 +343,9 @@ function AttendeesStep({ facts, onCards, onBusy }: { facts: OnboardingFacts; onC
     await run(facts.openJob.jobId, batchesToRun(r.batches))
   }
 
-  const elapsed = prog && started.current ? Math.round((Date.now() - started.current) / 60000) : 0
+  const secs = prog && started.current ? Math.floor((Date.now() - started.current) / 1000) : 0
+  const elapsed = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`
+  const made = prog ? Math.min(prog.totalSeats, Math.max(live, prog.seats)) : 0
   return (
     <>
       <div className="flex gap-2">
@@ -338,7 +382,8 @@ function AttendeesStep({ facts, onCards, onBusy }: { facts: OnboardingFacts; onC
           {valid && toMake > 5 && !prog && <p className="text-muted-foreground">Allow about {Math.ceil((toMake * 7) / 60)} minutes.</p>}
           {prog && (
             <div className="space-y-3 rounded-md bg-muted/40 p-3">
-              <Progress value={prog.done} max={prog.total} label={`${prog.done} of ${prog.total} batches - ${prog.seats} seats made${elapsed ? ` - ${elapsed} min` : ""}`} />
+              <Progress value={made} max={prog.totalSeats} label={`${made} of ${prog.totalSeats} seats made - ${prog.done} of ${prog.total} batches finished - ${elapsed}${busy ? "" : " - finished"}`} />
+              {busy && <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Working: about 2 minutes per batch, four batches at a time. Each batch's dbt projects are made at its end, so seats can arrive in bursts.</p>}
               <p className="font-medium">What is being made for each attendee</p>
               <ul className="list-disc space-y-1 pl-5 text-muted-foreground">{WHAT_IS_MADE.map((w) => <li key={w}>{w}</li>)}</ul>
               <p className="text-muted-foreground">You can close this tab: what is finished is kept, and you can resume here. The passwords of seats made while the tab was closed are re-issued in the next step.</p>
@@ -478,6 +523,22 @@ function HelpersStep() {
           <li><b>Who is stuck</b>: the console shows anyone who has been on the same step for a long time, so a helper can check in before they ask.</li>
         </ul>
       </div>
+    </>
+  )
+}
+
+/** Optional: the day's agenda, built and published on its own page. */
+function SnowdayStep() {
+  return (
+    <>
+      <p>Turn the labs into a timed agenda for your event: one day or several. Attendees then get an <b>Agenda</b> tab, with the block running now and a link to its lab.</p>
+      <ol className="list-decimal space-y-1 pl-5">
+        <li>Start from a pathway or use case, set each day&apos;s start, finish and lunch time, and select <b>Generate timings</b>.</li>
+        <li>Move blocks, change their minutes, and add breaks, lunch, talks and quizzes. Warnings show a day that overruns or a lab before one it builds on.</li>
+        <li>For each quiz, select <b>Write questions</b>, check every answer and select <b>Approve quiz</b>.</li>
+        <li>Select <b>Ready for testing</b> so helpers can walk each block from the Helper console, then <b>Publish</b>. Publishing can also update the agenda slide, the compute wake and sleep times, and send the agenda to attendees.</li>
+      </ol>
+      <Button asChild><Link href="/facilitator/snowday">Open the Snowday builder</Link></Button>
     </>
   )
 }

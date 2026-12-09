@@ -59,7 +59,9 @@ export async function POST(req: Request) {
         const count = Number(body.count)
         if (!Number.isInteger(count) || count < 1 || count > MAX_SEATS) return Response.json({ error: `Choose 1 to ${MAX_SEATS} attendees` }, { status: 400 })
         const existing = await querySnowflake("SELECT USER_NAME FROM BANKING_HOL.LAB.ATTENDEES")
-        const groups = batches(nextSeatNames(existing.map((r) => String(r.USER_NAME)), count))
+        // two seats a batch: each request finishes in about a minute, inside the app's request limit even with
+        // four batches at once (five a batch took over 2.5 minutes and the browser's requests were cut off)
+        const groups = batches(nextSeatNames(existing.map((r) => String(r.USER_NAME)), count), 2)
         const jobId = await startJob(groups, user)
         const target = Number(body.target)
         await setStep("attendees", "IN_PROGRESS", { target: Number.isInteger(target) && target > 0 ? target : count, jobId }, user)
@@ -75,6 +77,8 @@ export async function POST(req: Request) {
         const batch = (await jobBatches(body.jobId)).find((b) => b.batchNo === batchNo)
         if (!batch) return Response.json({ error: "No such batch" }, { status: 404 })
         if (batch.status === "DONE") return Response.json({ results: [], alreadyDone: true }, { headers: NO_STORE })
+        // still running from a request the browser lost: don't start the same seats twice, let the page wait
+        if (batch.busy) return Response.json({ results: [], running: true }, { headers: NO_STORE })
         await markBatch(body.jobId, batchNo, "RUNNING", 0, null)
         try {
           const r = await callVariant("CALL BANKING_HOL.LAB.ADD_ATTENDEES(?)", [

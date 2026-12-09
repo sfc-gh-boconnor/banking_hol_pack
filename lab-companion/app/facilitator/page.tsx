@@ -6,6 +6,7 @@ import { FacilitatorBoard } from "@/components/lab/facilitator-board"
 import { HelperConsole } from "@/components/lab/helper-console"
 import { DataRefresh } from "@/components/lab/data-refresh"
 import { OnboardingEntry } from "@/components/lab/onboarding-wizard"
+import { SnowdayTestPanel } from "@/components/lab/snowday-test-panel"
 import { EmptyState } from "@/components/empty-state"
 import { getContent } from "@/lib/live-content"
 import { isLabAdmin, isLabHelper } from "@/lib/lab-mode"
@@ -32,6 +33,7 @@ export default async function FacilitatorPage() {
         actions={admin ? (
           <>
             <Button asChild variant="outline" size="sm"><Link href="/facilitator/onboarding">Set-up checklist</Link></Button>
+            <Button asChild variant="outline" size="sm"><Link href="/facilitator/snowday">Snowday</Link></Button>
             <Button asChild variant="outline" size="sm"><Link href="/facilitator/slides"><Presentation className="h-4 w-4" />Slides</Link></Button>
             <Button asChild variant="outline" size="sm"><Link href="/facilitator/slides/edit">Edit slides</Link></Button>
             <Button asChild variant="outline" size="sm"><Link href="/facilitator/hackathon">Hackathon</Link></Button>
@@ -43,6 +45,7 @@ export default async function FacilitatorPage() {
       />
       {admin && <OnboardingEntry />}
       <HelperConsole />
+      <SnowdayTestPanel />
       <FacilitatorBoard modules={modules} />
       {admin && <DataRefresh />}
     </main>

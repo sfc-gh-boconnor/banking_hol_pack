@@ -6,6 +6,7 @@ import { LABS_HREF } from "@/lib/constants"
 import { cn } from "@/lib/utils"
 import { useLabMode } from "@/components/lab/use-lab-mode"
 import { useHelperInbox } from "@/components/lab/use-helper-inbox"
+import { useAgenda } from "@/components/lab/snowday-home"
 
 // Top-level sections, in the order attendees need them: the labs first, then the big picture,
 // then the detail behind it, then the facilitator's demo.
@@ -22,14 +23,17 @@ export function HeaderNav() {
   const info = useLabMode().data
   // attendee replies a helper hasn't seen: a count on the Facilitator tab, on every page
   const unread = useHelperInbox(!!(info?.admin || info?.helper)).unread.length
+  // the Agenda tab, once the facilitator has published a Snowday
+  const agenda = !!useAgenda().data?.snowday
   // facilitators and helpers also get their console (lab mode, attendees, helper view)
   const base = info?.flavour === "HACKATHON"
     ? [SECTIONS[0], info.judge
         ? { href: "/hackathon/judging", label: "Judging", match: (p: string) => p.startsWith("/hackathon") }
         : { href: "/hackathon", label: "Hackathon", match: (p: string) => p.startsWith("/hackathon") }, ...SECTIONS.slice(1)]
     : SECTIONS
+  const withAgenda = agenda ? [base[0], { href: "/agenda", label: "Agenda", match: (p: string) => p.startsWith("/agenda") }, ...base.slice(1)] : base
   const facilitator = { href: "/facilitator", label: "Facilitator", match: (p: string) => p.startsWith("/facilitator") }
-  const sections = info?.admin ? [facilitator, ...base] : info?.helper ? [...base, facilitator] : base
+  const sections = info?.admin ? [facilitator, ...withAgenda] : info?.helper ? [...withAgenda, facilitator] : withAgenda
   return (
     <nav aria-label="Sections" className="flex w-full flex-wrap items-center gap-1">
       {sections.map((s) => {

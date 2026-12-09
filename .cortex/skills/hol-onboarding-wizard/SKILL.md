@@ -28,7 +28,8 @@ Takes a facilitator in an **already-provisioned** event account from first sign-
 5. **Save the sign-in cards**: PDF, CSV or print. Passwords are shown once.
 6. **Make sign-in easier** (optional): MFA bypass for attendees and helpers, 24 hours at most. Anyone holding ACCOUNTADMIN, including the facilitator, is always left out by `LAB.EASY_SIGN_IN`.
 7. **Add your helpers** (optional): Team card (user name, **Helper (creates a login and lab)**, **Add person**, profile, **Save**), their card PDF to share privately, and how **Raise hand**, **Hands up**, **I'll take it**, **Mark resolved** and messages work.
-8. **Ready to welcome attendees**: checklist with **Open** links, projector QR, **Start presenting**.
+8. **Plan your Snowday** (optional): opens the Snowday builder (`/facilitator/snowday`, see `hol-snowday`) for the event's timed agenda; done once a Snowday is published.
+9. **Ready to welcome attendees**: checklist with **Open** links, projector QR, **Start presenting**.
 
 Status comes from the account first (attendee and helper counts, `SHORT_URL`, `LAB_MODE`, `FACILITATOR_LABS`), then `ONBOARDING_STATE`, so work done in Admin counts.
 

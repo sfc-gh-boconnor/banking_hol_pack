@@ -7,6 +7,7 @@ import { SetupGate } from "@/components/lab/setup-gate"
 import { LabModeGate } from "@/components/lab/lab-mode-gate"
 import { AttendeeAssist } from "@/components/lab/attendee-assist"
 import { BackgroundBuildBanner } from "@/components/lab/setup-progress"
+import { QuizBanner } from "@/components/lab/quiz-play"
 import { APP_TITLE, LOGO_SRC } from "@/lib/constants"
 import "./globals.css"
 
@@ -35,6 +36,7 @@ export default function RootLayout({
           <QueryProvider>
             <AppHeader />
             <BackgroundBuildBanner />
+            <QuizBanner />
             <SetupGate><LabModeGate>{children}</LabModeGate></SetupGate>
             <AttendeeAssist />
           </QueryProvider>

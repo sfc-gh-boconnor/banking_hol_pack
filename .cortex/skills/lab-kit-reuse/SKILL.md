@@ -12,13 +12,14 @@ The Lab Companion is a Next.js app on Snowflake App Runtime with its state in Sn
 1. Ask which target repo and which pieces. Read the target's own `AGENTS.md`; its rules win.
 2. Choose the target names for the database, schemas and four roles, and keep a rename table in the plan. Replace names everywhere a piece is copied (SQL, `lib/*.ts`, routes), never leave a mix.
 3. Copy the tests with the code and make them pass before wiring the UI.
-4. Never copy account data, photos, tokens, tester feedback or `slides-work/` folders. Confirm the connection before installing SQL or deploying.
+4. Never copy account data, photos, tokens, tester feedback or `slides-work/` folders. Copy `hol-secret-scan` too and run it before the first push. Confirm the connection before installing SQL or deploying.
 
 ## The pieces
 
 | Piece | Code | Snowflake | Depends on | Banking-specific to change |
 |---|---|---|---|---|
 | Onboarding wizard (resumable) | `lib/onboarding.ts`, `lib/onboarding-store.ts`, `app/api/onboarding`, `components/lab/onboarding-wizard.tsx` | `setup/21_onboarding.sql` | attendee provisioning, short link, seat cards, people | step list, what-is-made text |
+| Snowday builder (agenda, quizzes, helper tests) | `lib/snowday.ts`, `lib/snowday-store.ts`, `lib/quiz-generate.ts`, `components/lab/snowday-*.tsx`, `quiz-play.tsx`, `app/api/snowday`, `app/api/quiz` | `setup/22_snowday.sql` | slides, sessions (setup/05), messages, `AI_COMPLETE` | module codes and the `C0`/`C1` dependency exclusion |
 | Slides as data, chat editor, lint | `lib/slides.ts`, `lib/slide-layout.ts`, `lib/slides-edit.ts`, `lib/slides-store.ts`, `components/lab/slide-deck.tsx`, `slide-editor.tsx`, `setup/tools/slides_sync.py` | `CONTENT.SLIDE_DECKS`, `SLIDE_IMAGES`, `IMPORT_SLIDE_MEDIA` (setup/20) | people (facilitator and helper slides), `AI_COMPLETE` | `defaultDeck()` wording, pathway and use case layouts |
 | Team poster | `lib/team-poster-text.ts`, `lib/team-poster-draw.ts`, `components/lab/team-poster.tsx`, `app/api/slides/poster-text` | uses slides and people | slides, people, brand assets in `public/brand/` | themes |
 | People and photos | `lib/people.ts`, `lib/photo.ts`, `components/lab/photo-picker.tsx`, `avatar.tsx`, `profile-form.tsx`, `app/api/people` | `LAB.PEOPLE` (setup/20) | none | none |
