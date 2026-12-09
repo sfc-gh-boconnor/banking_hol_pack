@@ -1,7 +1,7 @@
 // The opening slides as data: the spec the editor changes and the deck renders. No server imports, so the
 // browser, the API routes and the tests all share one validator.
 
-export const LAYOUTS = ["title", "cards", "numbered", "bullets", "agenda", "pathways", "usecases", "facilitator", "helpers", "help", "signin"] as const
+export const LAYOUTS = ["title", "cards", "numbered", "bullets", "agenda", "pathways", "usecases", "architecture", "facilitator", "helpers", "help", "signin"] as const
 export type Layout = (typeof LAYOUTS)[number]
 
 export type SlideItem = { title?: string; body?: string }
@@ -51,6 +51,8 @@ export function defaultDeck(): DeckSpec {
       },
       { id: "pathways", layout: "pathways", kicker: "Choose where to start", title: "Pick the pathway for your role", subtitle: "{{lab.module_count}} modules in all. Start with your role and take as many as you like." },
       { id: "usecases", layout: "usecases", kicker: "Or follow a business outcome", title: "One problem, end to end", subtitle: "Each use case runs across roles: follow the whole story, or split the steps across your team." },
+      { id: "coco", layout: "title", dark: true, kicker: "Built inside Snowflake", title: "Created with Cortex Code", body: "This entire lab platform was created using CoCo inside Snowflake: the app, setup, content, checks, clips, profiles, photos and editable opening slides." },
+      { id: "architecture", layout: "architecture", kicker: "How the platform works", title: "Lab Companion architecture", subtitle: "One governed Snowflake account serves the content, app, attendees, helpers and facilitator tools." },
       {
         id: "help", layout: "help", kicker: "Getting help", title: "You're not on your own",
         items: [

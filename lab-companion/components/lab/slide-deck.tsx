@@ -160,6 +160,25 @@ export function SlideView({ slide, data }: { slide: Slide; data: DeckData }) {
           </div>
         </Frame>
       )
+    case "architecture":
+      return (
+        <Frame dark={slide.dark}>
+          {head(slide.dark)}{sub}
+          <div className="mt-12 grid grid-cols-3 gap-6">
+            {[
+              ["Experience", "Lab Companion", "Cortex Code", "Snowsight", "Facilitator tools"],
+              ["Snowflake services", "App Runtime", "AI_COMPLETE", "Cortex Search", "Tasks and procedures"],
+              ["Governed data", "CONTENT tables", "Attendee databases", "PEOPLE and messages", "Stages and registries"],
+            ].map(([heading, ...boxes]) => (
+              <div key={heading} className="rounded-2xl border-t-[8px] border-[var(--sf-blue)] bg-neutral-50 p-7">
+                <p className="font-heading text-[30px] font-black uppercase text-[var(--sf-mid-blue)]">{heading}</p>
+                <div className="mt-5 space-y-3">{boxes.map((box) => <div key={box} className="rounded-lg bg-white px-5 py-4 text-[24px] font-semibold text-neutral-800 shadow-sm">{box}</div>)}</div>
+              </div>
+            ))}
+          </div>
+          <p className="mt-8 text-[25px] text-neutral-600">Cortex Code built the platform; Snowflake runs it, governs it and stores the content and operational records.</p>
+        </Frame>
+      )
     case "pathways":
       return (
         <Frame dark={slide.dark}>
