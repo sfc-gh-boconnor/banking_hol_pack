@@ -11,10 +11,14 @@ event account (the event login FACILITATOR has HOL_ADMIN but not ACCOUNTADMIN).
   service_key.py install <target> [<pem>]    check the key is in place; with a path, check that key matches the
                                              event's public key and copy it to .keys/<target>/ (for a facilitator
                                              or second laptop given the PEM)
+  service_key.py connections <slug> [--accounts A,B] [--dry-run]
+                                             one snow connection per account of the event (<slug>-<code>), all
+                                             with this PEM, then a sign-in test. Accounts come from the DataOps
+                                             event API with your own DataOps token, or --accounts
 
 Only public keys are read or written into SQL; the private key is made by openssl and never printed.
 """
-import argparse, re, subprocess, sys
+import argparse, json, re, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -116,6 +120,52 @@ def install(target: str, source: Path | None) -> None:
     print(f"OK: {pem} matches {pub}{'' if ignored else '  WARNING: not gitignored'}")
 
 
+def event_accounts(slug: str, org: str) -> list[str]:
+    """The event's ready accounts as identifiers (ORG-EVENT_NAME_CODE), read from the DataOps event admin API with
+    the caller's own DataOps token (hol_event.py: DATAOPS_TOKEN or the keychain item dataops-token)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("hol_event", ROOT / "dataops-integration" / "hol_event.py")
+    he = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(he)
+    he.TOKEN = he.token()
+    name = he.call("GET", f"{he.ADMIN}/events/{slug}/details").get("name") or slug
+    event = re.sub(r"[^A-Z0-9]+", "_", name.upper()).strip("_")
+    rows = [a for a in he.accounts(slug) if a.get("status") == "ready"]
+    return [f"{org}-{event}_{a['slug'].upper()}" for a in rows]
+
+
+def connections(target: str, accounts: list[str] | None, org: str, dry_run: bool) -> None:
+    """One snow connection per account of the event, all signing in as HOL_COCO_ADMIN with the event's PEM."""
+    pem, _ = paths(target)
+    if not pem.exists():
+        sys.exit(f"MISSING: no key at {pem}. Run: service_key.py install {target} <path-to-pem>")
+    if target == "local" and not accounts:
+        sys.exit("For local, list the accounts: --accounts ORG-ACCT1,ORG-ACCT2")
+    accts = accounts or event_accounts(target, org)
+    if not accts:
+        sys.exit(f"No ready accounts found for {target}")
+    for a in accts:
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{3,255}", a):
+            sys.exit(f"Not an account identifier: {a}")
+    listed = subprocess.run(["snow", "connection", "list", "--format", "json"], capture_output=True, text=True)
+    have = {c.get("connection_name") for c in (json.loads(listed.stdout) if listed.returncode == 0 and listed.stdout.strip() else [])}
+    for a in accts:
+        name = f"{target}-{a.rsplit('_', 1)[-1].lower()}"
+        if dry_run:
+            print(f"would add {name}  ->  {a}")
+            continue
+        if name not in have:
+            add = subprocess.run(["snow", "connection", "add", "--connection-name", name, "--account", a, "--user", USER,
+                                  "--authenticator", "SNOWFLAKE_JWT", "--private-key-file", str(pem), "--role", "ACCOUNTADMIN",
+                                  "--warehouse", "BANKING_WH", "--no-interactive"], capture_output=True, text=True)
+            if add.returncode != 0:
+                print(f"FAILED to add {name} ({a}): {(add.stderr or add.stdout).strip()[:200]}")
+                continue
+        test = subprocess.run(["snow", "sql", "-c", name, "--format", "json", "-q", "SELECT CURRENT_ROLE() AS R"], capture_output=True, text=True)
+        ok = test.returncode == 0 and "ACCOUNTADMIN" in test.stdout
+        print(f"{'OK    ' if ok else 'NO SIGN-IN'} {name}  ->  {a}{'' if ok else '  (HOL_COCO_ADMIN missing there? apply 00_service_user.sh)'}")
+
+
 def connect(account: str, target: str) -> None:
     if not re.fullmatch(r"[A-Za-z0-9_.-]{3,255}", account):
         sys.exit("Not an account identifier")
@@ -133,7 +183,11 @@ def main() -> None:
     s = sub.add_parser("sql"); s.add_argument("pubfile", type=Path)
     c = sub.add_parser("connect"); c.add_argument("account"); c.add_argument("target")
     i = sub.add_parser("install"); i.add_argument("target"); i.add_argument("source", type=Path, nargs="?")
+    n = sub.add_parser("connections"); n.add_argument("target"); n.add_argument("--accounts"); n.add_argument("--org", default="SFSEHOL"); n.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
+    if a.cmd == "connections":
+        connections(a.target, [x.strip() for x in a.accounts.split(",") if x.strip()] if a.accounts else None, a.org, a.dry_run)
+        return
     if a.cmd == "keygen":
         keygen(a.target, a.force)
     elif a.cmd == "sql":

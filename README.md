@@ -31,6 +31,8 @@ getting-started/  DataOps Live attendee landing page (step1.md)
 dataops-integration/  DataOps configure step and wake-schedule reschedule
 teardown/       remove everything
 docs/           data model, ERD and column dictionary
+.cortex/skills/ Cortex Code skills for running, extending and supporting the lab (see below)
+.keys/          local only, gitignored: your HOL_COCO_ADMIN private keys
 ```
 
 ## Vignettes
@@ -151,7 +153,42 @@ Do this first, before you provision any account. The event login (`FACILITATOR`)
 
    ```bash
    python3 setup/tools/service_key.py connect SFSEHOL-<EVENT>_<ACCOUNT> <event-slug>   # prints the snow command
+   python3 setup/tools/service_key.py connections <event-slug>   # one saved connection per event account (your DataOps token)
    ```
+
+How one key reaches every account of an event, and how an SE gets in:
+
+```mermaid
+flowchart LR
+    subgraph Owner["Lab owner's laptop"]
+        K["service_key.py keygen &lt;slug&gt;"] --> PEM["PEM (private)<br/>.keys/&lt;slug&gt;/ — gitignored"]
+        K --> PUB["Public key<br/>service_keys/&lt;slug&gt;.pub"]
+    end
+    PUB -- "git push" --> REPO[("Public GitHub repo")]
+    subgraph DataOps["DataOps event"]
+        CFG["Configure pipeline<br/>00_service_user.sh"]
+        INS["Instructors list<br/>hol_event.py instructor"]
+    end
+    REPO --> CFG
+    CFG -- "CREATE OR REPLACE USER HOL_COCO_ADMIN<br/>same public key" --> A1["Account 1"] & A2["Account 2"] & A3["Account N"]
+    subgraph SE["SE's laptop"]
+        INST["service_key.py install &lt;slug&gt; &lt;pem&gt;"] --> CONN["service_key.py connections &lt;slug&gt;"]
+    end
+    PEM -. "private share<br/>(password manager)" .-> INST
+    INS -- "SE's own DataOps token<br/>lists the accounts" --> CONN
+    CONN -- "snow connection per account<br/>HOL_COCO_ADMIN · SNOWFLAKE_JWT · ACCOUNTADMIN" --> A1 & A2 & A3
+
+    classDef secret fill:#FFE5E5,stroke:#D45B5B,color:#000
+    classDef acct fill:#29B5E8,stroke:#11567F,color:#FFF
+    class PEM secret
+    class A1,A2,A3 acct
+```
+
+- **One key pair per event:** every account trusts the same public key, so one PEM opens all of them.
+- **The public key travels through the repo:** the event's Configure step reads it from there. The PEM only moves by private share.
+- **An SE needs two things:**
+  - to be on the event's **Instructors** list, so their own DataOps token can list the accounts;
+  - the PEM, so they can sign in.
 
 `INSTALL.sql` never creates this user. The repo is public, so other people's installs must not get an admin that your key opens. On another laptop (for example a facilitator you gave the PEM to), clone the repo and run `python3 setup/tools/service_key.py install <event-slug> <path-to-pem>`. It checks the key matches the event and puts it in `.keys/<event-slug>/`. To add the user to an account that's already provisioned, run `bash setup/00_service_user.sh <connection> <pubfile>`. To rotate the key, run `keygen <target> --force`, then provision or apply again. Teardown drops the user.
 
@@ -169,7 +206,7 @@ From a clone of this GitHub repo, with a Snowflake CLI connection (ACCOUNTADMIN)
 The script does the minimum from outside the account, then everything else runs inside Snowflake:
 
 0. When a key is given (above), `00_service_user.sh` creates `HOL_COCO_ADMIN` before anything else.
-1. Setup SQL (about a minute): `00_admin_provision.sql` (roles, DB, warehouse), `git_repo.sql` (the lab GitHub repo), `11_lab_data_loader.sql`, `04_lab_companion.sql`, `05_wake_schedule.sql`.
+1. Setup SQL (about a minute): `00_admin_provision.sql` (roles, DB, warehouse), `git_repo.sql` (the lab GitHub repo), `11_lab_data_loader.sql`, `04_lab_companion.sql`, `05_wake_schedule.sql`, then the facilitator features (`17_multi_user.sql` to `22_snowday.sql`: multi-user, hackathon, short link, people and slides, onboarding wizard, Snowday).
 2. `CALL BANKING_HOL.LAB.DEPLOY_LAB_COMPANION()` (about 2 minutes, on a quiet warehouse): copies the app source from the Git repo, builds it inside Snowflake, deploys it and prints the URL. No Node.js or upload is needed.
 3. `EXECUTE TASK BANKING_HOL.LAB.PROVISION_LAB`: a background task that runs `LOAD_LAB_DATA('PROVISION')`, which covers the lab data, Iceberg publish, audit and CoWork packs, dbt project object, executive demo and wake schedule (about 10-15 minutes). The script returns as soon as the task has started.
 
@@ -187,11 +224,26 @@ Accounts are provisioned days ahead, so set the event times to wake the Lab Comp
 LAB_START='2026-12-01 09:30:00 +00:00' LAB_END='2026-12-01 13:30:00 +00:00' ./setup/provision_account.sh <connection>
 ```
 
-Without them, no tasks are created; run `CALL BANKING_HOL.LAB.WAKE_LAB();` on the day. With DataOps, use [`dataops-integration/`](dataops-integration/README.md), which maps `EVENT_START_DATETIME` / `EVENT_END_DATETIME`.
+Without them, no tasks are created; run `CALL BANKING_HOL.LAB.WAKE_LAB();` on the day. With DataOps, use [`dataops-integration/`](dataops-integration/README.md), which maps `EVENT_START_DATETIME` / `EVENT_END_DATETIME`. A DataOps event's dates are its whole booking window, so this makes one session for **every** day of it, weekends included. Publish a Snowday with **Compute wake and sleep** ticked (see below), or edit **Facilitator > Admin > Compute > Sessions**, so compute only wakes on your real lab days.
 
-Then choose how the lab runs. The first time someone with `HOL_ADMIN` opens the Lab Companion, it asks:
+Then set up the lab. The first time someone with `HOL_ADMIN` opens the Lab Companion, it opens the **onboarding wizard** (`/facilitator/onboarding`, `setup/21_onboarding.sql`). It takes the facilitator from first sign-in to ready to welcome attendees, and resumes where they left off:
+
+1. **Create your own lab:** profile and photo, plus a personal `LAB_<USER>` database (kept off the attendee list).
+2. **Choose the lab type:** standalone or multi-user (below).
+3. **Make a short link** (optional): paste a TinyURL API token (stored in a Snowflake secret only facilitators can use) for a short link on the cards and the projector.
+4. **Add your attendees:** a number of seats or a CSV, made 2 at a time, four batches at once. Each batch is recorded, so a closed tab or a failure resumes without making anyone twice, and the live panel says what is being made.
+5. **Save the sign-in cards:** PDF (eight to an A4 page, edge to edge with dashed cut lines and the short link in large type), CSV or print. Passwords are shown once and never stored; lost cards are re-issued.
+6. **Make sign-in easier** (optional): skip MFA for attendees and helpers for up to 24 hours. Never for anyone holding ACCOUNTADMIN.
+7. **Add your helpers** (optional): name, photo, a login and their card to share privately, and how raise hand and messages work.
+8. **Plan your Snowday** (optional): the day's agenda (below).
+9. **Ready to welcome attendees:** a checklist, the projector QR code and **Start presenting**.
+
+The two lab types:
 - **Just me (standalone):** one attendee per account (DataOps events, trials). Grant `HOL_PARTICIPANT` to the attendee's user.
-- **Several attendees (multi-user):** a room or hackathon shares the account. Upload the attendee list as a CSV (`first_name, last_name, email, team, helper`). Each attendee gets a sign-in with a one-time password and their own database `LAB_<USER>`, so nobody overwrites anyone else's work. Helpers (`helper = yes`) get the helper console. Set up by `setup/17_multi_user.sql`; switch modes later from **Facilitator > Admin**. Walk-ins (not on the list): in **Facilitator > Admin**, **Quick add by number** makes the number of attendees you choose (1 to 500, no CSV needed) as ATTENDEE_001, ATTENDEE_002 and so on (numbering carries on when you add more on the day; created 5 at a time, four batches in parallel), with one card each: a QR code to the Lab Companion, the user name and a one-time password. **Download PDF** gives the cards eight to an A4 page, **Download CSV** the user names and passwords. A CSV import with a `spare` column set to `yes` makes spare seats too. The walk-in signs in, enrols their own MFA and gives their name on the first page (`LAB.CLAIM_SPARE`). **Add walk-in** creates a named sign-in on the spot instead. One shared projector login can't work: Snowflake requires MFA for every password sign-in, so the first person would tie it to their phone.
+- **Several attendees (multi-user):** a room or hackathon shares the account. Each attendee gets a sign-in with a one-time password and their own database `LAB_<USER>`, so nobody overwrites anyone else's work. Helpers get the helper console. Set up by `setup/17_multi_user.sql`; switch modes later from **Facilitator > Admin**.
+  - **Walk-ins:** in **Facilitator > Admin**, **Quick add by number** makes more numbered seats on the day (the numbering carries on), and **Add walk-in** creates a named sign-in on the spot. A CSV import with a `spare` column set to `yes` makes spare seats too. A walk-in signs in, enrols their own MFA and gives their name on the first page (`LAB.CLAIM_SPARE`).
+  - **For more than about 100 attendees,** use the wizard and see the `hol-big-room` skill for sizing and troubleshooting.
+  - **One shared projector login can't work:** Snowflake requires MFA for every password sign-in, so the first person would tie it to their phone.
 
 `00` accepts the Marketplace terms for the free **Snowflake Documentation** knowledge extension (listing `GZSTZ67BY9OQ4`) and installs it as `SNOWFLAKE_DOCS_CKE`. To use a finance publisher instead (for example Investopedia), request the listing in Snowsight, then update the service name in `ai3.sql` and `ai2.sql`.
 
@@ -206,10 +258,34 @@ Every account gets the **Lab Companion**, a React app on Snowflake App Runtime (
 - **Pathways:** the attendee picks a persona and the app orders the modules for them.
 - **Instructions:** each module's steps and SQL, generated from this repo.
 - **Check my work:** a button per module that validates the objects the attendee actually built.
+- **Fast-forward:** builds what earlier modules leave behind, so an attendee can join any module.
 - **Progress:** stored in `BANKING_HOL.LAB.LAB_PROGRESS`.
-- **Facilitator view:** `/facilitator` shows who is stuck. **Admin > Team** holds the facilitator and helpers (job title, photo, login and lab for each helper) and makes a funny **Team poster**. **Slides** shows the opening deck and **Slides > Edit** changes it by chat; it is data in Snowflake, so an SE can also edit it locally with Cortex Code (images and videos included) and push it with `setup/tools/slides_sync.py`, no redeploy (the `hol-slides` skill).
+- **Help in the room:** attendees **Raise hand** and message helpers; the **Helper console** (`/facilitator`) shows who is stuck, hands up and messages.
+- **Facilitator set-up:** the onboarding wizard above (`/facilitator/onboarding`, **Set-up checklist**).
+- **Snowday builder:** **Facilitator > Snowday** (`setup/22_snowday.sql`).
+  - **Build:** turn chosen labs into a timed agenda for one or more days. Drag blocks into place; breaks, lunch, talks and short quizzes (written with AI from the lab content and approved by the facilitator) fit around them. Warnings flag a day that overruns, a long stretch without a break, or a lab scheduled before one it builds on.
+  - **Test:** helpers test it from the Helper console.
+  - **Publish:** attendees get an **Agenda** tab, with the block running now and a link to its lab. Publishing can also write the agenda slides, set compute to wake and sleep around each day, and send the agenda to everyone.
+  - **Quizzes:** run from the Helper console, with a leaderboard on the projector.
+- **Team and slides:** **Admin > Team** holds the facilitator and helpers (job title, photo, login and lab for each helper) and makes a funny **Team poster**. **Slides** shows the opening deck and **Slides > Edit** changes it by chat. The deck is data in Snowflake, so an SE can also edit it locally with Cortex Code (images and videos included) and push it with `setup/tools/slides_sync.py`, with no redeploy (the `hol-slides` skill).
 
 The provisioning script prints the app URL at the end.
+
+## Cortex Code skills
+
+`.cortex/skills/` holds skills that Cortex Code uses in this repo. Ask for the task in plain words, or type `/<skill>`. The main ones:
+
+| Task | Skill |
+|---|---|
+| Provision one account, or run a DataOps event | `hol-one-account`, `banking-hol-event` |
+| Admin access for Cortex Code (before provisioning) | `hol-coco-admin-key`, `hol-instructor-key` |
+| Push local changes to accounts already provisioned | `hol-update-accounts` |
+| Facilitator set-up, Snowday agenda, slides, team poster | `hol-onboarding-wizard`, `hol-snowday`, `hol-slide-editor`, `hol-slides`, `hol-team-poster` |
+| A room of 100 to 500 attendees | `hol-big-room` |
+| Write or review modules safely for shared accounts | `hol-multi-user-safety`, `hol-catchup`, `hol-step-layout` |
+| Hackathon mode | `hol-hackathon`, `hol-hackathon-seed` |
+| Check for secrets before every push | `hol-secret-scan` |
+| Reuse these pieces in another lab project | `lab-kit-reuse` |
 
 ## Hackathon mode
 
@@ -218,7 +294,7 @@ On top of the multi-user lab, **Facilitator > Hackathon** turns the lab into a t
 ## Attendee start
 
 1. Log in and switch to role `HOL_PARTICIPANT`.
-2. Open the **Lab Companion** app (URL from the facilitator) and choose your pathway.
+2. Open the **Lab Companion** app (URL or short link from the facilitator's card) and choose your pathway, or follow the **Agenda** tab if the facilitator published one.
 3. Open the lab Workspace **banking-hol-pack** (**Projects > Workspaces**, then the **My Workspace** dropdown > **banking-hol-pack**) and the **Cortex Code** sidebar. Each Lab Companion step gives a prompt to paste; the module SQL is a fallback. `INSTALL.sql` and DataOps both create it.
 4. Start with C0 (a tour of all the data) and C1 (data scientists start with DS0 instead), then press **Check my work** at the end of each module.
 

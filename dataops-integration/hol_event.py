@@ -277,6 +277,9 @@ def main():
     sr = sub.add_parser("set-repo", help="change which lab repo an existing event installs")
     sr.add_argument("slug")
     sr.add_argument("repo")
+    ins = sub.add_parser("instructor", help="add instructors (emails) to an event; they can then see it in DataOps")
+    ins.add_argument("slug")
+    ins.add_argument("emails", nargs="+")
     args = p.parse_args()
     if args.cmd == "keygen":
         return cmd_keygen(args)
@@ -302,6 +305,9 @@ def main():
         set_event_repo(args.slug, args.repo)
     elif args.cmd == "end":
         cmd_end(args)
+    elif args.cmd == "instructor":
+        print(call("POST", f"{ADMIN}/{args.slug}/instructors", {"instructors": args.emails}))
+        print("Instructors now:", call("GET", f"{ADMIN}/events/{args.slug}/details").get("instructors"))
 
 
 if __name__ == "__main__":
