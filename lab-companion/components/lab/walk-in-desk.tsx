@@ -16,7 +16,7 @@ function Input({ className, ...p }: React.InputHTMLAttributes<HTMLInputElement>)
   return <input {...p} className={cn("h-9 rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring", className)} />
 }
 
-type Result = { username: string; password?: string | null; lab_db?: string; status: string; message: string }
+export type Result = { username: string; password?: string | null; lab_db?: string; status: string; message: string }
 const EMPTY = { first_name: "", last_name: "", email: "", team: "" }
 
 /**
