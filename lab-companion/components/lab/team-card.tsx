@@ -9,6 +9,7 @@ import { Avatar, loadPeople, usePeople, type PersonLite } from "@/components/lab
 import { ProfileDialog } from "@/components/lab/profile-form"
 import { postJson } from "@/components/lab/use-lab-mode"
 import { SeatCards, type Result } from "@/components/lab/walk-in-desk"
+import { TeamPosterButton } from "@/components/lab/team-poster"
 
 const USER = /^[A-Za-z0-9_.@-]{1,120}$/
 
@@ -101,7 +102,7 @@ export function TeamCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2"><Users className="h-5 w-5" />Team</CardTitle>
+        <CardTitle className="flex items-center gap-2"><Users className="h-5 w-5" />Team<span className="ml-auto"><TeamPosterButton /></span></CardTitle>
         <CardDescription>The facilitator and helpers shown on the opening slides and beside messages. Every helper also needs a Snowflake login and a lab database: adding a helper creates both. Tick Show on slides for each person you want attendees to see.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">

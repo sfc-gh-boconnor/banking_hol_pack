@@ -45,3 +45,15 @@ CREATE TABLE IF NOT EXISTS BANKING_HOL.CONTENT.SLIDE_DECKS (
 
 -- REMOVE_ATTENDEE (owned by HOL_LAB_OPS, 17_multi_user.sql) also deletes the person's profile and photo
 GRANT SELECT, DELETE ON TABLE BANKING_HOL.LAB.PEOPLE TO ROLE HOL_LAB_OPS;
+
+-- Pictures for picture slides, such as the Team poster (Facilitator > Admin > Team). The app draws the PNG in the
+-- browser from people's profile photos and saves it here; a deck's picture slide points at IMAGE_ID.
+CREATE TABLE IF NOT EXISTS BANKING_HOL.CONTENT.SLIDE_IMAGES (
+    IMAGE_ID    VARCHAR(40) NOT NULL DEFAULT UUID_STRING(),
+    NAME        VARCHAR(200),
+    PNG         BINARY(4194304),
+    BYTES       NUMBER,
+    CREATED_AT  TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP(),
+    CREATED_BY  VARCHAR(255),
+    PRIMARY KEY (IMAGE_ID)
+) COMMENT = 'Lab Companion picture slides (PNG, up to 4 MB). Written only by the app (HOL_ADMIN)';

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { defaultDeck, fillPlaceholders, validateDeck, visibleSlides } from "@/lib/slides"
-import { checkJpegBase64, isJpeg } from "@/lib/photo"
+import { checkJpegBase64, checkPng, isJpeg } from "@/lib/photo"
+import { defaultPosterText, parsePosterReply, posterPrompt, POSTER_LIMITS, POSTER_THEMES, type PosterPerson } from "@/lib/team-poster-text"
 
 describe("deck", () => {
   it("the default deck is valid and ends with sign-in", () => {
@@ -140,5 +141,72 @@ describe("layout rules", () => {
     expect(detailLines("Deploy apps (Streamlit and Next.js on App Runtime). Then share them")).toEqual(["Deploy apps (Streamlit and Next.js on App Runtime)", "Then share them"])
     expect(shortBlurb("Build with Next.js on Snowflake. Second.")).toBe("Build with Next.js on Snowflake")
     expect(detailLines("Use model 3.5 for e.g. summaries")).toEqual(["Use model 3.5 for e.g. summaries"])
+  })
+})
+
+describe("picture slides", () => {
+  const sign = defaultDeck().slides.at(-1)!
+  it("accepts a picture slide with an image id, and drops an image from any other layout", () => {
+    const ok = validateDeck({ slides: [{ id: "poster", layout: "picture", image: "1b4e28ba-2fa1-11d2-883f-0016d3cca427" }, sign] })
+    expect(ok.ok).toBe(true)
+    if (ok.ok) expect(ok.deck.slides[0].image).toBe("1b4e28ba-2fa1-11d2-883f-0016d3cca427")
+    expect(validateDeck({ slides: [{ id: "a", layout: "title", image: "1b4e28ba-2fa1-11d2-883f-0016d3cca427" }, sign] }).ok).toBe(false)
+  })
+  it("refuses a picture slide without a usable image id", () => {
+    expect(validateDeck({ slides: [{ id: "poster", layout: "picture" }, sign] }).ok).toBe(false)
+    expect(validateDeck({ slides: [{ id: "poster", layout: "picture", image: "../../etc/passwd" }, sign] }).ok).toBe(false)
+    expect(validateDeck({ slides: [{ id: "poster", layout: "picture", image: "x" }, sign] }).ok).toBe(false)
+  })
+  it("a picture slide is one page and passes the lint", () => {
+    const slides = [{ id: "poster", layout: "picture" as const, image: "1b4e28ba-2fa1-11d2-883f-0016d3cca427" }, sign]
+    expect(lintDeck(slides)).toEqual([])
+    expect(paginate(slides, layoutData)).toHaveLength(2)
+  })
+  it("checks that a picture is a PNG within the limit", () => {
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200)])
+    expect(checkPng(png.toString("base64"))).toBeNull()
+    expect(checkPng(Buffer.from("not a png at all, not at all, not at all, not at all, not at all, not at all, not at all, not at all").toString("base64"))).toMatch(/PNG/)
+    expect(checkPng(Buffer.concat([png, Buffer.alloc(3 * 1024 * 1024)]).toString("base64"))).toMatch(/MB/)
+    expect(checkPng(undefined)).toMatch(/base64/)
+  })
+})
+
+describe("team poster text", () => {
+  const people: PosterPerson[] = [
+    { userName: "A", name: "Ada Lovelace", jobTitle: "Principal Solution Engineer", role: "FACILITATOR" },
+    { userName: "B", name: "Alan Turing", jobTitle: null, role: "HELPER" },
+  ]
+  it("every theme has fixed text that fits and follows the brand rules", () => {
+    for (const t of POSTER_THEMES) {
+      const x = defaultPosterText(t, people)
+      expect(x.lines).toHaveLength(2)
+      expect(x.titleTop.length).toBeLessThanOrEqual(POSTER_LIMITS.title)
+      expect(x.titleMain.length).toBeLessThanOrEqual(POSTER_LIMITS.title)
+      expect(x.subtitle.length).toBeLessThanOrEqual(POSTER_LIMITS.subtitle)
+      expect(x.footer.length).toBeLessThanOrEqual(POSTER_LIMITS.footer)
+      for (const l of x.lines) { expect(l.role.length).toBeLessThanOrEqual(POSTER_LIMITS.role); expect(l.quip.length).toBeLessThanOrEqual(POSTER_LIMITS.quip) }
+    }
+  })
+  it("the prompt carries names, titles and roles, and asks for kind jokes", () => {
+    const p = posterPrompt("heist", people)
+    expect(p).toContain("Ada Lovelace (facilitator, Principal Solution Engineer)")
+    expect(p).toContain("Alan Turing (helper)")
+    expect(p).toMatch(/never joke about anyone's appearance, age, family/)
+  })
+  it("uses the model's lines, capitalises roles and titles, and caps lengths", () => {
+    const reply = JSON.stringify({ titleTop: "the big", titleMain: "payments caper", subtitle: "A subtitle.", footer: "Footer", lines: [{ role: "the boss", quip: "Knows where every table is" }, { role: "x".repeat(60), quip: "y".repeat(200) }] })
+    const x = parsePosterReply("```json\n" + reply + "\n```", "movie", people)
+    expect(x.titleTop).toBe("THE BIG")
+    expect(x.lines[0]).toEqual({ role: "THE BOSS", quip: "Knows where every table is" })
+    expect(x.lines[1].role.length).toBeLessThanOrEqual(POSTER_LIMITS.role)
+    expect(x.lines[1].quip.length).toBeLessThanOrEqual(POSTER_LIMITS.quip)
+  })
+  it("falls back to the fixed text for emoji, missing lines and unreadable replies", () => {
+    const fixed = defaultPosterText("quiz", people)
+    expect(parsePosterReply("not json", "quiz", people)).toEqual(fixed)
+    const x = parsePosterReply(JSON.stringify({ lines: [{ role: "THE HOST \u{1F600}", quip: "Great!" }] }), "quiz", people)
+    expect(x.lines[0].role).toBe(fixed.lines[0].role)
+    expect(x.lines[0].quip).toBe("Great")
+    expect(x.lines[1]).toEqual(fixed.lines[1])
   })
 })

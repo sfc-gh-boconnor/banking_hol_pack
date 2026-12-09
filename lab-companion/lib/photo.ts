@@ -22,3 +22,15 @@ export function checkJpegBase64(b64: unknown, maxBytes: number, what: string): {
   if (!isJpeg(bytes)) return { ok: false, error: `${what} must be a JPEG` }
   return { ok: true, base64: b64, bytes: bytes.length }
 }
+
+export const IMAGE_MAX_BYTES = 3 * 1024 * 1024
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+
+/** Checks a base64 PNG for a picture slide and its size. Returns the problem, or null when it is fine. */
+export function checkPng(b64: unknown): string | null {
+  if (typeof b64 !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return "The picture isn't valid base64"
+  const bytes = Buffer.from(b64, "base64")
+  if (bytes.length > IMAGE_MAX_BYTES) return `The picture is ${(bytes.length / 1048576).toFixed(1)} MB, over the ${IMAGE_MAX_BYTES / 1048576} MB limit`
+  if (bytes.length < 100 || !PNG_SIGNATURE.every((b, i) => bytes[i] === b)) return "The picture must be a PNG"
+  return null
+}

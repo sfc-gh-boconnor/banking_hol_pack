@@ -218,6 +218,13 @@ export function SlideView({ slide, data }: { slide: Slide | RenderSlide; data: D
           </div>
         </Frame>
       )
+    case "picture":
+      // a full-page picture (the Team poster): it fills the stage and keeps its shape, so nothing can run off the page
+      return (
+        <div className="relative flex h-full w-full items-center justify-center bg-black">
+          {slide.image ? <img src={`/api/slides/images/${encodeURIComponent(slide.image)}`} alt={slide.title ?? "Team poster"} className="h-full w-full object-contain" /> : null}
+        </div>
+      )
     case "architecture":
       return (
         <Frame dark={slide.dark}>

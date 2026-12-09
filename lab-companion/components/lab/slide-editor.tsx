@@ -5,6 +5,7 @@ import Link from "next/link"
 import { ArrowDown, ArrowLeft, ArrowUp, Eye, EyeOff, Presentation, RotateCcw, Send, Undo2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { SlideThumb, pagesOf, type DeckData } from "@/components/lab/slide-deck"
+import { TeamPosterButton } from "@/components/lab/team-poster"
 import type { DeckState } from "@/lib/slides-store"
 import type { DeckSpec } from "@/lib/slides"
 import { cn } from "@/lib/utils"
@@ -89,6 +90,7 @@ export function SlideEditor({ initial, data }: { initial: DeckState; data: DeckD
         <Button asChild variant="ghost" size="sm"><Link href="/facilitator"><ArrowLeft className="h-4 w-4" />Facilitator</Link></Button>
         <h1 className="text-xl font-semibold">Edit the opening slides</h1>
         <div className="ml-auto flex gap-2">
+          <TeamPosterButton onAdded={() => window.location.reload()} />
           <Button size="sm" variant="outline" disabled={busy || !state.history.length} onClick={() => act("UNDO", undefined, "Undone.")}><Undo2 className="h-4 w-4" />Undo</Button>
           <Button size="sm" variant="outline" disabled={busy || state.isDefault} onClick={() => confirm("Go back to the built-in slides? You can still Undo.") && act("RESET", undefined, "Back to the default deck.")}><RotateCcw className="h-4 w-4" />Reset to default</Button>
           <Button asChild size="sm"><Link href="/facilitator/slides"><Presentation className="h-4 w-4" />Present</Link></Button>
