@@ -49,12 +49,13 @@ USE ROLE HOL_ADMIN;
 -- Created without the integration first, so the procedure exists on every account; the integration and
 -- secret are attached below where they exist.
 CREATE OR REPLACE PROCEDURE BANKING_HOL.LAB.SHORT_LINK(ACTION VARCHAR, VALUE VARCHAR)
-  RETURNS VARIANT LANGUAGE PYTHON RUNTIME_VERSION = '3.11' PACKAGES = ('snowflake-snowpark-python')
+  RETURNS VARIANT LANGUAGE PYTHON RUNTIME_VERSION = '3.11' PACKAGES = ('snowflake-snowpark-python', 'requests')
   HANDLER = 'run'
   COMMENT = 'Lab Companion short link: STATUS, SAVE_TOKEN (the TinyURL API token), or CREATE a TinyURL for the app'
   EXECUTE AS OWNER
 AS $$
-import json, re, urllib.request, urllib.error
+import json, re
+import requests   # brings its own CA bundle (certifi): urllib here has none and fails TLS verification
 
 API = "https://api.tinyurl.com/create"
 ALIAS_RE = re.compile(r"^[A-Za-z0-9_-]{5,30}$")
@@ -105,23 +106,25 @@ def run(session, action, value):
     body = {"url": app, "domain": "tinyurl.com", "description": "Banking HOL Lab Companion"}
     if alias:
         body["alias"] = alias
-    req = urllib.request.Request(API, data=json.dumps(body).encode(), method="POST",
-                                 headers={"Authorization": "Bearer " + t, "Content-Type": "application/json", "Accept": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            data = json.loads(r.read().decode())
-    except urllib.error.HTTPError as e:
-        try:
-            errors = json.loads(e.read().decode()).get("errors") or []
-        except Exception:
-            errors = []
-        if e.code == 401:
-            return {"error": "TinyURL didn't accept the token: paste a new one in Facilitator > Admin > Short link."}
-        if e.code == 422:
-            return {"error": "TinyURL turned that down" + (": " + "; ".join(map(str, errors)) if errors else " (the short name may be taken: try another).")}
-        return {"error": f"TinyURL answered {e.code}" + (": " + "; ".join(map(str, errors)) if errors else "")}
+        r = requests.post(API, json=body, timeout=20,
+                          headers={"Authorization": "Bearer " + t, "Accept": "application/json"})
     except Exception as e:
         return {"error": "Couldn't reach TinyURL: " + str(e)[:150]}
+    if r.status_code != 200:
+        try:
+            errors = r.json().get("errors") or []
+        except Exception:
+            errors = []
+        if r.status_code == 401:
+            return {"error": "TinyURL didn't accept the token: paste a new one in Facilitator > Admin > Short link."}
+        if r.status_code == 422:
+            return {"error": "TinyURL turned that down" + (": " + "; ".join(map(str, errors)) if errors else " (the short name may be taken: try another).")}
+        return {"error": f"TinyURL answered {r.status_code}" + (": " + "; ".join(map(str, errors)) if errors else "")}
+    try:
+        data = r.json()
+    except Exception:
+        return {"error": "TinyURL's answer wasn't readable."}
     short = (data.get("data") or {}).get("tiny_url")
     if not short:
         return {"error": "TinyURL didn't return a link."}
