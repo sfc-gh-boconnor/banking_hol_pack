@@ -131,16 +131,44 @@ The script connects the account to this GitHub repository and installs everythin
 
 ### Pre-provisioned events: CLI or DataOps
 
+#### Before provisioning: create your Cortex Code admin key
+
+Do this first, before you provision any account. The event login (`FACILITATOR`) has `HOL_ADMIN` but not `ACCOUNTADMIN`, so without this key you can't use Cortex Code afterwards to change the app or any of its labs.
+
+1. Make a key pair, once per event (or `local` for your own `provision_account.sh` runs):
+
+   ```bash
+   python3 setup/tools/service_key.py keygen <event-slug>   # or: keygen local
+   ```
+
+   - **Private key:** `.keys/<event-slug>/hol_coco_admin.pem`. It stays on your laptop, `.keys/` is gitignored, and you should never commit or send it. Back it up in your password manager if you need to.
+   - **Public key:** `dataops-integration/service_keys/<event-slug>.pub` for an event. Commit and push it: the event's Configure step reads it from this repo. (`keygen local` keeps it in `.keys/local/` instead.)
+2. Provision as below. The first step (`setup/00_service_user.sh`) runs `CREATE OR REPLACE USER HOL_COCO_ADMIN` with that public key, `TYPE = SERVICE`, and grants `ACCOUNTADMIN` and `HOL_ADMIN`.
+   - **DataOps:** Configure passes `service_keys/<event-slug>.pub`.
+   - **CLI:** `provision_account.sh` uses `--service-key <file>`, or `.keys/local/hol_coco_admin.pub` when that file exists.
+   - **No key:** the step is skipped and the lab installs as normal.
+3. Sign in, for example from Cortex Code:
+
+   ```bash
+   python3 setup/tools/service_key.py connect SFSEHOL-<EVENT>_<ACCOUNT> <event-slug>   # prints the snow command
+   ```
+
+`INSTALL.sql` never creates this user. The repo is public, so other people's installs must not get an admin that your key opens. To add the user to an account that's already provisioned, run `bash setup/00_service_user.sh <connection> <pubfile>`. To rotate the key, run `keygen <target> --force`, then provision or apply again. Teardown drops the user.
+
+#### Provision
+
 From a clone of this GitHub repo, with a Snowflake CLI connection (ACCOUNTADMIN) to each account:
 
 ```bash
 ./setup/provision_account.sh <connection>                          # about 1 min of setup + 2-5 min app build; data loads in the background
 ./setup/provision_account.sh <connection> --wait-all               # also wait for the background setup to finish
 ./setup/provision_account.sh <connection> --with-reference-build   # also pre-builds analytics, semantic views and agents
+./setup/provision_account.sh <connection> --service-key dataops-integration/service_keys/<event-slug>.pub   # a specific admin key
 ```
 
 The script does the minimum from outside the account, then everything else runs inside Snowflake:
 
+0. When a key is given (above), `00_service_user.sh` creates `HOL_COCO_ADMIN` before anything else.
 1. Setup SQL (about a minute): `00_admin_provision.sql` (roles, DB, warehouse), `git_repo.sql` (the lab GitHub repo), `11_lab_data_loader.sql`, `04_lab_companion.sql`, `05_wake_schedule.sql`.
 2. `CALL BANKING_HOL.LAB.DEPLOY_LAB_COMPANION()` (about 2 minutes, on a quiet warehouse): copies the app source from the Git repo, builds it inside Snowflake, deploys it and prints the URL. No Node.js or upload is needed.
 3. `EXECUTE TASK BANKING_HOL.LAB.PROVISION_LAB`: a background task that runs `LOAD_LAB_DATA('PROVISION')`, which covers the lab data, Iceberg publish, audit and CoWork packs, dbt project object, executive demo and wake schedule (about 10-15 minutes). The script returns as soon as the task has started.

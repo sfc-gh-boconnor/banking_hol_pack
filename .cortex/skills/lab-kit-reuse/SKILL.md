@@ -9,6 +9,8 @@ The Lab Companion is a Next.js app on Snowflake App Runtime with its state in Sn
 
 ## Before porting anything
 
+0. Give yourself a key-pair admin for the new project first: copy `setup/tools/service_key.py` and `setup/00_service_user.sh` (`hol-coco-admin-key`), rename the user, gitignore `.keys/`, and keep it out of any public one-script install.
+
 1. Ask which target repo and which pieces. Read the target's own `AGENTS.md`; its rules win.
 2. Choose the target names for the database, schemas and four roles, and keep a rename table in the plan. Replace names everywhere a piece is copied (SQL, `lib/*.ts`, routes), never leave a mix.
 3. Copy the tests with the code and make them pass before wiring the UI.

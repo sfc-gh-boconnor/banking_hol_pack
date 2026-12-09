@@ -3,7 +3,7 @@
 # BANKING HOL PACK - PROVISION ONE ACCOUNT
 #
 # Run from a clone of this GitHub repo, once per account, before the event:
-#   ./setup/provision_account.sh <snow-connection-name> [--wait-all] [--with-reference-build]
+#   ./setup/provision_account.sh <snow-connection-name> [--wait-all] [--with-reference-build] [--service-key <pub>]
 #
 # Does the minimum from outside the account (about 1 minute of SQL), starts the lab setup INSIDE
 # Snowflake as a background task graph (LAB.PROVISION_LAB, then PROVISION_DEMO and PROVISION_MODELS
@@ -19,6 +19,8 @@
 #   --wait-all              also wait for the whole setup (demo and models too) to finish
 #   --with-reference-build  (implies --wait-all) then pre-build the analytics layer, semantic
 #                           views and agents (Payments Ops pathway or demos)
+#   --service-key <pub>     first create HOL_COCO_ADMIN, a key-pair service user with ACCOUNTADMIN, with this
+#                           public key (default: .keys/local/hol_coco_admin.pub when it exists; see README)
 #
 # Wake schedule: set LAB_START and LAB_END (any timestamp with an offset, e.g.
 # '2026-12-01 09:30:00 +00:00'), or the DataOps EVENT_START_DATETIME / EVENT_END_DATETIME.
@@ -30,19 +32,25 @@
 # =====================================================
 set -euo pipefail
 
-CONN="${1:?usage: provision_account.sh <snow-connection-name> [--wait-all] [--with-reference-build]}"
+CONN="${1:?usage: provision_account.sh <snow-connection-name> [--wait-all] [--with-reference-build] [--service-key <public-key-file>]}"
 shift
 WAIT_ALL=0
 REFERENCE_BUILD=0
-for arg in "$@"; do
-  case "$arg" in
+SERVICE_KEY=""
+while [ $# -gt 0 ]; do
+  case "$1" in
     --wait-all) WAIT_ALL=1 ;;
     --with-reference-build) WAIT_ALL=1; REFERENCE_BUILD=1 ;;
-    *) echo "Unknown option: $arg"; exit 1 ;;
+    --service-key) SERVICE_KEY="${2:?--service-key needs a public key file}"; shift ;;
+    --service-key=*) SERVICE_KEY="${1#--service-key=}" ;;
+    *) echo "Unknown option: $1"; exit 1 ;;
   esac
+  shift
 done
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+# the lab owner's own key for local runs (setup/tools/service_key.py keygen local), when none is given
+[ -z "$SERVICE_KEY" ] && [ -f .keys/local/hol_coco_admin.pub ] && SERVICE_KEY=.keys/local/hol_coco_admin.pub
 
 step() { printf '\n==> [%s UTC] %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 run_sql() { snow sql -c "$CONN" -f "$1" > "/tmp/hol_$(basename "$1").log" 2>&1 || { echo "FAILED: $1"; tail -25 "/tmp/hol_$(basename "$1").log"; exit 1; }
@@ -73,6 +81,13 @@ else: print('WAIT|lab '+str(r.get('STEPS_DONE'))+' of '+str(r.get('STEP_TOTAL'))
   echo "Timed out after ${timeout}s waiting for $label (setup carries on in the account: see LAB.SETUP_STATUS)" >&2
   return 1
 }
+
+step "0/5 Key-pair service user HOL_COCO_ADMIN (Cortex Code admin access)"
+if [ -n "$SERVICE_KEY" ]; then
+  bash setup/00_service_user.sh "$CONN" "$SERVICE_KEY"
+else
+  echo "No service key (--service-key, or .keys/local/hol_coco_admin.pub): skipped. See README, Before provisioning."
+fi
 
 step "1/5 Roles, database, warehouse, compute pools, Marketplace knowledge extension"
 run_sql setup/00_admin_provision.sql

@@ -7,6 +7,8 @@ description: "Give an SE or instructor their own key-pair sign-in (ACCOUNTADMIN)
 
 Each instructor gets a service user `HOL_INSTRUCTOR_<NAME>` with `ACCOUNTADMIN` in every account of the event, signed in with a key pair that only they hold. The private key (PEM) is created here and **never leaves this laptop**: not committed, not emailed, not pasted into chat. Only the public key goes into the repo.
 
+Related: `hol-coco-admin-key` gives the **lab owner** one key-pair admin, `HOL_COCO_ADMIN`, per event (created at provisioning from `service_keys/<slug>.pub`). This skill gives **each instructor** listed on the event their own user.
+
 ## How access is granted (read once)
 
 On every Configure run, `dataops-integration/configure_event_account.sh` reads the event's **Instructors** field from the DataOps API. Each email listed there that has a public key at `dataops-integration/instructor_keys/<event-slug>/<email>.pub` **in the repo the event installs** gets the user. Emails taken off the event lose it on the next run. So access needs all three:

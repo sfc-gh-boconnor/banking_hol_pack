@@ -86,6 +86,8 @@ EXCEPTION
 END;
 $$;
 DROP ROLE IF EXISTS HOL_JUDGE;
+-- the lab owner's key-pair admin (setup/00_service_user.sh)
+DROP USER IF EXISTS HOL_COCO_ADMIN;
 
 -- Multi-user notebook pools: NOTEBOOK_POOL_2, _3, ... (one per 100 attendees) and their HOL_NB_ roles.
 -- NOTEBOOK_POOL itself belongs to the event platform and stays.

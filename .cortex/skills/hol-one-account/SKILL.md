@@ -9,6 +9,8 @@ Builds the full lab in one account you control, the same way a DataOps event doe
 
 ## Prerequisites
 
+0. **Optional but recommended, before provisioning:** `python3 setup/tools/service_key.py keygen local` (the `hol-coco-admin-key` skill). `provision_account.sh` then creates `HOL_COCO_ADMIN`, a key-pair ACCOUNTADMIN for Cortex Code, as its first step. The PEM stays in the gitignored `.keys/local/`.
+
 1. A Snowflake CLI connection in `~/.snowflake/connections.toml` (or the CLI config) that signs in as a user with **ACCOUNTADMIN**. Check with `snow connection test -c <connection>`.
 2. Run from the repo root. `setup/provision_account.sh` is not executable, so run it with `bash`.
 3. Confirm the connection with the user before any step that creates objects in the account.

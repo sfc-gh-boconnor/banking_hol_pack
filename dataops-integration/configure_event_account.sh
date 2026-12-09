@@ -100,7 +100,15 @@ GRANT DATABASE ROLE SNOWFLAKE.CORTEX_USER TO ROLE PUBLIC;" > /dev/null
 # ---- The lab ---------------------------------------------------------------
 # The Lab Companion build (6-10 minutes on a new account) is started here instead, in the
 # background, so the rest of this script runs while it builds
-HOL_APP_DEFERRED=1 bash "$ROOT/setup/provision_account.sh" "$CONN"
+# HOL_COCO_ADMIN, the lab owner's key-pair admin for Cortex Code (FACILITATOR has no ACCOUNTADMIN), comes first:
+# only when this event has a public key committed (setup/tools/service_key.py keygen <slug>)
+SERVICE_PUB="$ROOT/dataops-integration/service_keys/${EVENT_SLUG:-none}.pub"
+if [ -f "$SERVICE_PUB" ]; then
+  HOL_APP_DEFERRED=1 bash "$ROOT/setup/provision_account.sh" "$CONN" --service-key "$SERVICE_PUB"
+else
+  echo "No service key for event ${EVENT_SLUG:-unknown} ($SERVICE_PUB): HOL_COCO_ADMIN not created"
+  HOL_APP_DEFERRED=1 bash "$ROOT/setup/provision_account.sh" "$CONN"
+fi
 # The rest needs a warehouse and the connection has none; provision_account.sh's own
 # setting ends with that script, so set it again here (BANKING_WH exists from setup 00)
 export "SNOWFLAKE_CONNECTIONS_$(echo "$CONN" | tr '[:lower:]-' '[:upper:]_')_WAREHOUSE=BANKING_WH"
