@@ -274,8 +274,14 @@ export function SlideDeck({ deck, data }: { deck: DeckSpec; data: DeckData }) {
   const scale = useStageScale()
   const root = useRef<HTMLDivElement>(null)
   const [i, setI] = useState(0)
+  const [hasEntered, setHasEntered] = useState(false)
   const slides = visibleSlides(deck)
   const last = slides.length - 1
+
+  // Do not animate the first frame; subsequent slide changes use the CSS fade unless the user prefers reduced motion.
+  useEffect(() => {
+    setHasEntered(true)
+  }, [])
 
   // ?s=7 opens a given slide (1-based), for example straight to the sign-in slide
   useEffect(() => {
@@ -300,11 +306,12 @@ export function SlideDeck({ deck, data }: { deck: DeckSpec; data: DeckData }) {
   return (
     <div ref={root} className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black">
       <div
-        className="absolute left-1/2 top-1/2 overflow-hidden shadow-2xl"
+        key={slides[i].id}
+        className={cn("absolute left-1/2 top-1/2 overflow-hidden shadow-2xl", hasEntered && "slide-fade")}
         style={{ width: W, height: H, transform: `translate(-50%, -50%) scale(${scale})`, transformOrigin: "center" }}
         onClick={(e) => go(e.clientX > window.innerWidth / 2 ? 1 : -1)}
       >
-        <SlideView slide={slides[i]} data={data} />
+        <SlideView key={slides[i].id} slide={slides[i]} data={data} />
       </div>
       {/* controls: hidden until the pointer is near, so they stay off the projected slide */}
       <div className="group absolute inset-x-0 bottom-0 flex h-20 items-end justify-center pb-3">
