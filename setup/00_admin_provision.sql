@@ -374,6 +374,16 @@ CREATE DATABASE IF NOT EXISTS SNOWFLAKE_DOCS_CKE FROM LISTING 'GZSTZ67BY9OQ4';
 GRANT IMPORTED PRIVILEGES ON DATABASE SNOWFLAKE_DOCS_CKE TO ROLE HOL_PARTICIPANT;
 
 -- -----------------------------------------------------
+-- 0.5b Marketplace: Snowflake Public Data (Free) for Investment Banking (IB1-IB3)
+-- Stock prices and earnings call transcripts. Free, no approval needed;
+-- setup/23_ib_seed.sql builds BANKING_HOL.MARKETS from it.
+-- -----------------------------------------------------
+CALL SYSTEM$ACCEPT_LEGAL_TERMS('DATA_EXCHANGE_LISTING', 'GZTSZ290BV255');
+CREATE DATABASE IF NOT EXISTS SNOWFLAKE_PUBLIC_DATA_FREE FROM LISTING 'GZTSZ290BV255';
+GRANT IMPORTED PRIVILEGES ON DATABASE SNOWFLAKE_PUBLIC_DATA_FREE TO ROLE HOL_ADMIN;
+GRANT IMPORTED PRIVILEGES ON DATABASE SNOWFLAKE_PUBLIC_DATA_FREE TO ROLE HOL_PARTICIPANT;
+
+-- -----------------------------------------------------
 -- 0.6 DataOps passwordless events (single sign-on through DataOps.live)
 -- The SSO login creates its own user when the attendee registers, after this setup
 -- has run: a 64-character hex name, no password, default role ACCOUNTADMIN. A task

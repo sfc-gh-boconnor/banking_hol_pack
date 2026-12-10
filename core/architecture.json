@@ -8,7 +8,7 @@
       "items": [
         { "name": "Corporate and retail data", "detail": "payments, clients, accounts, retail customers, calls, complaints, fraud", "modules": ["C0"] },
         { "name": "Snowflake Postgres", "detail": "live payment events from an operational database", "modules": ["DE3"] },
-        { "name": "Marketplace", "detail": "the Snowflake Docs knowledge extension", "modules": ["AI3"] },
+        { "name": "Marketplace", "detail": "the Snowflake Docs knowledge extension, and Snowflake Public Data (Dow 30 prices and earnings calls)", "modules": ["AI3", "IB1", "IB2", "IB3"] },
         { "name": "OpenRouteService", "detail": "road routing inside Snowflake, precomputed into an H3 drive-time matrix", "modules": ["DA3", "DA4"] }
       ]
     },
@@ -28,7 +28,7 @@
       "items": [
         { "name": "dbt project", "detail": "staging and marts, with tests", "modules": ["DE1"] },
         { "name": "Dynamic tables", "detail": "incremental refresh, data quality, Pipeline Builder", "modules": ["DE2"] },
-        { "name": "Notebooks", "detail": "Python and SQL on notebook services", "modules": ["DE3", "DA1", "DA3", "DS1"] },
+        { "name": "Notebooks", "detail": "Python and SQL on notebook services", "modules": ["DE3", "DA1", "DA3", "DS1", "IB2"] },
         { "name": "Spark (Snowpark Connect)", "detail": "PySpark sessions and batch jobs on a warehouse", "modules": ["DE4"] }
       ]
     },
@@ -46,10 +46,10 @@
       "icon": "Sparkles",
       "summary": "Business meaning and AI on top of the data",
       "items": [
-        { "name": "Semantic views", "detail": "one set of business definitions for people and AI, with level of detail metrics", "modules": ["DA2", "DA3", "DA6"] },
-        { "name": "Cortex AI SQL", "detail": "sentiment, classify, extract, images and PDFs", "modules": ["DA1", "AI4"] },
-        { "name": "ML models", "detail": "experiments, the Model Registry, calibration, model risk", "modules": ["DS1", "DS2", "DS3", "DS4"] },
-        { "name": "Cortex Search", "detail": "semantic search over calls and case notes", "modules": ["AI5", "APP2"] }
+        { "name": "Semantic views", "detail": "one set of business definitions for people and AI, with level of detail metrics", "modules": ["DA2", "DA3", "DA6", "IB1"] },
+        { "name": "Cortex AI SQL", "detail": "sentiment, classify, extract, images and PDFs", "modules": ["DA1", "AI4", "IB1"] },
+        { "name": "ML models", "detail": "experiments, the Model Registry, calibration, model risk", "modules": ["DS1", "DS2", "DS3", "DS4", "IB2"] },
+        { "name": "Cortex Search", "detail": "semantic search over calls and case notes", "modules": ["AI5", "APP2", "IB1"] }
       ]
     },
     {
@@ -57,8 +57,8 @@
       "icon": "Bot",
       "summary": "Where the business uses it",
       "items": [
-        { "name": "Cortex Agents and MCP", "detail": "agents with tools, a governed MCP server", "modules": ["OPS1", "OPS2", "AI1", "AI2", "AI3"] },
-        { "name": "Snowflake CoWork", "detail": "chat, dashboards, Deep Research, automations", "modules": ["OPS3", "OPS4"] },
+        { "name": "Cortex Agents and MCP", "detail": "agents with tools, a governed MCP server", "modules": ["OPS1", "OPS2", "AI1", "AI2", "AI3", "IB3"] },
+        { "name": "Snowflake CoWork", "detail": "chat, dashboards, Deep Research, automations", "modules": ["OPS3", "OPS4", "IB3"] },
         { "name": "Apps and reports", "detail": "Streamlit, App Runtime, interactive reports", "modules": ["DA0", "DA3", "APP0", "APP1", "APP2"] }
       ]
     }

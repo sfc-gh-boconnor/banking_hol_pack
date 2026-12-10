@@ -2074,6 +2074,294 @@
    "sql": "-- =====================================================\n-- VIGNETTE DS4: CALIBRATE THE ATTRITION MODEL AND PREDICT CUSTOMER MARGIN   (~45 min)\n-- Persona:  Data Scientist\n-- Question: \"Are DS1's churn scores real probabilities, and how much will each\n--            customer be worth over the next few months?\"\n-- Prereq:   DS1, or setup/catchup/ds1_model.sql\n-- In the lab you build this in notebooks/ds4_customer_value.ipynb with Cortex Code; the models\n-- are trained by vignettes/ds4_customer_value/ds4_reference.py. This file is the SQL answer key.\n-- =====================================================\n\nUSE ROLE HOL_PARTICIPANT;\nUSE WAREHOUSE BANKING_WH;\nUSE SCHEMA BANKING_HOL.ML;\n\n-- 1. score_check: DS1's scores against what really happened, by decile\nWITH d AS (SELECT NTILE(10) OVER (ORDER BY s.CHURN_PROBABILITY) AS DECILE, s.CHURN_PROBABILITY, f.CHURNED_NEXT_3M\n           FROM RB_ATTRITION_SCORES s JOIN RB_CHURN_FEATURES f USING (CUSTOMER_ID))\nSELECT DECILE, COUNT(*) AS CUSTOMERS, ROUND(AVG(CHURN_PROBABILITY), 3) AS AVG_SCORE, ROUND(AVG(CHURNED_NEXT_3M), 4) AS ACTUALLY_LEFT\nFROM d GROUP BY 1 ORDER BY 1;\n\n-- 2. and 3. the experiments and the registry\nSHOW RUNS IN EXPERIMENT RB_ATTRITION;\nSHOW RUNS IN EXPERIMENT RB_MARGIN;\nSHOW VERSIONS IN MODEL RB_ATTRITION_MODEL;\nSHOW VERSIONS IN MODEL RB_MARGIN_MODEL;\n\n-- 4. prediction_summary\nSELECT COUNT(*) AS CUSTOMERS, ROUND(AVG(p.CHURN_3M), 4) AS AVG_CHANCE_OF_LEAVING, ROUND(AVG(f.CHURNED_NEXT_3M), 4) AS ACTUALLY_LEFT,\n       ROUND(SUM(p.PREDICTED_MONTHLY_MARGIN_GBP)) AS PREDICTED_MONTHLY_MARGIN_GBP\nFROM RB_CUSTOMER_PREDICTIONS p JOIN RB_CHURN_FEATURES f USING (CUSTOMER_ID);\n"
   },
   {
+   "code": "IB1",
+   "title": "Analyst sentiment from earnings calls with AI Functions",
+   "persona": "Quant analyst (Investment Banking)",
+   "minutes": 45,
+   "prerequisites": "C1 only. Uses the Dow 30 earnings calls in `BANKING_HOL.MARKETS`, built at provisioning from Snowflake Public Data",
+   "optional": "",
+   "question": "Analysts' questions on an earnings call say more than management's script. Can we read every Dow 30 call this quarter, score how the analysts sounded, find the themes they pushed on, and let anyone search and question the results in plain English?",
+   "build": [
+    "Table `ANALYTICS.IB_ANALYST_SENTIMENT`: a 1 to 10 analyst sentiment score and the reason for every Dow 30 call, this quarter scored by you, earlier quarters from the prescored history",
+    "Theme sentiment with AI_SENTIMENT and a quarter summary with AI_AGG",
+    "Cortex Search service `ANALYTICS.IB_SENTIMENT_SEARCH` over the reasons",
+    "Semantic view `ANALYTICS.SV_IB_SENTIMENT` for Cortex Analyst"
+   ],
+   "steps": [
+    {
+     "title": "Open Cortex Code",
+     "body": "1. At the top left of Snowsight, switch the toggle from **Home** to **CoCo**.\n2. Press **New session**.\n3. Paste each prompt in this module into the **How can I help?** box, and **Allow** the queries.\n**Tip:** the data is real: Dow 30 earnings calls and prices from **Snowflake Public Data (Free)** on the Marketplace, installed in your account at provisioning.",
+     "where": "the **CoCo** tab, **New session**",
+     "prompt": "",
+     "sql": "",
+     "expect": "the Cortex Code screen with a **How can I help?** box",
+     "checkId": "",
+     "pasteInto": "",
+     "media": "ai4_open_coco.mp4",
+     "mediaCaption": "CoCo > New session, then paste the first prompt"
+    },
+    {
+     "title": "Meet the markets data",
+     "body": "**Tip:** ANALYST_QUESTIONS keeps only the analysts' paragraphs (speakers from other firms, or with an analyst role). Scoring that instead of the whole transcript reads about a fifth of the text, so it's faster and cheaper.",
+     "where": "",
+     "prompt": "Describe the tables and views in BANKING_HOL.MARKETS: DOW30, FSI_DATA, EARNINGS_CALLS, LIVE_QUARTER_CALLS and SENTIMENT_HISTORY. Give row counts, the grain of each, the date range, how EARNINGS_CALLS.ANALYST_QUESTIONS was built from the TRANSCRIPT, and show the first 1,000 characters of ANALYST_QUESTIONS for JPM's call in LIVE_QUARTER_CALLS. Don't ask me which tables to use.",
+     "sql": "",
+     "expect": "30 companies, about 48,000 daily price rows with momentum features, about 290 earnings calls since 2024, 30 of them in the live quarter, and 247 prescored calls in SENTIMENT_HISTORY. JPM's questions start with the analyst's name and firm.",
+     "checkId": "",
+     "pasteInto": ""
+    },
+    {
+     "title": "Score this quarter's calls",
+     "body": "**Tip:** structured output (response_format) makes the model return valid JSON with exactly those fields, so there's no text to parse.",
+     "where": "",
+     "prompt": "Create the table BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT from BANKING_HOL.MARKETS.LIVE_QUARTER_CALLS, for calls with ANALYST_COUNT above 1. Use AI_COMPLETE with model claude-sonnet-4-6, temperature 0, and a response_format JSON schema with an integer score and a string reason. Prompt: judge only the analysts' tone in ANALYST_QUESTIONS, not management's; score 1 extremely negative to 10 extremely positive, 5 neutral; give the reason in one or two sentences naming the themes they pushed on. Columns: TICKER, COMPANY_NAME, EVENT_TIMESTAMP, CALL_QUARTER, ANALYST_COUNT, SENTIMENT_SCORE (clamped 1 to 10), SENTIMENT_REASON, and SOURCE as VARCHAR(10) set to 'live'. Then list them, most positive first.",
+     "sql": "",
+     "expect": "30 calls scored in under a minute, mostly 6 to 8 this quarter, each with a reason such as \"constructive and congratulatory, probing AI monetisation and margin sustainability\".",
+     "checkId": "ib1_sentiment_live",
+     "pasteInto": ""
+    },
+    {
+     "title": "Add the earlier quarters",
+     "body": "**Tip:** the history was scored once, with the same prompt and model, and shipped with the lab. Scoring every call in every account would spend the same credits again for the same answer.",
+     "where": "",
+     "prompt": "Insert every row of BANKING_HOL.MARKETS.SENTIMENT_HISTORY into BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT, with COMPANY_NAME from MARKETS.DOW30 and SOURCE 'history'. Then show the average sentiment score and the number of calls by CALL_QUARTER.",
+     "sql": "",
+     "expect": "about 275 calls from Q1 2024 to now. The average climbs from about 5.6 in 2024 to about 6.6 in the live quarter.",
+     "checkId": "ib1_sentiment_history",
+     "pasteInto": ""
+    },
+    {
+     "title": "Find the themes",
+     "body": "**Tip:** AI_SENTIMENT reads up to 2,048 tokens, about 6,000 characters, so long texts are cut to the first part. AI_AGG has no such limit: it reads every row.",
+     "where": "",
+     "prompt": "For JPM, GS, AXP and V in BANKING_HOL.MARKETS.LIVE_QUARTER_CALLS, run AI_SENTIMENT on the first 6,000 characters of ANALYST_QUESTIONS with the categories demand, margins, guidance, capital return and AI, and show each category's sentiment as a column. Then use AI_AGG over this quarter's rows in BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT (ticker, score and reason) to list the five themes analysts pushed on most, with the companies and whether the tone was positive or negative.",
+     "sql": "",
+     "expect": "a row per bank with positive, negative, mixed, neutral or unknown for each theme, then one summary naming themes such as AI demand, margins and execution.",
+     "checkId": "",
+     "pasteInto": ""
+    },
+    {
+     "title": "Search what analysts said",
+     "body": "**Tip:** put the context into the text you search, not only the reason. A result then says which company and call it came from, for a person or for the agent you build in IB3.",
+     "where": "",
+     "prompt": "Create a Cortex Search service BANKING_HOL.ANALYTICS.IB_SENTIMENT_SEARCH over BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT. Search on a column SEARCH_TEXT built as COMPANY_NAME, then the TICKER in brackets, \", earnings call on \" and the call date, \", analyst sentiment \" and the score \"/10: \", then SENTIMENT_REASON. Attributes TICKER and CALL_QUARTER; also return TICKER, COMPANY_NAME, EVENT_TIMESTAMP, CALL_QUARTER, SENTIMENT_SCORE, ANALYST_COUNT and SENTIMENT_REASON; warehouse BANKING_WH, target lag 1 day. Then search it for \"concerns about margins and pricing pressure\" and show the top 5.",
+     "sql": "",
+     "expect": "five calls whose reasons talk about margin or pricing worries, found by meaning rather than by exact words.",
+     "checkId": "ib1_search",
+     "pasteInto": ""
+    },
+    {
+     "title": "Ask questions in plain English",
+     "body": "",
+     "where": "",
+     "prompt": "Create a semantic view BANKING_HOL.ANALYTICS.SV_IB_SENTIMENT on BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT (primary key TICKER, EVENT_TIMESTAMP) with dimensions ticker (synonyms stock, symbol), company, call date, call quarter and reason; facts sentiment score and analyst count; and metrics average sentiment, number of calls and average analysts per call, each with a short description. Then use it to answer: which five companies had the most positive analyst sentiment over the last four quarters?",
+     "sql": "",
+     "expect": "the semantic view, and a ranked answer with each company's average score and number of calls. IB3 gives this view to an agent.",
+     "checkId": "ib1_semantic_view",
+     "pasteInto": ""
+    }
+   ],
+   "check": "The sentiment table holds this quarter and the history, and the search service and semantic view exist.",
+   "note": "A research or quant team can score every call, broker note or filing the morning it lands, consistently and inside Snowflake, then feed the scores to a signal (IB2) or an agent (IB3). Based on the Snowflake quickstart [Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/), modernised for this lab.",
+   "kind": "vignette",
+   "track": "Investment Banking",
+   "sqlPath": "vignettes/ib1_earnings_call_sentiment/ib1.sql",
+   "sql": "-- =====================================================\n-- IB1: Analyst sentiment from earnings calls with AI Functions (answer key)\n-- Standalone form: BANKING_HOL.ANALYTICS. In a multi-user account the Lab Companion\n-- rewrites ANALYTICS to your own LAB_<USER> database.\n-- Based on the quickstart \"Quant Research and Data Science with CoCo and AI Functions\n-- using Snowflake Public Data\" (Apache 2.0), modernised: analysts' questions only,\n-- AI_COMPLETE structured output, one live quarter plus the prescored history.\n-- =====================================================\nUSE ROLE HOL_PARTICIPANT;\nUSE WAREHOUSE BANKING_WH;\n\n-- 1. Score the live quarter: the analysts' tone on each call, 1 to 10\nCREATE OR REPLACE TABLE BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT AS\nSELECT c.TICKER, c.COMPANY_NAME, c.EVENT_TIMESTAMP, c.CALL_QUARTER, c.ANALYST_COUNT,\n       LEAST(GREATEST(r:score::INT, 1), 10) AS SENTIMENT_SCORE,\n       r:reason::VARCHAR AS SENTIMENT_REASON,\n       'live'::VARCHAR(10) AS SOURCE\nFROM (\n    SELECT c.*,\n           AI_COMPLETE(\n             model => 'claude-sonnet-4-6',\n             prompt => 'You are an equity research analyst. Below are the analysts'' questions from the '\n                       || c.COMPANY_NAME || ' (' || c.TICKER || ') earnings call of ' || TO_VARCHAR(c.EVENT_TIMESTAMP::DATE)\n                       || '. Judge the analysts'' tone only (not management''s): how positive or negative are they about the business? '\n                       || 'Score 1 (extremely negative) to 10 (extremely positive), 5 is neutral, and give the reason in one or two sentences naming the themes they pushed on.\\n\\n'\n                       || c.ANALYST_QUESTIONS,\n             model_parameters => {'temperature': 0, 'max_tokens': 400},\n             response_format => {'type': 'json', 'schema': {'type': 'object',\n                 'properties': {'score': {'type': 'integer'}, 'reason': {'type': 'string'}},\n                 'required': ['score', 'reason']}}\n           ) AS r\n    FROM BANKING_HOL.MARKETS.LIVE_QUARTER_CALLS c\n    WHERE c.ANALYST_COUNT > 1\n) c;\n\n-- 2. Add the earlier quarters, scored the same way at provisioning\nINSERT INTO BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT\nSELECT h.TICKER, d.COMPANY_NAME, h.EVENT_TIMESTAMP, h.CALL_QUARTER, h.ANALYST_COUNT,\n       h.SENTIMENT_SCORE, h.SENTIMENT_REASON, 'history'\nFROM BANKING_HOL.MARKETS.SENTIMENT_HISTORY h\nJOIN BANKING_HOL.MARKETS.DOW30 d ON d.TICKER = h.TICKER;\n\nSELECT TICKER, SENTIMENT_SCORE, ANALYST_COUNT, SENTIMENT_REASON\nFROM BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT WHERE SOURCE = 'live' ORDER BY SENTIMENT_SCORE DESC;\n\n-- 3. Sentiment by theme (AI_SENTIMENT reads up to 2,048 tokens, so the first ~6,000 characters),\n--    and what analysts pushed on across the quarter\nSELECT TICKER, AI_SENTIMENT(LEFT(ANALYST_QUESTIONS, 6000), ['demand', 'margins', 'guidance', 'capital return', 'AI']):categories AS THEMES\nFROM BANKING_HOL.MARKETS.LIVE_QUARTER_CALLS WHERE TICKER IN ('JPM', 'GS', 'AXP', 'V');\n\nSELECT AI_AGG(TICKER || ' (' || SENTIMENT_SCORE || '/10): ' || SENTIMENT_REASON,\n              'List the five themes analysts pushed on most this quarter across these companies. For each: the theme, the companies, and whether the tone was positive or negative.') AS QUARTER_THEMES\nFROM BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT WHERE SOURCE = 'live';\n\n-- 4. Search the reasons in plain English. The searched text carries the company, call date and\n--    score as well as the reason, so whoever reads a result (a person or IB3's agent) knows which call it is.\nCREATE OR REPLACE CORTEX SEARCH SERVICE BANKING_HOL.ANALYTICS.IB_SENTIMENT_SEARCH\n  ON SEARCH_TEXT\n  ATTRIBUTES TICKER, CALL_QUARTER\n  WAREHOUSE = BANKING_WH\n  TARGET_LAG = '1 day'\n  AS SELECT COMPANY_NAME || ' (' || TICKER || '), earnings call on ' || TO_VARCHAR(EVENT_TIMESTAMP::DATE)\n            || ', analyst sentiment ' || SENTIMENT_SCORE || '/10: ' || SENTIMENT_REASON AS SEARCH_TEXT,\n            TICKER, COMPANY_NAME, EVENT_TIMESTAMP, CALL_QUARTER, SENTIMENT_SCORE, ANALYST_COUNT, SENTIMENT_REASON\n     FROM BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT;\n\nSELECT PARSE_JSON(SNOWFLAKE.CORTEX.SEARCH_PREVIEW('BANKING_HOL.ANALYTICS.IB_SENTIMENT_SEARCH',\n  '{\"query\": \"concerns about margins and pricing pressure\", \"columns\": [\"TICKER\", \"CALL_QUARTER\", \"SENTIMENT_SCORE\", \"SENTIMENT_REASON\"], \"limit\": 5}')):results AS RESULTS;\n\n-- 5. A semantic view for Cortex Analyst\nCREATE OR REPLACE SEMANTIC VIEW BANKING_HOL.ANALYTICS.SV_IB_SENTIMENT\n  TABLES (\n    s AS BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT PRIMARY KEY (TICKER, EVENT_TIMESTAMP)\n      COMMENT = 'Analyst sentiment on Dow 30 earnings calls, one row per call'\n  )\n  FACTS (\n    s.score AS SENTIMENT_SCORE COMMENT = 'Analyst tone, 1 extremely negative to 10 extremely positive, 5 neutral',\n    s.analysts AS ANALYST_COUNT COMMENT = 'Number of analysts who asked questions'\n  )\n  DIMENSIONS (\n    s.ticker AS TICKER WITH SYNONYMS = ('stock', 'symbol') COMMENT = 'Stock ticker',\n    s.company AS COMPANY_NAME WITH SYNONYMS = ('company', 'name') COMMENT = 'Company name',\n    s.call_date AS EVENT_TIMESTAMP::DATE COMMENT = 'Date of the earnings call',\n    s.call_quarter AS CALL_QUARTER COMMENT = 'Calendar quarter of the call (first day)',\n    s.reason AS SENTIMENT_REASON COMMENT = 'Why the analysts sounded that way, in one or two sentences'\n  )\n  METRICS (\n    s.avg_sentiment AS AVG(SENTIMENT_SCORE) COMMENT = 'Average analyst sentiment score',\n    s.calls AS COUNT(*) COMMENT = 'Number of earnings calls',\n    s.avg_analysts AS AVG(ANALYST_COUNT) COMMENT = 'Average analysts per call'\n  )\n  COMMENT = 'IB1: analyst sentiment on Dow 30 earnings calls';\n\nSELECT * FROM SEMANTIC_VIEW(BANKING_HOL.ANALYTICS.SV_IB_SENTIMENT\n  DIMENSIONS s.call_quarter METRICS s.avg_sentiment, s.calls) ORDER BY CALL_QUARTER;\n"
+  },
+  {
+   "code": "IB2",
+   "title": "Momentum model with walk-forward validation",
+   "persona": "Quant data scientist (Investment Banking)",
+   "minutes": 45,
+   "prerequisites": "C1 only (IB1 recommended). Uses `BANKING_HOL.MARKETS.FSI_DATA`, Dow 30 prices and momentum features built at provisioning from Snowflake Public Data",
+   "optional": "",
+   "question": "Does a stock's recent momentum predict its next week? Can we test that honestly, quarter by quarter, with no peeking at the future, and put the model somewhere the desk and an agent can use it?",
+   "build": [
+    "Walk-forward training by quarter, each quarter tracked as a run in the experiment `ML.IB_MOMENTUM`",
+    "Model `ML.IB_MOMENTUM_MODEL` in the Model Registry, with a version per test quarter and the latest as the default",
+    "Table `ML.IB_PREDICTIONS`: every Dow 30 stock's predicted 5-day return and rank for the latest date",
+    "Table `ML.IB_BACKTEST`: rank IC and the top-5 minus bottom-5 return for each test quarter"
+   ],
+   "steps": [
+    {
+     "title": "Go back Home and open the banking-hol-pack Workspace",
+     "body": "1. Switch the toggle at the top left back to **Home**.\n2. Open **Projects > Workspaces**.\n3. Open the **My Workspace** dropdown (top left) and pick **banking-hol-pack**.\n**Tip:** Snowsight sometimes reopens **My Workspace**. Check the name at the top left whenever you come back.",
+     "where": "the **Home / CoCo** toggle > **Home**, then **Projects > Workspaces** > the **My Workspace** dropdown (top left) > **banking-hol-pack**",
+     "prompt": "",
+     "sql": "",
+     "expect": "the banking-hol-pack Workspace open, with `notebooks/` and `vignettes/` in the file explorer",
+     "checkId": "",
+     "pasteInto": "",
+     "media": "start_open_workspace.mp4",
+     "mediaCaption": "CoCo > Home > Workspaces > banking-hol-pack, then the Cortex Code sidebar"
+    },
+    {
+     "title": "Open the starter notebook and connect it",
+     "body": "1. Open `notebooks/` > **ib2_momentum_model.ipynb** in the file explorer.\n2. In the notebook toolbar, click the arrow next to the status dot (right of the blue run button).\n3. Choose **Create new service**, or pick the one you made in another module under **Select service** (usually `USER_SERVICE_1`).\n4. For a new service, expand **Service settings** and set **Compute pool** to **NOTEBOOK_POOL** and **Idle timeout** to **1 hour**. Leave the rest.\n5. Click **Create and connect**. The first start takes 1-2 minutes.\n6. Check the role is **HOL_PARTICIPANT** and the warehouse is **BANKING_WH** (role and warehouse button in the notebook toolbar).\nThe notebook runtime already has `snowflake-ml-python`, XGBoost, scikit-learn and SciPy.",
+     "where": "the **banking-hol-pack** Workspace > file explorer > `notebooks/ib2_momentum_model.ipynb`",
+     "prompt": "",
+     "sql": "",
+     "expect": "the starter notebook open with its numbered headings, and the status dot showing the service connected",
+     "checkId": "",
+     "pasteInto": "",
+     "media": "ib2_notebook_service.mp4",
+     "mediaCaption": "Open ib2_momentum_model > Create new service > NOTEBOOK_POOL, 1 hour, HOL_NOTEBOOK_ACCESS_INTEGRATION"
+    },
+    {
+     "title": "Explore the momentum features",
+     "body": "1. With `ib2_momentum_model` open, click the round **Cortex Code** button at the bottom right of the Workspace.\n2. Press **New chat** if it opens an earlier chat, paste the prompt and press **Enter**.\n3. **Allow** each command, then run the cells it adds.\n**Tip:** Y starts two days ahead, not tomorrow. That leaves a day to trade on the signal, and stops the model learning from a price it couldn't have acted on.",
+     "where": "the Cortex Code sidebar, with `ib2_momentum_model` open",
+     "prompt": "In the open notebook ib2_momentum_model, put each cell I ask for under its matching numbered heading. Under heading 1, add a SQL cell named features that shows, for BANKING_HOL.MARKETS.FSI_DATA, the row count, date range and number of tickers, and the last 5 rows for JPM. Then add a Python cell named feature_story that explains each feature in one line (R_1 is the 1-day log return, R_5_1 from 5 days ago to yesterday, R_10_5, R_21_10, R_63_21 the older windows, and Y the log return from 2 to 6 trading days ahead, the target) and plots the average of each feature by month across all tickers. Run both.",
+     "sql": "",
+     "expect": "about 48,000 rows, 30 tickers, daily from early 2020, and a chart where every feature swings around zero",
+     "checkId": "ib2_features_seen",
+     "pasteInto": "",
+     "media": "ib2_coco_sidebar.mp4",
+     "mediaCaption": "Open the Cortex Code sidebar from ib2_momentum_model, then paste the prompt"
+    },
+    {
+     "title": "Train walk-forward by quarter",
+     "body": "**Important:** a quarter's model only ever sees data from before it. That's what makes the test honest: a random split would let the model learn from next week to predict last week.\n**Tip:** a rank IC that small is normal for price momentum alone: markets are hard to predict. IB3 puts it next to the analysts' sentiment from IB1, which a quant would test as a second signal.",
+     "where": "",
+     "prompt": "Under heading 2, add a Python cell named walk_forward that reads BANKING_HOL.MARKETS.FSI_DATA with the active Snowpark session into pandas (rows with Y not null), adds a calendar quarter column, and for each of the last 4 quarters Q: trains on quarters before Q-2, validates on Q-2 and Q-1, and tests on Q. Use XGBRegressor on R_1, R_5_1, R_10_5, R_21_10 and R_63_21 with 400 trees, subsample 0.8, early stopping after 50 rounds on the validation RMSE, and a grid of learning rate 0.05 and 0.10 and max depth 3 and 5, keeping the best on validation. For each test quarter compute the RMSE, the rank IC (the average daily Spearman correlation between predicted and actual Y) and the long-short return (the average of Y for the top 5 predicted stocks minus the bottom 5, each day). Track each test quarter as a run in the Snowflake experiment IB_MOMENTUM in BANKING_HOL.ML with snowflake.ml.experiment.ExperimentTracking, logging the parameters and those three metrics, with a timestamped run name. Keep each quarter's best model in a dict. Run it.",
+     "sql": "",
+     "expect": "four runs, each a minute or less. RMSE about 0.03 to 0.04, rank IC close to zero (between about -0.05 and 0.08), and a long-short return of a fraction of a percent either way",
+     "checkId": "",
+     "pasteInto": ""
+    },
+    {
+     "title": "Register the model",
+     "body": "Then look at it: **Machine learning > Models** > **IB_MOMENTUM_MODEL** shows four versions and their metrics.",
+     "where": "",
+     "prompt": "Under heading 3, add a Python cell named register that logs each quarter's model from walk_forward to the Snowflake Model Registry in BANKING_HOL.ML as one model IB_MOMENTUM_MODEL, with a version per test quarter named like Q2026_3, sample input of 100 training rows of the five features, target platform WAREHOUSE, and the rank IC, RMSE and long-short return as metrics. Drop IB_MOMENTUM_MODEL first if it exists. Make the latest quarter's version the default, then show the versions and their metrics. Run it.",
+     "sql": "",
+     "expect": "IB_MOMENTUM_MODEL with four versions (Q2025_4 to Q2026_3 or the four latest), metrics on each, the latest as the default",
+     "checkId": "ib2_model_registered",
+     "pasteInto": "",
+     "media": "ib2_model_registry.mp4",
+     "mediaCaption": "Machine learning > Models > IB_MOMENTUM_MODEL"
+    },
+    {
+     "title": "Predict the next 5 days",
+     "body": "**Tip:** several stocks can share a prediction: shallow trees put similar momentum in the same leaf. Treat the rank as a coarse signal, not a precise forecast.",
+     "where": "",
+     "prompt": "Under heading 4, add a Python cell named predict that runs the default version of IB_MOMENTUM_MODEL from the registry on every ticker's row for the latest DATE in BANKING_HOL.MARKETS.FSI_DATA (these rows have no Y yet), and writes TICKER, AS_OF_DATE, PREDICTED_RETURN_5D, PREDICTED_RANK (1 to 30, 1 is the highest predicted return, ties broken by ticker so every rank is unique) and MODEL_VERSION to the table BANKING_HOL.ML.IB_PREDICTIONS, replacing it. Then add a SQL cell named top_bottom that calls the model from SQL with WITH m AS MODEL BANKING_HOL.ML.IB_MOMENTUM_MODEL and m!PREDICT on the five features for the latest date, and shows the top 5 and bottom 5 next to IB_PREDICTIONS to show they agree. Run both.",
+     "sql": "",
+     "expect": "30 predictions for the latest date, mostly within ±0.4%, and the SQL call giving the same numbers as the table",
+     "checkId": "ib2_predictions",
+     "pasteInto": ""
+    },
+    {
+     "title": "Backtest a long-short portfolio",
+     "body": "**Tip:** stuck or short of time? `CALL BANKING_HOL.MARKETS.IB_TRAIN_MOMENTUM('BANKING_HOL.ML')` builds the same model, predictions and backtest in about 2 minutes (in a multi-user account use your own lab database, for example `LAB_YOURNAME.ML`). IB3's Fast-forward runs it for you.",
+     "where": "",
+     "prompt": "Under heading 5, add a Python cell named backtest that writes the four test quarters' TEST_QUARTER, MODEL_VERSION, RANK_IC, RMSE, LONG_SHORT_5D and TEST_ROWS to BANKING_HOL.ML.IB_BACKTEST, replacing it, then charts the cumulative daily long-short return across the four quarters and explains in three sentences for a portfolio manager whether this signal is worth trading on its own. Run it.",
+     "sql": "",
+     "expect": "the backtest table and a cumulative return line that wanders around zero, with an explanation that momentum alone is weak and would need costs, other signals and more history before trading",
+     "checkId": "",
+     "pasteInto": ""
+    }
+   ],
+   "check": "The model is in the registry with its versions, and the predictions table holds every Dow 30 stock for the latest date.",
+   "note": "Under model risk rules a trading signal needs the evidence this module leaves behind: every quarter's run in the experiment, the exact version that made each prediction in the registry, and an out-of-sample backtest. Based on the Snowflake quickstart [Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/) (LightGBM there, XGBoost here).",
+   "kind": "vignette",
+   "track": "Investment Banking",
+   "sqlPath": "vignettes/ib2_momentum_model/ib2.sql",
+   "sql": "-- =====================================================\n-- IB2: Momentum model with walk-forward validation (answer key)\n-- Attendees build this step by step in notebooks/ib2_momentum_model.ipynb with Cortex Code.\n-- The same pipeline, in one call: BANKING_HOL.MARKETS.IB_TRAIN_MOMENTUM (setup/23_ib_seed.sql)\n-- trains walk-forward by quarter (train on quarters before Q-2, early-stop on Q-2 and Q-1,\n-- test on Q; XGBoost, a 2 x 2 grid), registers ML.IB_MOMENTUM_MODEL with a version per test\n-- quarter, and writes ML.IB_BACKTEST and ML.IB_PREDICTIONS. Standalone form: BANKING_HOL.ML\n-- (LAB_<USER>.ML in a multi-user account).\n-- Based on the quickstart \"Quant Research and Data Science with CoCo and AI Functions using\n-- Snowflake Public Data\" (Apache 2.0): LightGBM there, XGBoost here (in the notebook runtime and\n-- the warehouse), one model with versions instead of a model per quarter, a smaller grid.\n-- =====================================================\nUSE ROLE HOL_PARTICIPANT;\nUSE WAREHOUSE BANKING_WH;\n\n-- 1. The features\nSELECT TICKER, DATE, PRICE, R_1, R_5_1, R_10_5, R_21_10, R_63_21, Y\nFROM BANKING_HOL.MARKETS.FSI_DATA WHERE TICKER = 'JPM' ORDER BY DATE DESC LIMIT 10;\n\n-- 2-4. Train, register and predict (about 2 minutes)\nCALL BANKING_HOL.MARKETS.IB_TRAIN_MOMENTUM('BANKING_HOL.ML');\n\nSHOW VERSIONS IN MODEL BANKING_HOL.ML.IB_MOMENTUM_MODEL;\n\nSELECT * FROM BANKING_HOL.ML.IB_PREDICTIONS ORDER BY PREDICTED_RANK;\n\n-- Predict with the registered model from SQL: the default version's PREDICT method\nWITH m AS MODEL BANKING_HOL.ML.IB_MOMENTUM_MODEL\nSELECT f.TICKER, m!PREDICT(f.R_1, f.R_5_1, f.R_10_5, f.R_21_10, f.R_63_21):output_feature_0::FLOAT AS PREDICTED_RETURN_5D\nFROM BANKING_HOL.MARKETS.FSI_DATA f\nWHERE f.DATE = (SELECT MAX(DATE) FROM BANKING_HOL.MARKETS.FSI_DATA)\nORDER BY PREDICTED_RETURN_5D DESC LIMIT 5;\n\n-- 5. The backtest: rank IC and the top-5 minus bottom-5 forward return per test quarter\nSELECT * FROM BANKING_HOL.ML.IB_BACKTEST ORDER BY TEST_QUARTER;\n"
+  },
+  {
+   "code": "IB3",
+   "title": "Quant research agent and dashboard",
+   "persona": "Portfolio manager or research lead (Investment Banking), low code",
+   "minutes": 45,
+   "prerequisites": "IB1 and IB2, or press **Fast-forward** on this page: it builds the sentiment table, search service, semantic view and momentum model for you in about 3 minutes",
+   "optional": "",
+   "question": "I want one place to ask \"what does the model like this week, and do the analysts agree?\", and a dashboard my desk opens every morning, without waiting for a quant to run a notebook.",
+   "build": [
+    "Function `AGENTS.IB_TOP_BOTTOM_PREDICTIONS`: the top and bottom stocks by predicted return, each with its latest analyst sentiment",
+    "Agent `AGENTS.QUANT_RESEARCH_AGENT` with three tools: the prediction function, Cortex Analyst on `SV_IB_SENTIMENT`, and Cortex Search on `IB_SENTIMENT_SEARCH`",
+    "An **AI dashboard** `ib_quant_research` built by Cortex Code in the Workspace, published as a dashboard artifact and opened in CoWork"
+   ],
+   "steps": [
+    {
+     "title": "Open Cortex Code",
+     "body": "1. At the top left of Snowsight, switch the toggle from **Home** to **CoCo**.\n2. Press **New session**.\n3. Paste each prompt into the **How can I help?** box, and **Allow** the queries.\n**Tip:** skipped IB1 or IB2? Press **Fast-forward** at the top of this page first. It only builds what's missing.",
+     "where": "the **CoCo** tab, **New session**",
+     "prompt": "",
+     "sql": "",
+     "expect": "the Cortex Code screen with a **How can I help?** box",
+     "checkId": "",
+     "pasteInto": "",
+     "media": "ai4_open_coco.mp4",
+     "mediaCaption": "CoCo > New session, then paste the first prompt"
+    },
+    {
+     "title": "Turn the predictions into a tool",
+     "body": "**Tip:** an agent tool is just a function or procedure. Returning one tidy JSON object, with a note on what the numbers mean, helps the agent explain them correctly.",
+     "where": "",
+     "prompt": "Create a SQL function BANKING_HOL.AGENTS.IB_TOP_BOTTOM_PREDICTIONS(TOP_N INTEGER) returning VARIANT. From BANKING_HOL.ML.IB_PREDICTIONS (TICKER, AS_OF_DATE, PREDICTED_RETURN_5D, PREDICTED_RANK, MODEL_VERSION; ranks 1 to 30, 1 is the highest), return one JSON object with as_of_date, model_version, a note that the prediction is the log return over trading days 2 to 6 ahead, and arrays top (ranks 1 to N, best first) and bottom (the last N ranks, worst first). Each entry has ticker, rank, predicted_return_5d rounded to 5 places, and the latest analyst sentiment score, call date and reason per ticker from BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT. Clamp TOP_N to 1 to 15, default 5. Then call it with 3.",
+     "sql": "",
+     "expect": "one JSON object with three stocks in top and three in bottom, each with its sentiment and reason",
+     "checkId": "ib3_tool",
+     "pasteInto": ""
+    },
+    {
+     "title": "Create the agent",
+     "body": "1. If you use the Workspace, rename the new agent file to `quant_research_agent` straight away.\n2. Paste this brief into Cortex Code.\n**Tip:** the quickstart this is based on also gave the agent an email tool. Here the dashboard below is what the desk opens instead, so no notification integration is needed.",
+     "where": "banking-hol-pack Workspace > **+ > Agent** > **Create with CoCo** (recommended), or keep going in the CoCo tab",
+     "prompt": "Create a Cortex Agent BANKING_HOL.AGENTS.QUANT_RESEARCH_AGENT with display name \"Quant Research Agent\" and orchestration model auto. Tools: a generic function tool StockPredictions on BANKING_HOL.AGENTS.IB_TOP_BOTTOM_PREDICTIONS (input top_n integer); a Cortex Analyst tool Sentiment on the semantic view BANKING_HOL.ANALYTICS.SV_IB_SENTIMENT; and a Cortex Search tool SentimentSearch on BANKING_HOL.ANALYTICS.IB_SENTIMENT_SEARCH (max 5 results, title column TICKER); all on warehouse BANKING_WH. Orchestration: for stock picks or rankings call StockPredictions first; for scores, counts, averages and trends use Sentiment; for what analysts said or worried about, search SentimentSearch and quote it; to compare predictions with sentiment, use StockPredictions then Sentiment or SentimentSearch. Response: concise and data-driven, with dates and the model version, and always say the momentum signal is weak on its own (rank IC near zero) when recommending stocks. Add four sample questions. Deploy it.",
+     "sql": "",
+     "expect": "`QUANT_RESEARCH_AGENT` deployed in `BANKING_HOL.AGENTS`",
+     "checkId": "ib3_agent",
+     "pasteInto": "",
+     "media": "ib3_create_agent.mp4",
+     "mediaCaption": "+ Add new > Agent > name it quant_research_agent > Create with CoCo > paste the brief"
+    },
+    {
+     "title": "Ask it what the desk wants to know",
+     "body": "1. Open **QUANT_RESEARCH_AGENT** in **Agent Studio** and pick the **Preview** tab.\n2. Ask: \"Give me the top 3 and bottom 3 stocks by predicted 5-day return, and say whether analyst sentiment agrees.\"\n3. Then ask: \"Which companies did analysts worry about margins for this quarter?\"\n4. Open the steps under each answer to see which tool it called.\n**Tip:** can't open the preview? Run the `DATA_AGENT_RUN` query in `ib3.sql` with your agent's name.",
+     "where": "Snowsight > **AI > Agent Studio** > **QUANT_RESEARCH_AGENT** > **Preview**",
+     "prompt": "",
+     "sql": "",
+     "expect": "a table of six stocks with predicted return, sentiment and whether they agree, a warning that the signal is weak, then named companies with quoted margin worries and their call dates",
+     "checkId": "",
+     "pasteInto": "",
+     "media": "ib3_agent_chat.mp4",
+     "mediaCaption": "AI > Agent Studio > QUANT_RESEARCH_AGENT > Preview, then paste the question"
+    },
+    {
+     "title": "Build an AI dashboard with Cortex Code",
+     "body": "1. Go back **Home**, open **Projects > Workspaces** and pick **banking-hol-pack**.\n2. Create a dashboard named `ib_quant_research`.\n3. Ask Cortex Code to build it with the prompt below.",
+     "where": "banking-hol-pack Workspace > **+ > Dashboard** (Preview), then the Cortex Code sidebar",
+     "prompt": "Using the /dashboard skill, build the open dashboard ib_quant_research on BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT and BANKING_HOL.ML.IB_PREDICTIONS. Add a scorecard row with this quarter's average analyst sentiment, the number of calls scored and the model's as-of date; a bar chart of this quarter's sentiment score by company; a scatter of predicted 5-day return against latest sentiment score, one point per ticker; a line chart of average sentiment by quarter; and a table of the top 5 and bottom 5 predicted stocks with their sentiment and reason. Add a filter for ticker, and make clicking a company in the bar chart filter the other tiles.",
+     "sql": "",
+     "expect": "a dashboard with live tiles, a filter and a chart action, all SQL you can open and edit. Iterate in plain English (\"colour the bars by score\", \"add the backtest from ML.IB_BACKTEST\").",
+     "checkId": "",
+     "pasteInto": "",
+     "media": "ib3_create_dashboard.mp4",
+     "mediaCaption": "+ Add new > Dashboard > name it ib_quant_research, then paste the prompt into its Cortex Code chat"
+    },
+    {
+     "title": "Publish the dashboard to CoWork",
+     "body": "1. Under **Who has access**, add the role **HOL_PARTICIPANT** with **Can view**.\n2. Click **Create**. The link is copied to your clipboard.\n3. Open the link. The dashboard opens in **CoWork**.\n4. Ask a follow-up on any tile, for example \"why is NKE ranked high when sentiment is low?\".",
+     "where": "the open `ib_quant_research` dashboard > **Share**",
+     "prompt": "",
+     "sql": "",
+     "expect": "the published dashboard in CoWork and under **Projects > Artifacts**. Tiles run with each viewer's own privileges, so a viewer who can't see your tables sees no data.",
+     "checkId": "",
+     "pasteInto": "",
+     "media": "ops3_share_dashboard.mp4",
+     "mediaCaption": "ib_quant_research > Publish artifact > Who has access: HOL_PARTICIPANT > Publish"
+    }
+   ],
+   "check": "The prediction tool and the agent exist. The dashboard is an artifact under **Projects > Artifacts**; Snowflake doesn't expose artifacts to SQL yet, so there's no automatic check for it.",
+   "note": "Research, signals and the desk's questions meet in one governed place: the agent answers from the same model version and sentiment scores the quant validated, and the dashboard shows the same numbers every morning. Based on the Snowflake quickstart [Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/), with a dashboard in place of its email tool.",
+   "kind": "vignette",
+   "track": "Investment Banking",
+   "sqlPath": "vignettes/ib3_quant_research_agent/ib3.sql",
+   "sql": "-- =====================================================\n-- IB3: Quant research agent and AI dashboard (answer key)\n-- Needs IB1 (ANALYTICS.IB_ANALYST_SENTIMENT, IB_SENTIMENT_SEARCH, SV_IB_SENTIMENT) and IB2\n-- (ML.IB_PREDICTIONS); the Fast-forward catch-up setup/catchup/ib_foundation.sql builds both.\n-- Standalone form: BANKING_HOL. In a multi-user account the Lab Companion rewrites ANALYTICS,\n-- ML and AGENTS to your own LAB_<USER> database.\n-- Based on the quickstart \"Quant Research and Data Science with CoCo and AI Functions using\n-- Snowflake Public Data\" (Apache 2.0), modernised: a function tool instead of a sandboxed\n-- procedure, no email tool (the dashboard is what the team opens), orchestration model auto.\n-- The dashboard itself (Workspace > + > Dashboard) is built with Cortex Code; see the README.\n-- =====================================================\nUSE ROLE HOL_PARTICIPANT;\nUSE WAREHOUSE BANKING_WH;\nUSE SCHEMA BANKING_HOL.AGENTS;\n\n-- 1. The prediction tool: the top and bottom N stocks by predicted 5-day return, each with its\n--    latest analyst sentiment, as JSON for the agent\nCREATE OR REPLACE FUNCTION BANKING_HOL.AGENTS.IB_TOP_BOTTOM_PREDICTIONS(TOP_N INTEGER)\nRETURNS VARIANT\nCOMMENT = 'Agent tool: top and bottom N Dow 30 stocks by predicted 5-day return (IB2), with their latest analyst sentiment (IB1)'\nAS\n$$\n    WITH p AS (\n        SELECT p.TICKER, p.AS_OF_DATE, p.PREDICTED_RETURN_5D, p.PREDICTED_RANK, p.MODEL_VERSION,\n               COUNT(*) OVER () AS N\n        FROM BANKING_HOL.ML.IB_PREDICTIONS p\n    ),\n    s AS (\n        SELECT TICKER, SENTIMENT_SCORE, SENTIMENT_REASON, EVENT_TIMESTAMP::DATE AS CALL_DATE\n        FROM BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT\n        QUALIFY ROW_NUMBER() OVER (PARTITION BY TICKER ORDER BY EVENT_TIMESTAMP DESC) = 1\n    ),\n    ranked AS (\n        SELECT p.*, s.SENTIMENT_SCORE, s.SENTIMENT_REASON, s.CALL_DATE\n        FROM p LEFT JOIN s ON s.TICKER = p.TICKER\n        WHERE p.PREDICTED_RANK <= LEAST(GREATEST(COALESCE(TOP_N, 5), 1), 15)\n           OR p.PREDICTED_RANK > p.N - LEAST(GREATEST(COALESCE(TOP_N, 5), 1), 15)\n    )\n    SELECT OBJECT_CONSTRUCT(\n        'as_of_date', MAX(AS_OF_DATE), 'model_version', MAX(MODEL_VERSION),\n        'note', 'predicted log return over trading days 2 to 6 ahead; rank 1 is the highest',\n        'top', ARRAY_AGG(IFF(PREDICTED_RANK <= LEAST(GREATEST(COALESCE(TOP_N, 5), 1), 15), OBJECT_CONSTRUCT(\n                   'ticker', TICKER, 'rank', PREDICTED_RANK, 'predicted_return_5d', ROUND(PREDICTED_RETURN_5D, 5),\n                   'analyst_sentiment', SENTIMENT_SCORE, 'last_call', CALL_DATE, 'why', SENTIMENT_REASON), NULL))\n                 WITHIN GROUP (ORDER BY PREDICTED_RANK),\n        'bottom', ARRAY_AGG(IFF(PREDICTED_RANK > N - LEAST(GREATEST(COALESCE(TOP_N, 5), 1), 15), OBJECT_CONSTRUCT(\n                   'ticker', TICKER, 'rank', PREDICTED_RANK, 'predicted_return_5d', ROUND(PREDICTED_RETURN_5D, 5),\n                   'analyst_sentiment', SENTIMENT_SCORE, 'last_call', CALL_DATE, 'why', SENTIMENT_REASON), NULL))\n                 WITHIN GROUP (ORDER BY PREDICTED_RANK DESC))::VARIANT\n    FROM ranked\n$$;\n\nSELECT BANKING_HOL.AGENTS.IB_TOP_BOTTOM_PREDICTIONS(3) AS RESULT;\n\n-- 2. The agent: predictions, structured sentiment and searchable reasons\nCREATE OR REPLACE AGENT BANKING_HOL.AGENTS.QUANT_RESEARCH_AGENT\n  COMMENT = 'Banking HOL IB3 - Dow 30 predictions, analyst sentiment and earnings call themes'\n  PROFILE = '{\"display_name\": \"Quant Research Agent\", \"color\": \"blue\"}'\n  FROM SPECIFICATION\n  $$\n  models:\n    orchestration: auto\n  instructions:\n    response: >\n      You are a quantitative research assistant for Dow 30 stocks. Be concise and data-driven:\n      give numbers, dates and the model version, and say plainly that the momentum signal is weak\n      on its own (rank IC near zero) whenever you recommend stocks.\n    orchestration: >\n      For stock picks, rankings or predictions, call StockPredictions first.\n      For sentiment scores, counts, averages, trends or comparisons across companies or quarters, use Sentiment.\n      For what analysts said, worried about or praised, search SentimentSearch and quote the reasons.\n      When asked to compare predictions with sentiment, call StockPredictions and then Sentiment or SentimentSearch.\n    sample_questions:\n      - question: \"What are the top 3 and bottom 3 stocks by predicted 5-day return?\"\n      - question: \"Which companies had the most positive analyst sentiment this quarter?\"\n      - question: \"Which companies did analysts worry about margins for?\"\n      - question: \"Do the top predicted stocks also have bullish analyst sentiment?\"\n  tools:\n    - tool_spec:\n        type: generic\n        name: StockPredictions\n        description: Top and bottom N Dow 30 stocks by the IB2 momentum model's predicted 5-day return for the latest date, each with its latest analyst sentiment score and reason.\n        input_schema:\n          type: object\n          properties:\n            top_n:\n              type: integer\n              description: How many stocks at each end, 1 to 15 (default 5)\n          required: [top_n]\n    - tool_spec:\n        type: cortex_analyst_text_to_sql\n        name: Sentiment\n        description: Analyst sentiment (1-10) on every Dow 30 earnings call since 2024 - scores, analyst counts and reasons by company, call date and quarter.\n    - tool_spec:\n        type: cortex_search\n        name: SentimentSearch\n        description: Semantic search over why analysts sounded positive or negative on each Dow 30 earnings call.\n  tool_resources:\n    StockPredictions:\n      type: function\n      identifier: BANKING_HOL.AGENTS.IB_TOP_BOTTOM_PREDICTIONS\n      execution_environment:\n        type: warehouse\n        warehouse: BANKING_WH\n    Sentiment:\n      semantic_view: BANKING_HOL.ANALYTICS.SV_IB_SENTIMENT\n      execution_environment:\n        type: warehouse\n        warehouse: BANKING_WH\n    SentimentSearch:\n      name: BANKING_HOL.ANALYTICS.IB_SENTIMENT_SEARCH\n      max_results: 5\n      title_column: TICKER\n  $$;\n\n-- 3. Test it (or in Snowsight: AI & ML > Agents > QUANT_RESEARCH_AGENT > Playground)\nSELECT SNOWFLAKE.CORTEX.DATA_AGENT_RUN(\n  'BANKING_HOL.AGENTS.QUANT_RESEARCH_AGENT',\n  $${\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Give me the top 3 and bottom 3 stocks by predicted 5-day return, and say whether analyst sentiment agrees.\"}]}]}$$\n) AS RESPONSE;\n\n-- 4. The dashboard's tiles (built in the Workspace with Cortex Code, then published to CoWork):\n-- sentiment by company this quarter\nSELECT COMPANY_NAME, SENTIMENT_SCORE, ANALYST_COUNT FROM BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT\nWHERE CALL_QUARTER = (SELECT MAX(CALL_QUARTER) FROM BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT) ORDER BY SENTIMENT_SCORE DESC;\n-- prediction against sentiment, one point per stock\nSELECT p.TICKER, p.PREDICTED_RETURN_5D, s.SENTIMENT_SCORE\nFROM BANKING_HOL.ML.IB_PREDICTIONS p\nJOIN BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT s ON s.TICKER = p.TICKER\nQUALIFY ROW_NUMBER() OVER (PARTITION BY s.TICKER ORDER BY s.EVENT_TIMESTAMP DESC) = 1;\n-- average sentiment by quarter\nSELECT CALL_QUARTER, AVG(SENTIMENT_SCORE) AS AVG_SENTIMENT, COUNT(*) AS CALLS\nFROM BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT GROUP BY 1 ORDER BY 1;\n"
+  },
+  {
    "code": "OPS1",
    "title": "Corporate Payments 360 agent",
    "persona": "Payments Ops analyst",
@@ -3915,6 +4203,17 @@
    "modules": [
     "GOV4"
    ]
+  },
+  {
+   "name": "ib foundation",
+   "sqlPath": "setup/catchup/ib_foundation.sql",
+   "sql": "-- =====================================================\n-- BANKING HOL PACK - CATCH-UP SCRIPT\n-- IB FOUNDATION (what IB1 and IB2 build, for IB3)\n--\n-- Run this if you skipped IB1 or IB2. Safe to re-run: it only builds what is missing, so it\n-- keeps your own sentiment table, search service, semantic view and model.\n--   1. IB1: scores this quarter's Dow 30 calls with AI_COMPLETE (about 30 calls, under a\n--      minute) and adds the prescored history, into ANALYTICS.IB_ANALYST_SENTIMENT\n--   2. IB1: the search service IB_SENTIMENT_SEARCH and the semantic view SV_IB_SENTIMENT\n--   3. IB2: the momentum model, predictions and backtest, with BANKING_HOL.MARKETS.IB_TRAIN_MOMENTUM\n--      (about 2 minutes)\n-- Keep sections 1 and 2 in step with vignettes/ib1_earnings_call_sentiment/ib1.sql.\n-- =====================================================\n\nUSE ROLE {{ LAB_ROLE }};\nUSE SECONDARY ROLES NONE;   -- see exactly what an attendee sees\nUSE WAREHOUSE BANKING_WH;\nUSE SCHEMA {{ LAB_DB }}.ANALYTICS;\n\n-- =====================================================\n-- 1. Analyst sentiment, if missing\n-- =====================================================\nCALL BANKING_HOL.LAB.CATCHUP_STEP(1, 4, 'Scoring this quarter''s earnings calls with AI_COMPLETE');\nCREATE TABLE IF NOT EXISTS {{ LAB_DB }}.ANALYTICS.IB_ANALYST_SENTIMENT AS\nSELECT c.TICKER, c.COMPANY_NAME, c.EVENT_TIMESTAMP, c.CALL_QUARTER, c.ANALYST_COUNT,\n       LEAST(GREATEST(r:score::INT, 1), 10) AS SENTIMENT_SCORE,\n       r:reason::VARCHAR AS SENTIMENT_REASON,\n       'live'::VARCHAR(10) AS SOURCE\nFROM (\n    SELECT c.*,\n           AI_COMPLETE(\n             model => 'claude-sonnet-4-6',\n             prompt => 'You are an equity research analyst. Below are the analysts'' questions from the '\n                       || c.COMPANY_NAME || ' (' || c.TICKER || ') earnings call of ' || TO_VARCHAR(c.EVENT_TIMESTAMP::DATE)\n                       || '. Judge the analysts'' tone only (not management''s): how positive or negative are they about the business? '\n                       || 'Score 1 (extremely negative) to 10 (extremely positive), 5 is neutral, and give the reason in one or two sentences naming the themes they pushed on.\\n\\n'\n                       || c.ANALYST_QUESTIONS,\n             model_parameters => {'temperature': 0, 'max_tokens': 400},\n             response_format => {'type': 'json', 'schema': {'type': 'object',\n                 'properties': {'score': {'type': 'integer'}, 'reason': {'type': 'string'}},\n                 'required': ['score', 'reason']}}\n           ) AS r\n    FROM BANKING_HOL.MARKETS.LIVE_QUARTER_CALLS c\n    WHERE c.ANALYST_COUNT > 1\n) c;\n\nCALL BANKING_HOL.LAB.CATCHUP_STEP(2, 4, 'Adding the earlier quarters');\nINSERT INTO {{ LAB_DB }}.ANALYTICS.IB_ANALYST_SENTIMENT\nSELECT h.TICKER, d.COMPANY_NAME, h.EVENT_TIMESTAMP, h.CALL_QUARTER, h.ANALYST_COUNT,\n       h.SENTIMENT_SCORE, h.SENTIMENT_REASON, 'history'\nFROM BANKING_HOL.MARKETS.SENTIMENT_HISTORY h\nJOIN BANKING_HOL.MARKETS.DOW30 d ON d.TICKER = h.TICKER\nWHERE NOT EXISTS (SELECT 1 FROM {{ LAB_DB }}.ANALYTICS.IB_ANALYST_SENTIMENT s WHERE s.SOURCE = 'history');\n\n-- =====================================================\n-- 2. Search service and semantic view, if missing\n-- =====================================================\nCALL BANKING_HOL.LAB.CATCHUP_STEP(3, 4, 'Building the search service and semantic view');\nCREATE CORTEX SEARCH SERVICE IF NOT EXISTS {{ LAB_DB }}.ANALYTICS.IB_SENTIMENT_SEARCH\n  ON SEARCH_TEXT\n  ATTRIBUTES TICKER, CALL_QUARTER\n  WAREHOUSE = BANKING_WH\n  TARGET_LAG = '1 day'\n  AS SELECT COMPANY_NAME || ' (' || TICKER || '), earnings call on ' || TO_VARCHAR(EVENT_TIMESTAMP::DATE)\n            || ', analyst sentiment ' || SENTIMENT_SCORE || '/10: ' || SENTIMENT_REASON AS SEARCH_TEXT,\n            TICKER, COMPANY_NAME, EVENT_TIMESTAMP, CALL_QUARTER, SENTIMENT_SCORE, ANALYST_COUNT, SENTIMENT_REASON\n     FROM {{ LAB_DB }}.ANALYTICS.IB_ANALYST_SENTIMENT;\n\nCREATE SEMANTIC VIEW IF NOT EXISTS {{ LAB_DB }}.ANALYTICS.SV_IB_SENTIMENT\n  TABLES (\n    s AS {{ LAB_DB }}.ANALYTICS.IB_ANALYST_SENTIMENT PRIMARY KEY (TICKER, EVENT_TIMESTAMP)\n      COMMENT = 'Analyst sentiment on Dow 30 earnings calls, one row per call'\n  )\n  FACTS (\n    s.score AS SENTIMENT_SCORE COMMENT = 'Analyst tone, 1 extremely negative to 10 extremely positive, 5 neutral',\n    s.analysts AS ANALYST_COUNT COMMENT = 'Number of analysts who asked questions'\n  )\n  DIMENSIONS (\n    s.ticker AS TICKER WITH SYNONYMS = ('stock', 'symbol') COMMENT = 'Stock ticker',\n    s.company AS COMPANY_NAME WITH SYNONYMS = ('company', 'name') COMMENT = 'Company name',\n    s.call_date AS EVENT_TIMESTAMP::DATE COMMENT = 'Date of the earnings call',\n    s.call_quarter AS CALL_QUARTER COMMENT = 'Calendar quarter of the call (first day)',\n    s.reason AS SENTIMENT_REASON COMMENT = 'Why the analysts sounded that way, in one or two sentences'\n  )\n  METRICS (\n    s.avg_sentiment AS AVG(SENTIMENT_SCORE) COMMENT = 'Average analyst sentiment score',\n    s.calls AS COUNT(*) COMMENT = 'Number of earnings calls',\n    s.avg_analysts AS AVG(ANALYST_COUNT) COMMENT = 'Average analysts per call'\n  )\n  COMMENT = 'IB1: analyst sentiment on Dow 30 earnings calls';\n\n-- =====================================================\n-- 3. The IB2 model and predictions, if missing\n-- =====================================================\nCALL BANKING_HOL.LAB.CATCHUP_STEP(4, 4, 'Training the momentum model and predicting the next 5 days');\nEXECUTE IMMEDIATE $$\nBEGIN\n    IF ((SELECT COUNT(*) FROM {{ LAB_DB }}.INFORMATION_SCHEMA.TABLES\n         WHERE TABLE_SCHEMA = 'ML' AND TABLE_NAME = 'IB_PREDICTIONS') = 0) THEN\n        CALL BANKING_HOL.MARKETS.IB_TRAIN_MOMENTUM('{{ LAB_DB }}.ML');\n    END IF;\n    RETURN 'IB2 ready';\nEND;\n$$;\n",
+   "id": "ib_foundation",
+   "label": "Sentiment and momentum model",
+   "detail": "what IB1 and IB2 build: this quarter's earnings calls scored with AI plus the history, the search service and semantic view, and the momentum model with its predictions (about 3 minutes)",
+   "modules": [
+    "IB3"
+   ]
   }
  ],
  "architecture": {
@@ -3940,9 +4239,12 @@
      },
      {
       "name": "Marketplace",
-      "detail": "the Snowflake Docs knowledge extension",
+      "detail": "the Snowflake Docs knowledge extension, and Snowflake Public Data (Dow 30 prices and earnings calls)",
       "modules": [
-       "AI3"
+       "AI3",
+       "IB1",
+       "IB2",
+       "IB3"
       ]
      },
      {
@@ -4003,7 +4305,8 @@
        "DE3",
        "DA1",
        "DA3",
-       "DS1"
+       "DS1",
+       "IB2"
       ]
      },
      {
@@ -4049,7 +4352,8 @@
       "modules": [
        "DA2",
        "DA3",
-       "DA6"
+       "DA6",
+       "IB1"
       ]
      },
      {
@@ -4057,7 +4361,8 @@
       "detail": "sentiment, classify, extract, images and PDFs",
       "modules": [
        "DA1",
-       "AI4"
+       "AI4",
+       "IB1"
       ]
      },
      {
@@ -4067,7 +4372,8 @@
        "DS1",
        "DS2",
        "DS3",
-       "DS4"
+       "DS4",
+       "IB2"
       ]
      },
      {
@@ -4075,7 +4381,8 @@
       "detail": "semantic search over calls and case notes",
       "modules": [
        "AI5",
-       "APP2"
+       "APP2",
+       "IB1"
       ]
      }
     ]
@@ -4093,7 +4400,8 @@
        "OPS2",
        "AI1",
        "AI2",
-       "AI3"
+       "AI3",
+       "IB3"
       ]
      },
      {
@@ -4101,7 +4409,8 @@
       "detail": "chat, dashboards, Deep Research, automations",
       "modules": [
        "OPS3",
-       "OPS4"
+       "OPS4",
+       "IB3"
       ]
      },
      {
@@ -4242,6 +4551,16 @@
     "GOV5",
     "GOV6",
     "AI3"
+   ]
+  },
+  "Quant Research": {
+   "blurb": "Investment banking research on real public data: score every Dow 30 earnings call's analyst sentiment with AI Functions, train and validate a momentum model walk-forward in the Model Registry, then put both behind a research agent and a dashboard the desk opens every morning.",
+   "modules": [
+    "C0",
+    "C1",
+    "IB1",
+    "IB2",
+    "IB3"
    ]
   }
  },
@@ -4668,6 +4987,33 @@
      "read": "2026-11-26"
     }
    ]
+  },
+  {
+   "id": "earnings-call-signals",
+   "title": "Turn earnings calls into trade ideas",
+   "business": "Investment Banking",
+   "question": "What are analysts really saying on every Dow 30 earnings call, does momentum agree, and can the desk ask both in plain English?",
+   "outcome": "Every call's analyst sentiment scored by AI with the reason, a momentum model validated quarter by quarter in the Model Registry, and an agent and dashboard that put predictions next to what analysts said.",
+   "roles": [
+    "Quant analyst",
+    "Quant data scientist",
+    "Portfolio manager"
+   ],
+   "steps": [
+    {
+     "code": "IB1",
+     "why": "Score the analysts' tone on this quarter's calls with AI_COMPLETE, find the themes, and make the reasons searchable and queryable in plain English."
+    },
+    {
+     "code": "IB2",
+     "why": "Train a momentum model walk-forward by quarter, register every version with its metrics, and predict the next 5 days."
+    },
+    {
+     "code": "IB3",
+     "why": "Give both to an agent the desk can question, and publish a morning dashboard to CoWork."
+    }
+   ],
+   "addedOn": "2026-12-10"
   }
  ],
  "checks": {
@@ -4781,6 +5127,67 @@
     "label": "RB_FRAUD_ANOMALY is registered and its alerts are written",
     "sql": "SELECT COUNT(*) >= 1000 AS OK, COUNT(*) || ' alerts in RB_FRAUD_ALERTS' AS DETAIL FROM BANKING_HOL.ML.RB_FRAUD_ALERTS",
     "hint": "Run register_and_score under heading 3."
+   }
+  ],
+  "IB1": [
+   {
+    "id": "ib1_sentiment_live",
+    "label": "This quarter's calls are scored in IB_ANALYST_SENTIMENT",
+    "sql": "SELECT COUNT_IF(SOURCE = 'live') >= 20 AS OK, COUNT_IF(SOURCE = 'live') || ' calls scored this quarter' AS DETAIL FROM BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT",
+    "hint": "Run the Score this quarter's calls prompt, so Cortex Code creates BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT with SOURCE 'live'."
+   },
+   {
+    "id": "ib1_sentiment_history",
+    "label": "The earlier quarters are added",
+    "sql": "SELECT COUNT_IF(SOURCE = 'history') >= 200 AS OK, COUNT_IF(SOURCE = 'history') || ' earlier calls' AS DETAIL FROM BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT",
+    "hint": "Run the Add the earlier quarters prompt (rows from MARKETS.SENTIMENT_HISTORY with SOURCE 'history')."
+   },
+   {
+    "id": "ib1_search",
+    "label": "Cortex Search service IB_SENTIMENT_SEARCH exists",
+    "sql": "SHOW CORTEX SEARCH SERVICES LIKE 'IB_SENTIMENT_SEARCH' IN SCHEMA BANKING_HOL.ANALYTICS ->> SELECT COUNT(*) > 0 AS OK, IFF(COUNT(*) > 0, 'IB_SENTIMENT_SEARCH found', 'IB_SENTIMENT_SEARCH not found') AS DETAIL FROM $1 WHERE \"name\" = 'IB_SENTIMENT_SEARCH'",
+    "hint": "Run the Search what analysts said prompt. The service must be BANKING_HOL.ANALYTICS.IB_SENTIMENT_SEARCH."
+   },
+   {
+    "id": "ib1_semantic_view",
+    "label": "Semantic view SV_IB_SENTIMENT exists",
+    "sql": "SHOW SEMANTIC VIEWS LIKE 'SV_IB_SENTIMENT' IN SCHEMA BANKING_HOL.ANALYTICS ->> SELECT COUNT(*) > 0 AS OK, IFF(COUNT(*) > 0, 'SV_IB_SENTIMENT found', 'SV_IB_SENTIMENT not found') AS DETAIL FROM $1 WHERE \"name\" = 'SV_IB_SENTIMENT'",
+    "hint": "Run the Ask questions in plain English prompt. The view must be BANKING_HOL.ANALYTICS.SV_IB_SENTIMENT."
+   }
+  ],
+  "IB2": [
+   {
+    "id": "ib2_features_seen",
+    "label": "You explored the momentum features in MARKETS.FSI_DATA",
+    "sql": "SELECT COUNT(*) > 0 AS OK, COUNT(*) || ' of your recent queries read FSI_DATA' AS DETAIL\n            FROM TABLE(BANKING_HOL.INFORMATION_SCHEMA.QUERY_HISTORY_BY_USER(USER_NAME => ?, RESULT_LIMIT => 1000))\n            WHERE EXECUTION_STATUS = 'SUCCESS' AND START_TIME > DATEADD('day', -2, CURRENT_TIMESTAMP())\n              AND QUERY_TEXT ILIKE '%MARKETS.FSI_DATA%'",
+    "hint": "Run the features cell under heading 1 of ib2_momentum_model.",
+    "byUser": true
+   },
+   {
+    "id": "ib2_model_registered",
+    "label": "IB_MOMENTUM_MODEL is in the Model Registry",
+    "sql": "SHOW MODELS LIKE 'IB_MOMENTUM_MODEL' IN SCHEMA BANKING_HOL.ML ->> SELECT COUNT(*) > 0 AS OK, COALESCE('default version ' || MAX(\"default_version_name\"), 'not registered') AS DETAIL FROM $1",
+    "hint": "Run the register cell under heading 3 (or CALL BANKING_HOL.MARKETS.IB_TRAIN_MOMENTUM with your ML schema)."
+   },
+   {
+    "id": "ib2_predictions",
+    "label": "Every Dow 30 stock has a prediction in IB_PREDICTIONS",
+    "sql": "SELECT COUNT(*) >= 25 AS OK, COUNT(*) || ' rows' AS DETAIL FROM BANKING_HOL.ML.IB_PREDICTIONS",
+    "hint": "Run the predict cell under heading 4."
+   }
+  ],
+  "IB3": [
+   {
+    "id": "ib3_tool",
+    "label": "Function IB_TOP_BOTTOM_PREDICTIONS exists",
+    "sql": "SELECT COUNT(*) > 0 AS OK, IFF(COUNT(*) > 0, 'IB_TOP_BOTTOM_PREDICTIONS found', 'not found') AS DETAIL\n            FROM BANKING_HOL.INFORMATION_SCHEMA.FUNCTIONS WHERE FUNCTION_SCHEMA = 'AGENTS' AND FUNCTION_NAME = 'IB_TOP_BOTTOM_PREDICTIONS'",
+    "hint": "Run the Turn the predictions into a tool prompt. The function must be BANKING_HOL.AGENTS.IB_TOP_BOTTOM_PREDICTIONS."
+   },
+   {
+    "id": "ib3_agent",
+    "label": "Agent QUANT_RESEARCH_AGENT exists",
+    "sql": "SHOW AGENTS LIKE 'QUANT_RESEARCH_AGENT' IN SCHEMA BANKING_HOL.AGENTS ->> SELECT COUNT(*) > 0 AS OK, IFF(COUNT(*) > 0, 'QUANT_RESEARCH_AGENT found', 'QUANT_RESEARCH_AGENT not found') AS DETAIL FROM $1 WHERE \"name\" = 'QUANT_RESEARCH_AGENT'",
+    "hint": "Run the Create the agent prompt and deploy it as BANKING_HOL.AGENTS.QUANT_RESEARCH_AGENT."
    }
   ],
   "AI4": [
@@ -5518,6 +5925,36 @@
     "label": "Shared PAYMENTS_OPS_COWORK agent exists",
     "sql": "SHOW AGENTS LIKE 'PAYMENTS_OPS_COWORK' IN SCHEMA SNOWFLAKE_INTELLIGENCE.AGENTS ->> SELECT COUNT(*) > 0 AS OK, IFF(COUNT(*) > 0, 'PAYMENTS_OPS_COWORK found', 'PAYMENTS_OPS_COWORK not found') AS DETAIL FROM $1 WHERE \"name\" = 'PAYMENTS_OPS_COWORK'",
     "hint": "Built by setup/09_cowork_pack.sql at provisioning. Ask the facilitator to run it."
+   }
+  ],
+  "IB1": [
+   {
+    "id": "pre_markets",
+    "label": "Markets data ready (BANKING_HOL.MARKETS, from Snowflake Public Data)",
+    "sql": "SELECT COUNT(*) >= 20 AS OK, COUNT(*) || ' rows' AS DETAIL FROM BANKING_HOL.MARKETS.LIVE_QUARTER_CALLS",
+    "hint": "Built at provisioning by setup/23_ib_seed.sql from Snowflake Public Data (Free). Ask your facilitator to run LOAD_LAB_DATA."
+   }
+  ],
+  "IB2": [
+   {
+    "id": "pre_markets",
+    "label": "Markets data ready (BANKING_HOL.MARKETS, from Snowflake Public Data)",
+    "sql": "SELECT COUNT(*) >= 20 AS OK, COUNT(*) || ' rows' AS DETAIL FROM BANKING_HOL.MARKETS.LIVE_QUARTER_CALLS",
+    "hint": "Built at provisioning by setup/23_ib_seed.sql from Snowflake Public Data (Free). Ask your facilitator to run LOAD_LAB_DATA."
+   }
+  ],
+  "IB3": [
+   {
+    "id": "pre_markets",
+    "label": "Markets data ready (BANKING_HOL.MARKETS, from Snowflake Public Data)",
+    "sql": "SELECT COUNT(*) >= 20 AS OK, COUNT(*) || ' rows' AS DETAIL FROM BANKING_HOL.MARKETS.LIVE_QUARTER_CALLS",
+    "hint": "Built at provisioning by setup/23_ib_seed.sql from Snowflake Public Data (Free). Ask your facilitator to run LOAD_LAB_DATA."
+   },
+   {
+    "id": "pre_ib_foundation",
+    "label": "IB1's sentiment and IB2's predictions exist",
+    "sql": "SELECT COUNT(*) >= 25 AS OK, COUNT(*) || ' rows' AS DETAIL FROM BANKING_HOL.ML.IB_PREDICTIONS",
+    "hint": "Do IB1 and IB2, or press Fast-forward on this page: it builds the sentiment table, search service, semantic view and momentum model in about 3 minutes."
    }
   ],
   "AI1": [

@@ -190,7 +190,7 @@ def main():
                       ROOT / "core" / "C1_explore_iceberg.sql"),
                module("C2", "Data product tour",
                       c2_html(json.loads((ROOT / "core" / "architecture.json").read_text())), None)]
-    order = ["de", "da", "ds", "ops", "ai", "app", "gov"]
+    order = ["de", "da", "ds", "ib", "ops", "ai", "app", "gov"]
     for d in sorted((ROOT / "vignettes").iterdir(), key=lambda p: (order.index(re.match(r"[a-z]+", p.name).group()), p.name)):
         readme = (d / "README.md").read_text()
         code, title = re.match(r"# (\w+): (.*)", readme).groups()

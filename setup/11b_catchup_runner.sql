@@ -90,7 +90,7 @@ DECLARE
     src      VARCHAR DEFAULT '@BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/';
 BEGIN
     -- a fixed list: the name is never used to build a path unless it is one of these
-    IF (NAME NOT IN ('core_analytics', 'client_360', 'ds1_model', 'ds4_predictions', 'gov4_tags', 'app_foundation')) THEN
+    IF (NAME NOT IN ('core_analytics', 'client_360', 'ds1_model', 'ds4_predictions', 'gov4_tags', 'app_foundation', 'ib_foundation')) THEN
         RETURN 'Unknown catch-up ' || COALESCE(NAME, 'NULL');
     END IF;
     BEGIN

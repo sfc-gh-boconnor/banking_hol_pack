@@ -421,5 +421,32 @@
         "read": "2026-11-26"
       }
     ]
+  },
+  {
+    "id": "earnings-call-signals",
+    "title": "Turn earnings calls into trade ideas",
+    "business": "Investment Banking",
+    "question": "What are analysts really saying on every Dow 30 earnings call, does momentum agree, and can the desk ask both in plain English?",
+    "outcome": "Every call's analyst sentiment scored by AI with the reason, a momentum model validated quarter by quarter in the Model Registry, and an agent and dashboard that put predictions next to what analysts said.",
+    "roles": [
+      "Quant analyst",
+      "Quant data scientist",
+      "Portfolio manager"
+    ],
+    "steps": [
+      {
+        "code": "IB1",
+        "why": "Score the analysts' tone on this quarter's calls with AI_COMPLETE, find the themes, and make the reasons searchable and queryable in plain English."
+      },
+      {
+        "code": "IB2",
+        "why": "Train a momentum model walk-forward by quarter, register every version with its metrics, and predict the next 5 days."
+      },
+      {
+        "code": "IB3",
+        "why": "Give both to an agent the desk can question, and publish a morning dashboard to CoWork."
+      }
+    ],
+    "addedOn": "2026-12-10"
   }
 ]

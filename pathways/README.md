@@ -14,7 +14,7 @@ Every attendee does the **shared core**, then follows one pathway. Vignettes are
 | 3:20 | Cross-persona finale (25 min) | Everyone asks **Corporate Payments 360** about what they built (see below) |
 | 3:45 | Wrap-up (15 min) | What to adopt first, what's next, feedback |
 
-## The five pathways
+## The pathways
 
 ### Data Engineer
 | Block | Vignette | Time |
@@ -60,6 +60,15 @@ Every attendee does the **shared core**, then follows one pathway. Vignettes are
 | B | [GOV6 Agree what the bank means with Business Ontology](../vignettes/gov6_business_ontology/) (needs DA2, or Fast-forward; optional, preview) | 50 |
 | B | [AI3](../vignettes/ai3_knowledge_extension/) discussion: why a knowledge extension is acceptable where Cortex Search is not | 15 |
 
+### Quant Research (Investment Banking)
+Real public data: Dow 30 prices and earnings calls from Snowflake Public Data (Free) on the Marketplace, installed at provisioning into `BANKING_HOL.MARKETS`. Based on the Snowflake quickstart [Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/).
+
+| Block | Vignette | Time |
+|---|---|---|
+| A | [IB1 Analyst sentiment from earnings calls with AI Functions](../vignettes/ib1_earnings_call_sentiment/): score this quarter's calls, themes, Cortex Search and a semantic view | 45 |
+| B | [IB2 Momentum model with walk-forward validation](../vignettes/ib2_momentum_model/): a notebook, the Model Registry and a backtest | 45 |
+| B | [IB3 Quant research agent and dashboard](../vignettes/ib3_quant_research_agent/) (needs IB1 and IB2, or Fast-forward: `setup/catchup/ib_foundation.sql`) | 45 |
+
 ## Catch-up order (any vignette, any time)
 
 ```
@@ -67,6 +76,7 @@ setup/catchup/core_analytics.sql          -- staging, marts, FEEDBACK_ENRICHED (
 setup/catchup/client_360.sql              -- skipped DA2? SV_CLIENT_360 (needed by OPS1, AI1, AI2, AI3);
                                           --   builds any missing staging views and FEEDBACK_ENRICHED first
 vignettes/ops1_payments_360_agent/ops1.sql    -- CORPORATE_PAYMENTS_360 agent (needed by AI2)
+setup/catchup/ib_foundation.sql           -- skipped IB1 or IB2? sentiment, search, semantic view and the momentum model (needed by IB3)
 ```
 
 ## Cross-persona finale (25 min)

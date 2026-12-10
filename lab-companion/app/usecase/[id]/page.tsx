@@ -92,6 +92,7 @@ export default async function UseCasePage({ params }: { params: Promise<{ id: st
         </div>
 
         <div className="space-y-4">
+          {u.demo && (
           <Card>
             <CardHeader><CardTitle className="flex items-center gap-2"><Presentation className="size-4" /> See it finished</CardTitle></CardHeader>
             <CardContent className="space-y-3 text-sm">
@@ -99,6 +100,7 @@ export default async function UseCasePage({ params }: { params: Promise<{ id: st
               <Button asChild className="w-full"><Link href={`/demo?tour=${u.demo.tour}&stop=${u.demo.stop}`}>Open the demo <ArrowRight className="size-4" /></Link></Button>
             </CardContent>
           </Card>
+          )}
           <Card>
             <CardHeader><CardTitle>Other use cases</CardTitle></CardHeader>
             <CardContent className="space-y-2 text-sm">

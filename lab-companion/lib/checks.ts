@@ -161,6 +161,71 @@ export const CHECKS: Record<string, Check[]> = {
       hint: "Run register_and_score under heading 3.",
     },
   ],
+  IB1: [
+    {
+      id: "ib1_sentiment_live",
+      label: "This quarter's calls are scored in IB_ANALYST_SENTIMENT",
+      sql: `SELECT COUNT_IF(SOURCE = 'live') >= 20 AS OK, COUNT_IF(SOURCE = 'live') || ' calls scored this quarter' AS DETAIL FROM BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT`,
+      hint: "Run the Score this quarter's calls prompt, so Cortex Code creates BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT with SOURCE 'live'.",
+    },
+    {
+      id: "ib1_sentiment_history",
+      label: "The earlier quarters are added",
+      sql: `SELECT COUNT_IF(SOURCE = 'history') >= 200 AS OK, COUNT_IF(SOURCE = 'history') || ' earlier calls' AS DETAIL FROM BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT`,
+      hint: "Run the Add the earlier quarters prompt (rows from MARKETS.SENTIMENT_HISTORY with SOURCE 'history').",
+    },
+    {
+      id: "ib1_search",
+      label: "Cortex Search service IB_SENTIMENT_SEARCH exists",
+      sql: showExact("CORTEX SEARCH SERVICES", "BANKING_HOL.ANALYTICS", "IB_SENTIMENT_SEARCH"),
+      hint: "Run the Search what analysts said prompt. The service must be BANKING_HOL.ANALYTICS.IB_SENTIMENT_SEARCH.",
+    },
+    {
+      id: "ib1_semantic_view",
+      label: "Semantic view SV_IB_SENTIMENT exists",
+      sql: showExact("SEMANTIC VIEWS", "BANKING_HOL.ANALYTICS", "SV_IB_SENTIMENT"),
+      hint: "Run the Ask questions in plain English prompt. The view must be BANKING_HOL.ANALYTICS.SV_IB_SENTIMENT.",
+    },
+  ],
+  IB2: [
+    {
+      id: "ib2_features_seen",
+      label: "You explored the momentum features in MARKETS.FSI_DATA",
+      sql: `SELECT COUNT(*) > 0 AS OK, COUNT(*) || ' of your recent queries read FSI_DATA' AS DETAIL
+            FROM TABLE(BANKING_HOL.INFORMATION_SCHEMA.QUERY_HISTORY_BY_USER(USER_NAME => ?, RESULT_LIMIT => 1000))
+            WHERE EXECUTION_STATUS = 'SUCCESS' AND START_TIME > DATEADD('day', -2, CURRENT_TIMESTAMP())
+              AND QUERY_TEXT ILIKE '%MARKETS.FSI_DATA%'`,
+      hint: "Run the features cell under heading 1 of ib2_momentum_model.",
+      byUser: true,
+    },
+    {
+      id: "ib2_model_registered",
+      label: "IB_MOMENTUM_MODEL is in the Model Registry",
+      sql: `SHOW MODELS LIKE 'IB_MOMENTUM_MODEL' IN SCHEMA BANKING_HOL.ML ->> SELECT COUNT(*) > 0 AS OK, COALESCE('default version ' || MAX("default_version_name"), 'not registered') AS DETAIL FROM $1`,
+      hint: "Run the register cell under heading 3 (or CALL BANKING_HOL.MARKETS.IB_TRAIN_MOMENTUM with your ML schema).",
+    },
+    {
+      id: "ib2_predictions",
+      label: "Every Dow 30 stock has a prediction in IB_PREDICTIONS",
+      sql: rows("BANKING_HOL.ML.IB_PREDICTIONS", 25),
+      hint: "Run the predict cell under heading 4.",
+    },
+  ],
+  IB3: [
+    {
+      id: "ib3_tool",
+      label: "Function IB_TOP_BOTTOM_PREDICTIONS exists",
+      sql: `SELECT COUNT(*) > 0 AS OK, IFF(COUNT(*) > 0, 'IB_TOP_BOTTOM_PREDICTIONS found', 'not found') AS DETAIL
+            FROM BANKING_HOL.INFORMATION_SCHEMA.FUNCTIONS WHERE FUNCTION_SCHEMA = 'AGENTS' AND FUNCTION_NAME = 'IB_TOP_BOTTOM_PREDICTIONS'`,
+      hint: "Run the Turn the predictions into a tool prompt. The function must be BANKING_HOL.AGENTS.IB_TOP_BOTTOM_PREDICTIONS.",
+    },
+    {
+      id: "ib3_agent",
+      label: "Agent QUANT_RESEARCH_AGENT exists",
+      sql: attendeeAgent("QUANT_RESEARCH_AGENT"),
+      hint: "Run the Create the agent prompt and deploy it as BANKING_HOL.AGENTS.QUANT_RESEARCH_AGENT.",
+    },
+  ],
   AI4: [
     {
       id: "ai4_call_insights",
@@ -855,6 +920,18 @@ const pre = {
     hint: `Finish DE1's mart and Build steps (keep the column names in the prompt). ${CATCHUP}`,
   },
   feedback: { id: "pre_feedback", label: "FEEDBACK_ENRICHED exists (sentiment and topics)", sql: views(["FEEDBACK_ENRICHED"]), hint: `Run setup/catchup/core_analytics.sql (or press Fast-forward on this module page). It builds FEEDBACK_ENRICHED; the lab builds it again in DA1.` },
+  markets: {
+    id: "pre_markets",
+    label: "Markets data ready (BANKING_HOL.MARKETS, from Snowflake Public Data)",
+    sql: rows("BANKING_HOL.MARKETS.LIVE_QUARTER_CALLS", 20),
+    hint: "Built at provisioning by setup/23_ib_seed.sql from Snowflake Public Data (Free). Ask your facilitator to run LOAD_LAB_DATA.",
+  },
+  ibFoundation: {
+    id: "pre_ib_foundation",
+    label: "IB1's sentiment and IB2's predictions exist",
+    sql: rows("BANKING_HOL.ML.IB_PREDICTIONS", 25),
+    hint: "Do IB1 and IB2, or press Fast-forward on this page: it builds the sentiment table, search service, semantic view and momentum model in about 3 minutes.",
+  },
   retailGeo: {
     id: "pre_retail_geo",
     label: "Retail branch network and travel times ready (BANKING_HOL.RETAIL)",
@@ -977,6 +1054,9 @@ export const PREREQS: Record<string, Check[]> = {
   OPS1: [pre.svClient360],
   OPS2: [pre.staging, pre.feedback],
   OPS3: [pre.coworkAgent],
+  IB1: [pre.markets],
+  IB2: [pre.markets],
+  IB3: [pre.markets, pre.ibFoundation],
   AI1: [pre.staging, pre.svClient360],
   AI2: [pre.svClient360, pre.agent360, pre.lookup, pre.cke],
   AI3: [pre.cke, pre.svClient360],

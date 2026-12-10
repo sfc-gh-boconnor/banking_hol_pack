@@ -95,7 +95,7 @@ export const REGULATIONS: Regulation[] = [
       "Model card and approval recorded next to the model before it goes live",
     ],
     demo: [{ tour: "retail", stop: "models", label: "Every model on the record" }, { tour: "retail", stop: "attrition", label: "Who's about to leave" }],
-    modules: ["DS1", "DS2", "DS3", "DE5"],
+    modules: ["DS1", "DS2", "DS3", "DE5", "IB2"],
   },
   {
     id: "cash-access", name: "Access to cash", regulator: "FCA (PS24/8), firms designated by HM Treasury",

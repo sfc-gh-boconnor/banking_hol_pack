@@ -91,12 +91,13 @@ export type UseCaseStep = { code: string; why: string }
 export type UseCase = {
   id: string
   title: string
-  business: "Retail" | "Corporate" | "Every business"
+  business: "Retail" | "Corporate" | "Investment Banking" | "Every business"
   question: string
   outcome: string
   roles: string[]
   steps: UseCaseStep[]
-  demo: { tour: "retail" | "corporate"; stop: string }
+  /** The finished result in the executive demo; none for a business the demo has no tour for */
+  demo?: { tour: "retail" | "corporate"; stop: string }
   /** ISO date the use case was added: recent ones show a New badge */
   addedOn: string
   /** Sourced reasons it matters now, from the hol-banking-usecases research */

@@ -118,6 +118,21 @@ export const DATA_PRODUCTS: DataProduct[] = [
     modules: ["GOV1", "GOV2", "GOV3"],
     alsoWorksFor: "PII controls, audit evidence, AI model access",
   },
+  {
+    id: "markets",
+    name: "Markets data",
+    business: "Investment Banking",
+    schema: "BANKING_HOL.MARKETS",
+    summary: "Dow 30 daily prices with momentum features, and every Dow 30 earnings call since 2024 with the analysts' questions pulled out, from Snowflake Public Data (Free) on the Marketplace. Real public data, read-only.",
+    tables: [
+      { name: "DOW30", grain: "one company", rows: 30 },
+      { name: "FSI_DATA", grain: "ticker x trading day", rows: 48416 },
+      { name: "EARNINGS_CALLS", grain: "one earnings call", rows: 287 },
+      { name: "SENTIMENT_HISTORY", grain: "one scored call before the live quarter", rows: 247 },
+    ],
+    modules: ["IB1", "IB2", "IB3"],
+    alsoWorksFor: "research signals, broker notes, ESG controversy screening, credit early warning",
+  },
 ]
 
 /** The few keys that join data products to each other. */

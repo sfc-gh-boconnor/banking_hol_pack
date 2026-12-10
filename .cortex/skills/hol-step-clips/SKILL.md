@@ -40,6 +40,20 @@ Steps that show something the attendee built earlier (an agent's chat, a model, 
 cd media && npm run login            # Snowsight; the window closes when it loads
 ```
 
+**Headless, nobody at the keyboard (a test account only):** a temporary recorder user with `HOL_PARTICIPANT` only, a password kept in the macOS keychain, its own authentication policy (password, Snowsight, no MFA enrolment) and a 1-day MFA bypass:
+
+```bash
+bash media/clip_recorder.sh create <ACCOUNT> <snow sql admin connection args>   # e.g. HOL_COCO_ADMIN with the event PEM
+cd media && node login_headless.mjs HOL_CLIP_RECORDER banking-hol-clip-<account lower case>
+# ... record ...
+bash media/clip_recorder.sh drop <ACCOUNT> <same args>      # always, when done
+```
+
+- **Never use an event's own attendee login:** changing its password breaks the one DataOps shows.
+- **First-run tips:** a new user sees a chain of them ("Workspaces basics", "Try the all-new Dashboards", "CoCo is here", "Publish when you're done", "Connect to get started!", "Turn off the clutter with focus mode"). `dismissTours` in `snowsight.mjs` closes them, and they stay closed for that user.
+- **`media/config.json` and `media/.auth/` are per clone and gitignored:** a new clone needs `config.json` copied from `config.example.json` (or another clone) and `npm install`.
+- **Stopping a run mid-recording** can lose the saved session: sign in again.
+
 Sign in again when a recording fails on a sign-in or "Session expired" page. **CoWork** (ai.snowflake.com) has its own sign-in that does not survive a browser restart: record CoWork clips with `--cowork` (Step 4), which asks the user to sign in once per run.
 
 ### 3. Write the script

@@ -86,5 +86,15 @@
       "GOV6",
       "AI3"
     ]
+  },
+  "Quant Research": {
+    "blurb": "Investment banking research on real public data: score every Dow 30 earnings call's analyst sentiment with AI Functions, train and validate a momentum model walk-forward in the Model Registry, then put both behind a research agent and a dashboard the desk opens every morning.",
+    "modules": [
+      "C0",
+      "C1",
+      "IB1",
+      "IB2",
+      "IB3"
+    ]
   }
 }

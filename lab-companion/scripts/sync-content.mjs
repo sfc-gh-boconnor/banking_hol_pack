@@ -18,8 +18,8 @@ const EXPLAINER_IDS = new Set(
   [...readFileSync(join(APP, "components/lab/explainers.tsx"), "utf8").matchAll(/^  "([\w-]+)": \w+,$/gm)].map((m) => m[1]),
 )
 
-const ORDER = ["de", "da", "ds", "ops", "ai", "app", "gov"]
-const PERSONA_OF = { de: "Data Engineer", da: "Data Analyst", ops: "Payments Ops", ai: "AI Builder", app: "App Builder", gov: "Governance", ds: "Data Scientist" }
+const ORDER = ["de", "da", "ds", "ib", "ops", "ai", "app", "gov"]
+const PERSONA_OF = { de: "Data Engineer", da: "Data Analyst", ops: "Payments Ops", ai: "AI Builder", app: "App Builder", gov: "Governance", ds: "Data Scientist", ib: "Investment Banking" }
 
 // "## Steps" holds one "### Title" block per step. Inside a block:
 //   Paste: <where the prompt goes, if not the Cortex Code sidebar>

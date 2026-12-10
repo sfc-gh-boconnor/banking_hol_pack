@@ -116,6 +116,10 @@ BEGIN
         ARRAY_CONSTRUCT('Copy fraud evidence files',      'ALL,RETAIL,TEXT,PROVISION', 'COPY FILES INTO @BANKING_HOL.RETAIL.FINCRIME_EVIDENCE FROM ' || repo || 'data/retail_text/evidence/'),
         ARRAY_CONSTRUCT('Text tables and ML schema',      'ALL,RETAIL,TEXT,PROVISION', 'EXECUTE IMMEDIATE FROM ' || repo || 'setup/10_retail_text_seed.sql'),
         ARRAY_CONSTRUCT('Cortex Search lab (AI5)',        'SEARCH',          'EXECUTE IMMEDIATE FROM ' || repo || 'setup/10b_search_lab.sql'),
+        -- Investment Banking (IB1-IB3): Snowflake Public Data, then the prescored sentiment history
+        ARRAY_CONSTRUCT('Markets data (IB1-IB3)',         'ALL,PROVISION',   'EXECUTE IMMEDIATE FROM ' || repo || 'setup/23_ib_seed.sql'),
+        ARRAY_CONSTRUCT('Copy analyst sentiment history', 'ALL,PROVISION',   'COPY FILES INTO @BANKING_HOL.MARKETS.IB_SEED FROM ' || repo || 'data/ib/'),
+        ARRAY_CONSTRUCT('Analyst sentiment history (IB1)', 'ALL,PROVISION',  'EXECUTE IMMEDIATE FROM ' || repo || 'setup/23b_ib_history.sql'),
         ARRAY_CONSTRUCT('Audit pack',                     'PROVISION',       'EXECUTE IMMEDIATE FROM ' || repo || 'setup/06_audit_pack.sql'),
         ARRAY_CONSTRUCT('CoWork pack',                    'PROVISION',       'EXECUTE IMMEDIATE FROM ' || repo || 'setup/09_cowork_pack.sql'),
         ARRAY_CONSTRUCT('dbt project',                    'PROVISION',       'EXECUTE IMMEDIATE FROM ' || repo || 'setup/13_lab_objects.sql'),

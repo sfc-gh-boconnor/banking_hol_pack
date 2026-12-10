@@ -45,5 +45,12 @@
     "modules": [
       "APP0"
     ]
+  },
+  "ib_foundation": {
+    "label": "Sentiment and momentum model",
+    "detail": "what IB1 and IB2 build: this quarter's earnings calls scored with AI plus the history, the search service and semantic view, and the momentum model with its predictions (about 3 minutes)",
+    "modules": [
+      "IB3"
+    ]
   }
 }

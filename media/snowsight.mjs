@@ -12,6 +12,33 @@ const closeIfVisible = async (locator) => {
   if (await locator.isVisible().catch(() => false)) await locator.click()
 }
 
+// First-run tips for a new user (a fresh recorder login). They come one after another, in the
+// page or the Workspace frame, a few seconds after a screen loads: "Workspaces basics" (a popover
+// whose X is the card's first button), then small cards headed NEW, New or Tip ("Try the all-new
+// Dashboards", "CoCo is here", "Publish when you're done", "Connect to get started!", "Turn off
+// the clutter with focus mode"), closed by their X (the first button) or Done, Ok, OK or Close. Snowsight remembers each dismissal per user, so this is a no-op
+// once they're gone. Setup only.
+const TIP_BUTTONS = /^(Done|Ok|OK|Close|Got it)$/
+export async function dismissTours(page) {
+  await pause(page, 3000)
+  for (let round = 0; round < 8; round++) {
+    let closed = false
+    for (const root of [page, workspaceFrame(page)]) {
+      const basics = root.locator(':text("Workspaces basics")').locator("xpath=ancestor::*[.//button][1]").getByRole("button").first()
+      const cards = root.locator('div:has(> :text-is("NEW")), div:has(> :text-is("New")), div:has(> :text-is("Tip")), div:has(> :text-is("Tips"))')
+      // the X is each card's first button; fall back to its Done/Ok/Close
+      for (const btn of [basics, cards.getByRole("button").first(), cards.getByRole("button", { name: TIP_BUTTONS }).first()]) {
+        if (await btn.isVisible().catch(() => false)) {
+          await btn.click().catch(() => {})
+          closed = true
+          await pause(page, 1200)
+        }
+      }
+    }
+    if (!closed) break
+  }
+}
+
 // Home/CoCo is a radio toggle at the top left, not a pair of buttons.
 export async function switchTo(page, mode /* "Home" | "CoCo" */) {
   const radio = page.getByRole("radio", { name: mode, exact: true })
@@ -41,6 +68,7 @@ export async function openWorkspace(page, name = "banking-hol-pack", { fresh = f
   // one-off notices that cover the file panel
   await closeIfVisible(ws.locator(":text('Go Beyond SQL with Notebooks')").locator("xpath=ancestor::*[.//button][1]").getByRole("button").first())
   await closeIfVisible(ws.locator(":text('legacy worksheets')").locator("xpath=ancestor::*[.//button][1]").getByRole("button").last())
+  await dismissTours(page)
   const target = fresh ? "My Workspace" : name
   if ((await picker.textContent()).trim() !== target) {
     await clickWithHighlight(picker)
@@ -54,14 +82,17 @@ export async function openWorkspace(page, name = "banking-hol-pack", { fresh = f
 // Close every open editor tab, so the clip doesn't show files from earlier recordings.
 // Each tab's "Close <file>" button only appears on hover. Setup only, before mark().
 export async function closeAllTabs(page) {
+  await dismissTours(page) // a tour card that opens late covers the tabs
   const ws = workspaceFrame(page)
   const tabs = ws.locator('[data-action-name="EditorTab"][id^="EditorPane"]')
   for (let i = 0; i < 30 && (await tabs.count()) > 0; i++) {
     const tab = tabs.first()
     await tab.hover()
     // agent and dashboard tabs re-render on hover, so force the click and retry on the next pass
-    await tab.locator("xpath=ancestor::*[@role='button'][1]").getByRole("button", { name: /^Close / })
-      .click({ force: true, timeout: 5000 }).catch(() => {})
+    // the close button sits in a role=button wrapper around the tab, or (newer Workspaces) in the tab itself
+    const close = tab.locator("xpath=ancestor::*[@role='button'][1]").getByRole("button", { name: /^Close / })
+      .or(tab.getByRole("button", { name: /^Close/ })).or(tab.locator('[aria-label^="Close"]')).first()
+    await close.click({ force: true, timeout: 5000 }).catch(() => {})
     await pause(page, 500)
   }
   if ((await tabs.count()) > 0) throw new Error("could not close all editor tabs")
