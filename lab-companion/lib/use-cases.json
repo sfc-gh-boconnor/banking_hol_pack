@@ -447,6 +447,10 @@
         "why": "Give both to an agent the desk can question, and publish a morning dashboard to CoWork."
       }
     ],
+    "demo": {
+      "tour": "ib",
+      "stop": "sentiment"
+    },
     "addedOn": "2026-12-10"
   }
 ]

@@ -1,10 +1,18 @@
 // Server-only: the executive demo (Lab Companion > Executive demo).
 // Every query reads BANKING_DEMO only, as the app's own role (owner's rights),
 // so the demo never touches lab objects or lands in an attendee's query history.
+// The shared reads are cached per app instance (lib/server-cache.ts): a room of 150 on one stop
+// makes one set of queries per instance every 30 s, not 150.
 import { querySnowflake } from "@/lib/snowflake"
+import { cached } from "@/lib/server-cache"
+import { askGate } from "@/lib/ask-guard"
 
 const I = "BANKING_DEMO.INSIGHTS"
 const E = "BANKING_DEMO.EXEC"
+
+/** How long a stop's data is shared before it is read again: the live stop's breach chart moves, the rest don't. */
+export const STOP_TTL_MS: Record<string, number> = { "corporate-live": 10_000 }
+const DEFAULT_STOP_TTL_MS = 30_000
 
 /** Fixed SQL per tour stop. Keys are the only thing a request can choose. */
 export const STOP_QUERIES: Record<string, Record<string, string>> = {
@@ -146,13 +154,7 @@ export const STOP_QUERIES: Record<string, Record<string, string>> = {
     clientSla: `SELECT CLIENT_NAME, RM_NAME, PAYMENT_TYPE, COUNT(*) AS PAYMENTS, COUNT_IF(STATUS = 'FAILED' OR WITHIN_SLA = 0) AS OUTSIDE_SLA,
                        ROUND(SUM(IFF(STATUS = 'FAILED' OR WITHIN_SLA = 0, AMOUNT_GBP, 0))) AS OUTSIDE_SLA_VALUE_GBP
                 FROM ${I}.DEMO_V_CORPORATE_PAYMENTS GROUP BY 1, 2, 3 ORDER BY 1, OUTSIDE_SLA DESC`,
-    // the latest sent payment's journey: seen by the dynamic table, alert raised (12f), email in the RM's inbox
-    pipeline: `SELECT p.PAYMENT_ID, d.LATEST_PAYMENT >= p.PAYMENT_DATE AS IN_DYNAMIC_TABLE, o.ALERT_ID, m.MESSAGE_ID
-               FROM (SELECT PAYMENT_ID, PAYMENT_TYPE, PAYMENT_DATE FROM BANKING_DEMO.RAW_DATA.PAYMENTS WHERE PAYMENT_ID LIKE 'LIVE-%'
-                     QUALIFY ROW_NUMBER() OVER (ORDER BY PAYMENT_DATE DESC) = 1) p
-               LEFT JOIN ${I}.DEMO_DT_SLA_BREACHES d ON d.PAYMENT_TYPE = p.PAYMENT_TYPE
-               LEFT JOIN BANKING_DEMO.RAW_DATA.OPERATIONAL_ALERTS o ON o.PAYMENT_ID = p.PAYMENT_ID
-               LEFT JOIN ${E}.DEMO_INBOX m ON m.PAYMENT_ID = p.PAYMENT_ID AND m.SOURCE = 'SNOWFLAKE_ALERT'`,
+    // the sent payment's journey is livePipeline(pid), below: one payment for the room
   },
   // "corporate-ai-audit" isn't here: viewers can't read SNOWFLAKE.ACCOUNT_USAGE, so stopData calls the
   // owner's-rights procedure BANKING_DEMO.EXEC.DEMO_AI_AUDIT, which returns the same keys (agent, byUser, gateway, agentTotals)
@@ -189,26 +191,93 @@ export const STOP_QUERIES: Record<string, Record<string, string>> = {
                FROM ${I}.DEMO_CLIENT_ACCOUNTS ORDER BY CURRENCY = 'GBP', ACCOUNT_ID LIMIT 10`,
     policy: `SELECT CURRENT_ROLE() AS VIEWING_ROLE`,
   },
+  // ---------- Investment banking (12h): real Dow 30 data, the demo's own model ----------
+  "ib-sentiment": {
+    byCompany: `SELECT TICKER, COMPANY_NAME, FISCAL_PERIOD, TO_VARCHAR(EVENT_TIMESTAMP, 'DD Mon YYYY') AS CALL_DATE, SENTIMENT_SCORE,
+                       SENTIMENT_CHANGE, ANALYST_COUNT, SENTIMENT_REASON
+                FROM ${I}.DEMO_IB_SENTIMENT ORDER BY SENTIMENT_SCORE DESC, TICKER`,
+    kpis: `SELECT (SELECT COUNT(*) FROM ${I}.DEMO_IB_SENTIMENT) AS COMPANIES, ROUND(AVG(SENTIMENT_SCORE), 1) AS AVG_SCORE, COUNT(*) AS CALLS,
+                  SUM(ANALYST_COUNT) AS ANALYST_QUESTIONS, ANY_VALUE(SCORED_WITH) AS MODEL
+           FROM BANKING_DEMO.MARKETS.SENTIMENT_HISTORY`,
+  },
+  "ib-signal": {
+    points: `SELECT TICKER, COMPANY_NAME, TO_VARCHAR(EVENT_TIMESTAMP, 'Mon YYYY') AS CALL_MONTH, SENTIMENT_SCORE, ROUND(100 * EXCESS_RETURN_63D, 2) AS EXCESS_PCT
+             FROM ${I}.DEMO_IB_SENTIMENT_RETURNS`,
+    buckets: `SELECT SENTIMENT_BAND, COUNT(*) AS CALLS, ROUND(100 * AVG(EXCESS_RETURN_63D), 2) AS AVG_EXCESS_PCT,
+                     ROUND(100 * AVG(IFF(EXCESS_RETURN_63D > 0, 1, 0)), 0) AS BEAT_DOW_PCT
+              FROM ${I}.DEMO_IB_SENTIMENT_RETURNS GROUP BY 1 ORDER BY MIN(SENTIMENT_SCORE)`,
+  },
+  "ib-model": {
+    backtest: `SELECT TEST_QUARTER, MODEL_VERSION, ROUND(RANK_IC, 3) AS RANK_IC, ROUND(10000 * LONG_SHORT_5D, 0) AS LONG_SHORT_BP, TEST_ROWS
+               FROM BANKING_DEMO.ML.IB_BACKTEST ORDER BY TEST_QUARTER`,
+    versions: `SELECT MODEL_VERSION, VERSION_COMMENT, IS_DEFAULT, REGISTERED_ON, TEST_QUARTER FROM ${I}.DEMO_IB_MODEL_VERSIONS ORDER BY MODEL_VERSION`,
+    kpis: `SELECT ROUND(AVG(RANK_IC), 3) AS AVG_IC, COUNT_IF(LONG_SHORT_5D > 0) AS QUARTERS_POSITIVE, COUNT(*) AS QUARTERS,
+                  ROUND(10000 * AVG(LONG_SHORT_5D), 0) AS AVG_LONG_SHORT_BP
+           FROM BANKING_DEMO.ML.IB_BACKTEST`,
+  },
+  "ib-picks": {
+    top: `SELECT TICKER, COMPANY_NAME, ROUND(100 * PREDICTED_RETURN_5D, 2) AS PREDICTED_PCT, PREDICTED_RANK, LATEST_SENTIMENT, SENTIMENT_CHANGE,
+                 SENTIMENT_PERIOD, AS_OF_DATE::VARCHAR AS AS_OF_DATE, MODEL_VERSION
+          FROM ${I}.DEMO_IB_PICKS WHERE PICK = 'TOP 5' ORDER BY PREDICTED_RANK`,
+    bottom: `SELECT TICKER, COMPANY_NAME, ROUND(100 * PREDICTED_RETURN_5D, 2) AS PREDICTED_PCT, PREDICTED_RANK, LATEST_SENTIMENT, SENTIMENT_CHANGE,
+                    SENTIMENT_PERIOD, AS_OF_DATE::VARCHAR AS AS_OF_DATE, MODEL_VERSION
+             FROM ${I}.DEMO_IB_PICKS WHERE PICK = 'BOTTOM 5' ORDER BY PREDICTED_RANK`,
+  },
 }
 
 export async function stopData(stop: string): Promise<Record<string, Record<string, unknown>[]> | null> {
+  if (stop !== "corporate-ai-audit" && !STOP_QUERIES[stop]) return null
+  return cached(`stop:${stop}`, STOP_TTL_MS[stop] ?? DEFAULT_STOP_TTL_MS, () => loadStop(stop))
+}
+
+async function loadStop(stop: string): Promise<Record<string, Record<string, unknown>[]>> {
   if (stop === "corporate-ai-audit") {
     const rows = await querySnowflake(`CALL ${E}.DEMO_AI_AUDIT()`)
     const v = Object.values(rows[0] ?? {})[0]
     return (typeof v === "string" ? JSON.parse(v) : v) as Record<string, Record<string, unknown>[]>
   }
-  const queries = STOP_QUERIES[stop]
-  if (!queries) return null
-  const entries = await Promise.all(Object.entries(queries).map(async ([k, sql]) => [k, await querySnowflake(sql)] as const))
+  const entries = await Promise.all(Object.entries(STOP_QUERIES[stop]).map(async ([k, sql]) => [k, await querySnowflake(sql)] as const))
   return Object.fromEntries(entries)
 }
 
-/** The demo mailbox (12f): the message list, newest first, without bodies. */
+/** A live payment id as DEMO_SEND_LATE_PAYMENT makes them (12f). Anything else is refused before it reaches SQL. */
+export const LIVE_PID = /^LIVE-[A-Z0-9-]+$/
+
+/** "Send the payment": the room's one payment, new or joined (12f). ageMs is how long ago it was sent. */
+export async function sendLivePayment(): Promise<{ paymentId: string; joined: boolean; ageMs: number }> {
+  const [row] = await querySnowflake(`CALL ${E}.DEMO_SEND_LIVE_PAYMENT()`)
+  const v = Object.values(row ?? {})[0]
+  const r = (typeof v === "string" ? JSON.parse(v) : v) as { paymentId?: unknown; joined?: unknown; ageMs?: unknown } | null
+  const paymentId = String(r?.paymentId ?? "")
+  if (!LIVE_PID.test(paymentId)) throw new Error("No payment id came back")
+  return { paymentId, joined: r?.joined === true, ageMs: Math.max(0, Number(r?.ageMs) || 0) }
+}
+
+/** One sent payment's journey: seen by the dynamic table, alert raised (12f), email in the RM's inbox.
+ *  Everyone on the stop follows the same payment, so it is shared for 3 s. */
+export async function livePipeline(pid: string) {
+  if (!LIVE_PID.test(pid)) throw new Error("Not a live payment id")
+  return cached(`pipeline:${pid}`, 3_000, async () => {
+    const [row] = await querySnowflake(
+      `SELECT p.PAYMENT_ID, d.LATEST_PAYMENT >= p.PAYMENT_DATE AS IN_DYNAMIC_TABLE, o.ALERT_ID, m.MESSAGE_ID
+       FROM BANKING_DEMO.RAW_DATA.PAYMENTS p
+       LEFT JOIN ${I}.DEMO_DT_SLA_BREACHES d ON d.PAYMENT_TYPE = p.PAYMENT_TYPE
+       LEFT JOIN BANKING_DEMO.RAW_DATA.OPERATIONAL_ALERTS o ON o.PAYMENT_ID = p.PAYMENT_ID
+       LEFT JOIN ${E}.DEMO_INBOX m ON m.PAYMENT_ID = p.PAYMENT_ID AND m.SOURCE = 'SNOWFLAKE_ALERT'
+       WHERE p.PAYMENT_ID = ?
+       LIMIT 1`,
+      { binds: [pid] },
+    )
+    return row ?? null
+  })
+}
+
+/** The demo mailbox (12f): the message list, newest first, without bodies. Shared for 10 s. */
 export async function inboxList() {
-  return querySnowflake(
+  return cached("inbox", 10_000, () => querySnowflake(
     `SELECT MESSAGE_ID, TO_VARCHAR(SENT_AT, 'YYYY-MM-DD"T"HH24:MI:SS.FF3TZH:TZM') AS SENT_AT, FROM_NAME, FROM_ADDR, TO_NAME, TO_ADDR, SUBJECT, PREVIEW, SEVERITY, SOURCE
      FROM ${E}.DEMO_INBOX WHERE FOLDER = 'INBOX' ORDER BY SENT_AT DESC LIMIT 50`,
-  )
+  ))
 }
 
 /** One demo email's HTML body. */
@@ -224,6 +293,12 @@ export async function inboxMessage(id: string) {
  * a slider position always gives the same answer. Inputs are validated by the caller and bound, never spliced in.
  */
 export async function whatIf(speedup: number, limits: Record<string, number>, fixFailures = 0) {
+  // the same slider position is the same answer: shared for 60 s (inputs are already validated and rounded)
+  const key = `whatif:${speedup}:${fixFailures}:${JSON.stringify(Object.entries(limits).sort())}`
+  return cached(key, 60_000, () => runWhatIf(speedup, limits, fixFailures))
+}
+
+async function runWhatIf(speedup: number, limits: Record<string, number>, fixFailures: number) {
   const binds = [JSON.stringify(limits), Math.round(fixFailures * 100), speedup]
   const base = `WITH lim AS (
       SELECT PAYMENT_TYPE, SLA_NAME, MAX_PROCESSING_TIME_MS AS TODAY_MS,
@@ -265,10 +340,13 @@ export async function dataRequest(customerId: string) {
   return (typeof v === "string" ? JSON.parse(v) : v) as Record<string, unknown>
 }
 
-/** Is Cortex Search enabled for the demo (step 12e ran)? */
+/** Is Cortex Search enabled for the demo (step 12e ran)? Yes is kept for the life of the instance; no is checked again after 5 minutes. */
+let searchOn = false
 export async function searchEnabled(): Promise<boolean> {
-  const rows = await querySnowflake(`SHOW CORTEX SEARCH SERVICES LIKE 'DEMO_NAME_SEARCH' IN SCHEMA ${E}`)
-  return rows.length > 0
+  if (searchOn) return true
+  searchOn = await cached("searchEnabled", 300_000, async () =>
+    (await querySnowflake(`SHOW CORTEX SEARCH SERVICES LIKE 'DEMO_NAME_SEARCH' IN SCHEMA ${E}`)).length > 0)
+  return searchOn
 }
 
 /** "Is this our customer?": candidates for a typed name, then the same evidence score as the lab. */
@@ -314,6 +392,21 @@ export async function caseSearch(query: string) {
 
 export type AssistantAnswer = { text: string; tools: string[]; sql: string[]; table?: { columns: string[]; rows: unknown[][] } }
 
+/** The first markdown table in an answer, as columns and rows, and the text without it. */
+export function splitMarkdownTable(text: string): { text: string; table?: AssistantAnswer["table"] } {
+  const lines = text.split("\n")
+  const isRow = (l: string) => /^\s*\|.*\|\s*$/.test(l)
+  const start = lines.findIndex((l, i) => isRow(l) && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1] ?? "") && (lines[i + 1] ?? "").includes("-"))
+  if (start < 0) return { text }
+  let end = start + 2
+  while (end < lines.length && isRow(lines[end])) end++
+  const cells = (l: string) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim().replace(/\*\*/g, ""))
+  const columns = cells(lines[start])
+  const rows = lines.slice(start + 2, end).map(cells).filter((r) => r.length === columns.length).slice(0, 10)
+  if (!rows.length) return { text }
+  return { text: [...lines.slice(0, start), ...lines.slice(end)].join("\n").trim(), table: { columns, rows } }
+}
+
 /** Ask DEMO_EXEC_ASSISTANT one question (non-streaming). */
 export async function askAssistant(question: string): Promise<AssistantAnswer> {
   const body = JSON.stringify({ messages: [{ role: "user", content: [{ type: "text", text: question }] }], stream: false })
@@ -326,5 +419,17 @@ export async function askAssistant(question: string): Promise<AssistantAnswer> {
     .map((c) => c.tool_result?.content?.[0]?.json?.sql).filter((s): s is string => typeof s === "string")
   const t = content.find((c) => c.type === "table")?.table?.result_set
   const table = t ? { columns: (t.resultSetMetaData?.rowType ?? []).map((c: any) => c.name), rows: (t.data ?? []).slice(0, 10) } : undefined
-  return { text: text || "No answer came back. Try rephrasing the question.", tools: [...new Set(tools as string[])], sql, table }
+  // the agent often writes its table as markdown instead: show that as a table (and chart) too
+  const md = table ? { text } : splitMarkdownTable(text)
+  return { text: md.text || text || "No answer came back. Try rephrasing the question.", tools: [...new Set(tools as string[])], sql, table: table ?? md.table }
+}
+
+/**
+ * The assistant for a room: at most 6 agent calls at once per instance (askGate: a caller waits up
+ * to 20 s, then BusyError). A suggested question is shared: the same one within 10 minutes is
+ * answered from the first answer, and many asking it at once make one call.
+ */
+export async function askForRoom(question: string, suggested: boolean): Promise<AssistantAnswer> {
+  const ask = () => askGate.run(() => askAssistant(question))
+  return suggested ? cached(`ask:${question.toLowerCase().replace(/\s+/g, " ")}`, 600_000, ask) : ask()
 }

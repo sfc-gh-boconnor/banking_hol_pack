@@ -3,6 +3,8 @@
 import { useState } from "react"
 import { useMutation } from "@tanstack/react-query"
 import { Loader2, Search, Send, Sparkles } from "lucide-react"
+import { Bar, BarChart, Cell, LabelList, ReferenceLine, ResponsiveContainer, XAxis, YAxis } from "recharts"
+import { CHART_COLORS } from "@/components/chart-utils"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -98,39 +100,85 @@ export function CaseSearch() {
 
 type Answer = { text: string; tools: string[]; sql: string[]; table?: { columns: string[]; rows: unknown[][] } }
 
+// numbers as the agent writes them: 1,234 · £2.1m · 0.3% · −1 (a minus sign, not a hyphen)
+const toNum = (v: unknown) => {
+  if (typeof v === "number") return v
+  const s = String(v ?? "").replace(/[£$,%\s]/g, "").replace(/\u2212/g, "-").replace(/(bp|bn|m|k)$/i, "")
+  return s === "" ? NaN : Number(s)
+}
+const isNum = (v: unknown) => v !== null && !Number.isNaN(toNum(v))
+
+/** The agent's result table, and a bar chart of it when it has a label column and a measure (not a rank or id). */
+function AnswerTable({ table }: { table: NonNullable<Answer["table"]> }) {
+  const { columns, rows } = table
+  const label = columns.findIndex((_, c) => rows.some((r) => !isNum(r[c])))
+  const value = columns.findIndex((name, c) => c !== label && !/rank|^#$|^id$|_id$|year/i.test(name) && rows.every((r) => isNum(r[c])))
+  const chart = label >= 0 && value >= 0 && rows.length >= 2
+    ? rows.map((r) => ({ LABEL: String(r[label]), VALUE: toNum(r[value]) })) : null
+  return (
+    <div className="space-y-2">
+      {chart && (
+        <p className="text-xs text-muted-foreground">{columns[value]} by {columns[label].toLowerCase()}</p>
+      )}
+      {chart && (
+        <div style={{ height: Math.max(120, chart.length * 28) }}>
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={chart} layout="vertical" margin={{ top: 4, right: 56, left: 4, bottom: 4 }}>
+              <XAxis type="number" hide />
+              <YAxis type="category" dataKey="LABEL" width={150} axisLine={false} tickLine={false} fontSize={12} interval={0} />
+              <ReferenceLine x={0} stroke="var(--muted-foreground)" />
+              <Bar dataKey="VALUE" name={columns[value]} isAnimationActive={false} radius={4}>
+                {chart.map((r) => <Cell key={r.LABEL} fill={r.VALUE >= 0 ? CHART_COLORS[0] : CHART_COLORS[3]} />)}
+                <LabelList dataKey="VALUE" position="right" formatter={(v: unknown) => Number(v).toLocaleString("en-GB", { maximumFractionDigits: 3 })} style={{ fontSize: 11, fill: "var(--foreground)" }} />
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+      <div className="max-h-56 overflow-auto">
+        <Table bordered>
+          <TableHeader><TableRow>{columns.map((c) => <TableHead key={c}>{c}</TableHead>)}</TableRow></TableHeader>
+          <TableBody>{rows.map((r, i) => <TableRow key={i}>{r.map((v, c) => <TableCell key={c} className="text-xs">{v == null ? "" : String(v)}</TableCell>)}</TableRow>)}</TableBody>
+        </Table>
+      </div>
+    </div>
+  )
+}
+
 /** Chat with DEMO_EXEC_ASSISTANT (semantic views and search). */
 export function AssistantChat({ suggestions }: { suggestions: string[] }) {
   const [q, setQ] = useState("")
   const [history, setHistory] = useState<{ q: string; a?: Answer; error?: string }[]>([])
   const m = useMutation({
-    mutationFn: (question: string) => post<Answer>("/api/demo/ask", { question }),
-    onMutate: (question) => setHistory((h) => [...h, { q: question }]),
+    mutationFn: ({ question, suggested }: { question: string; suggested: boolean }) => post<Answer>("/api/demo/ask", { question, suggested }),
+    onMutate: ({ question }) => setHistory((h) => [...h, { q: question }]),
     onSuccess: (a) => setHistory((h) => h.map((x, i) => (i === h.length - 1 ? { ...x, a } : x))),
     onError: (e) => setHistory((h) => h.map((x, i) => (i === h.length - 1 ? { ...x, error: e.message } : x))),
   })
-  const ask = (question: string) => { if (question.trim() && !m.isPending) { m.mutate(question.trim()); setQ("") } }
+  const ask = (question: string, suggested = false) => { if (question.trim() && !m.isPending) { m.mutate({ question: question.trim(), suggested }); setQ("") } }
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
         {suggestions.map((s) => (
-          <button key={s} onClick={() => ask(s)} disabled={m.isPending}
+          <button key={s} onClick={() => ask(s, true)} disabled={m.isPending}
             className="rounded-full border px-3 py-1 text-xs hover:bg-muted disabled:opacity-50">{s}</button>
         ))}
       </div>
       <div className="max-h-[420px] space-y-4 overflow-y-auto rounded-lg border p-4">
-        {history.length === 0 && <p className="text-sm text-muted-foreground">Ask about profit, branches, customers at risk, fraud cases or a customer's name. Answers come from three semantic views and two search services.</p>}
+        {history.length === 0 && <p className="text-sm text-muted-foreground">Ask about profit, branches, customers at risk, fraud cases, a customer's name or Dow 30 stocks. Answers come from four semantic views and two search services.</p>}
         {history.map((h, i) => (
           <div key={i} className="space-y-2">
             <p className="ml-auto w-fit max-w-[85%] rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground">{h.q}</p>
             {!h.a && !h.error && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Thinking: choosing a semantic view or search, running SQL…</p>}
-            {h.error && <p className="text-sm text-destructive">{h.error}</p>}
+            {h.error && <p className={cn("text-sm", h.error.startsWith("The assistant is answering a lot") ? "rounded-md bg-muted/60 p-2 text-muted-foreground" : "text-destructive")}>{h.error}</p>}
             {h.a && (
               <div className="space-y-2 rounded-lg bg-muted/40 p-3 text-sm">
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                   <Sparkles className="size-3.5" /> Used {h.a.tools.length ? h.a.tools.map((t) => <Badge key={t} variant="outline">{t}</Badge>) : "no tools"}
                 </div>
                 <div className="whitespace-pre-wrap">{h.a.text.replace(/\*\*/g, "").replace(/\n{3,}/g, "\n\n")}</div>
+                {h.a.table && h.a.table.rows.length > 0 && <AnswerTable table={h.a.table} />}
                 {h.a.sql.length > 0 && (
                   <details className="text-xs">
                     <summary className="cursor-pointer text-muted-foreground">Show the SQL it ran</summary>

@@ -7,7 +7,8 @@
 --   DEMO_SV_FINCRIME    fraud cases, SARs, mule accounts, alerts
 --   DEMO_NAME_MATCHES   outside records matched to customers (name similarity here;
 --                       12e replaces it with Cortex Search matching where allowed)
---   DEMO_EXEC_ASSISTANT agent over the three semantic views (12e adds search tools)
+--   DEMO_EXEC_ASSISTANT agent over the three semantic views and DEMO_SV_MARKETS (12h)
+--                       (12e adds search tools)
 -- Lives only in BANKING_DEMO: not in SNOWFLAKE_INTELLIGENCE, so it never shows
 -- in attendees' agent list or touches lab checks.
 -- =====================================================
@@ -202,7 +203,7 @@ ALTER TABLE BANKING_DEMO.INSIGHTS.DEMO_CLIENT_ACCOUNTS MODIFY
 
 -- ---------- The assistant ----------
 CREATE OR REPLACE AGENT BANKING_DEMO.EXEC.DEMO_EXEC_ASSISTANT
-  COMMENT = 'Executive demo assistant over retail, corporate and financial crime data. Demo only, not part of the lab.'
+  COMMENT = 'Executive demo assistant over retail, corporate, financial crime and markets data. Demo only, not part of the lab.'
   PROFILE = '{"display_name": "Bank Executive Assistant", "color": "blue"}'
   FROM SPECIFICATION
   $$
@@ -216,26 +217,33 @@ CREATE OR REPLACE AGENT BANKING_DEMO.EXEC.DEMO_EXEC_ASSISTANT
     response: >
       You are an assistant for senior leaders at a UK bank. Answer in two or three short sentences first, then a small
       table if it helps (10 rows or fewer). Use GBP with commas, percentages to 1 decimal place. Say which data you used.
-      If the data can't answer the question, say so instead of guessing. All data is synthetic demo data.
+      If the data can't answer the question, say so instead of guessing. Banking data is synthetic demo data; markets
+      data (Dow 30 prices and earnings calls) is real public data, and returns are fractions to show as percentages.
     orchestration: >
       Use RetailAnalyst for retail customers, profitability by city or branch, attrition risk and branch closures.
       Use CorporateAnalyst for corporate payments, volumes, SLA, clients, relationship managers and alerts.
       Use FincrimeAnalyst for fraud cases, losses, reimbursement decisions, mule accounts and SARs.
+      Use MarketsAnalyst for Dow 30 stocks, earnings call analyst sentiment, returns after calls, the momentum model's
+      backtest by quarter and its predicted winners and losers.
     sample_questions:
       - question: "Which cities make the most profit per customer?"
       - question: "Which branch closure would cut off the most profitable customers?"
       - question: "How many high-risk customers are on legacy savings rates?"
       - question: "Which mule accounts received money from the most victims?"
       - question: "What is our corporate payment success rate by scheme?"
+      - question: "Which Dow stocks have the most positive analyst sentiment this quarter?"
+      - question: "How did the momentum model's long-short return do by quarter?"
   tools:
     - tool_spec: {type: "cortex_analyst_text_to_sql", name: "RetailAnalyst", description: "Retail customers, monthly profit, revenue and cost to serve, attrition risk, cities and the branch network including closure impact."}
     - tool_spec: {type: "cortex_analyst_text_to_sql", name: "CorporateAnalyst", description: "Corporate payments by scheme, channel, region, client, sector and relationship manager, SLA and operational alerts."}
     - tool_spec: {type: "cortex_analyst_text_to_sql", name: "FincrimeAnalyst", description: "Fraud cases, losses and reimbursement decisions, mule accounts and Suspicious Activity Reports."}
+    - tool_spec: {type: "cortex_analyst_text_to_sql", name: "MarketsAnalyst", description: "Dow 30 earnings call analyst sentiment, stock returns after each call against the Dow, the momentum model's walk-forward backtest and its latest predicted returns and ranks."}
     - tool_spec: {type: "data_to_chart", name: "data_to_chart", description: "Charts from query results"}
   tool_resources:
     RetailAnalyst:    {semantic_view: "BANKING_DEMO.EXEC.DEMO_SV_RETAIL",    execution_environment: {type: "warehouse", warehouse: "BANKING_WH"}}
     CorporateAnalyst: {semantic_view: "BANKING_DEMO.EXEC.DEMO_SV_CORPORATE", execution_environment: {type: "warehouse", warehouse: "BANKING_WH"}}
     FincrimeAnalyst:  {semantic_view: "BANKING_DEMO.EXEC.DEMO_SV_FINCRIME",  execution_environment: {type: "warehouse", warehouse: "BANKING_WH"}}
+    MarketsAnalyst:   {semantic_view: "BANKING_DEMO.EXEC.DEMO_SV_MARKETS",   execution_environment: {type: "warehouse", warehouse: "BANKING_WH"}}
   $$;
 
 -- Attendees may read (never write) everything the demo built

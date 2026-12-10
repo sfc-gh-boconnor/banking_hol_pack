@@ -192,3 +192,5 @@ def run(session, ml_schema):
     return f"{MODEL}: versions {', '.join(b['MODEL_VERSION'] for b in backtest)}; default {last[0]}; {len(out)} predictions for {out['AS_OF_DATE'].max()}"
 $$;
 GRANT USAGE ON PROCEDURE BANKING_HOL.MARKETS.IB_TRAIN_MOMENTUM(VARCHAR) TO ROLE HOL_PARTICIPANT;
+-- the executive demo trains its own copy into BANKING_DEMO.ML (setup/12h_demo_markets.sql)
+GRANT USAGE ON PROCEDURE BANKING_HOL.MARKETS.IB_TRAIN_MOMENTUM(VARCHAR) TO ROLE HOL_ADMIN;

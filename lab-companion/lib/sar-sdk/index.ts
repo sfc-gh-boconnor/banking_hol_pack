@@ -225,7 +225,7 @@ async function runLongRunningOnConnection(
 
 const POOL_CONFIG = {
   min: 0, // Start with no connections (lazy init)
-  max: 10, // Scale up to 10 concurrent connections
+  max: 25, // Scale up to 25 concurrent connections per instance: a room of 150 on the executive demo
 }
 
 // Owner's rights: single pool, recreated when the service token rotates.

@@ -127,6 +127,8 @@ BEGIN
         ARRAY_CONSTRUCT('Demo: copy the lab data',        'DEMO,DEMO_PROVISION', 'EXECUTE IMMEDIATE FROM ' || repo || 'setup/12a_demo_data.sql'),
         ARRAY_CONSTRUCT('Demo: maps, branches, network',  'DEMO,DEMO_PROVISION', 'EXECUTE IMMEDIATE FROM ' || repo || 'setup/12b_demo_insights.sql'),
         ARRAY_CONSTRUCT('Demo: models and AI results',    'DEMO,DEMO_PROVISION', 'EXECUTE IMMEDIATE FROM ' || repo || 'setup/12c_demo_ai.sql'),
+        -- before 12d: the assistant's MarketsAnalyst tool names DEMO_SV_MARKETS
+        ARRAY_CONSTRUCT('Demo: investment banking, model', 'DEMO,DEMO_PROVISION', 'EXECUTE IMMEDIATE FROM ' || repo || 'setup/12h_demo_markets.sql'),
         ARRAY_CONSTRUCT('Demo: semantic views, assistant','DEMO,DEMO_PROVISION', 'EXECUTE IMMEDIATE FROM ' || repo || 'setup/12d_demo_semantic_agent.sql'),
         ARRAY_CONSTRUCT('Demo: live payment alert, inbox','DEMO,DEMO_PROVISION', 'EXECUTE IMMEDIATE FROM ' || repo || 'setup/12f_demo_live_alert.sql'),
         ARRAY_CONSTRUCT('Demo: regulation evidence',      'DEMO,DEMO_PROVISION', 'EXECUTE IMMEDIATE FROM ' || repo || 'setup/12g_demo_regulation.sql'),

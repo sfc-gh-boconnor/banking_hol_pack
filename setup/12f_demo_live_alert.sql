@@ -10,8 +10,11 @@
 --
 -- Nothing is emailed: there is no notification integration, every address is
 -- @bank-demo.example, and the "email" is a row only the Lab Companion reads.
+-- One payment for the whole room: a send within 5 minutes of another, before its email
+-- has arrived, joins that payment instead of adding one (DEMO_LIVE_SEND), so 150 people
+-- pressing the button make one payment, one AI call and one email.
 -- The alert runs only while a sent payment waits: the send procedure resumes it and
--- it suspends itself once everything pending is raised, so it costs nothing idle.
+-- it suspends itself once nothing is pending, so it costs nothing idle.
 -- Needs EXECUTE ALERT for HOL_ADMIN (granted in 11_lab_data_loader.sql).
 -- =====================================================
 USE ROLE HOL_ADMIN;
@@ -42,6 +45,17 @@ CROSS JOIN now_uk n
 WHERE p.PAYMENT_ID LIKE 'LIVE-%'
   -- still in flight (or failed) and past its limit: a completed payment can't miss the cut-off
   AND p.STATUS IN ('PENDING', 'FAILED') AND p.PROCESSING_TIME_MS > s.MAX_PROCESSING_TIME_MS
+  AND NOT EXISTS (SELECT 1 FROM BANKING_DEMO.RAW_DATA.OPERATIONAL_ALERTS o WHERE o.PAYMENT_ID = p.PAYMENT_ID);
+
+-- Sent in the last 15 minutes and not alerted yet (seen by the dynamic table or not): while any
+-- payment is here the alert keeps running, so one sent mid-run is never stranded.
+CREATE OR REPLACE VIEW BANKING_DEMO.INSIGHTS.DEMO_V_PAYMENTS_WAITING
+  COMMENT = 'Exec demo: LIVE- payments from the last 15 minutes with no operational alert yet'
+AS
+SELECT p.PAYMENT_ID, p.PAYMENT_DATE
+FROM BANKING_DEMO.RAW_DATA.PAYMENTS p
+WHERE p.PAYMENT_ID LIKE 'LIVE-%'
+  AND p.PAYMENT_DATE > DATEADD(minute, -15, CURRENT_TIMESTAMP()::TIMESTAMP_NTZ)
   AND NOT EXISTS (SELECT 1 FROM BANKING_DEMO.RAW_DATA.OPERATIONAL_ALERTS o WHERE o.PAYMENT_ID = p.PAYMENT_ID);
 
 -- ---------- The demo mailbox ----------
@@ -150,7 +164,9 @@ GRANT SELECT ON TABLE DEMO_IMPORTANT_SERVICES TO ROLE HOL_PARTICIPANT;
 
 -- ---------- Raise the alert: operational alert + RM briefing ----------
 -- Called by the alert. Reads the same view as the alert condition (so a run raises exactly
--- what it found), then suspends the alert: the next send resumes it.
+-- what it found), then suspends the alert only if no sent payment is still waiting for one:
+-- a payment sent while this runs is raised on the next run instead of being stranded.
+-- The AI call has a time limit: after 30 s in a run, or 150 tokens, the fixed words are used.
 CREATE OR REPLACE PROCEDURE DEMO_RAISE_PAYMENT_ALERT()
 RETURNS VARCHAR
 LANGUAGE SQL
@@ -161,6 +177,8 @@ $$
 DECLARE
   c CURSOR FOR SELECT * FROM BANKING_DEMO.INSIGHTS.DEMO_V_PAYMENTS_AT_RISK;
   n INTEGER DEFAULT 0;
+  waiting INTEGER DEFAULT 0;
+  t0 TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP();
   pid VARCHAR; client VARCHAR; sector VARCHAR; rm VARCHAR; scheme VARCHAR; sla VARCHAR; status VARCHAR; uk_time VARCHAR;
   amount NUMBER; took_ms NUMBER; limit_ms NUMBER; mins NUMBER;
   amount_txt VARCHAR; cutoff_txt VARCHAR; history VARCHAR; advice VARCHAR; body VARCHAR; subject VARCHAR; service VARCHAR; tolerance VARCHAR;
@@ -188,17 +206,21 @@ BEGIN
       FROM (SELECT PAYMENT_DAY, PAYMENT_TYPE, AMOUNT_GBP, STATUS FROM BANKING_DEMO.INSIGHTS.DEMO_V_CORPORATE_PAYMENTS
             WHERE CLIENT_NAME = :client AND PAYMENT_ID <> :pid ORDER BY PAYMENT_DAY DESC LIMIT 5);
 
-    -- a suggested call, written by AI; fixed words if AI isn't available
-    BEGIN
-      SELECT AI_COMPLETE('claude-sonnet-4-5',
-               'You are briefing a UK corporate relationship manager. In 2 short sentences, plain English, no greeting, no markdown, '
-               || 'suggest what to say when they call the client now. Facts: client ' || :client || ' (' || :sector || '); a GBP '
-               || :amount || ' CHAPS payment to its suppliers has been held in processing past the bank''s SLA; it is ' || :uk_time
-               || ' UK time and ' || IFF(:mins > 0, :mins || ' minutes remain before the 18:00 CHAPS cut-off', 'the 18:00 CHAPS cut-off has passed')
-               || '; operations are already investigating. Do not promise it will settle today.')
-        INTO :advice;
-    EXCEPTION WHEN OTHER THEN advice := NULL;
-    END;
+    -- a suggested call, written by AI; fixed words if AI isn't available or this run is taking too long
+    advice := NULL;
+    IF (DATEDIFF(second, t0, CURRENT_TIMESTAMP()) < 30) THEN
+      BEGIN
+        SELECT AI_COMPLETE('claude-sonnet-4-5',
+                 'You are briefing a UK corporate relationship manager. In 2 short sentences, plain English, no greeting, no markdown, '
+                 || 'suggest what to say when they call the client now. Facts: client ' || :client || ' (' || :sector || '); a GBP '
+                 || :amount || ' CHAPS payment to its suppliers has been held in processing past the bank''s SLA; it is ' || :uk_time
+                 || ' UK time and ' || IFF(:mins > 0, :mins || ' minutes remain before the 18:00 CHAPS cut-off', 'the 18:00 CHAPS cut-off has passed')
+                 || '; operations are already investigating. Do not promise it will settle today.',
+                 {'max_tokens': 150})
+          INTO :advice;
+      EXCEPTION WHEN OTHER THEN advice := NULL;
+      END;
+    END IF;
     advice := COALESCE(NULLIF(TRIM(advice), ''),
       'Call the client''s treasurer now: tell them we have spotted the delay, operations are on it, and you will confirm within 30 minutes whether it settles today. Offer to prioritise any other urgent payments.');
 
@@ -227,35 +249,64 @@ BEGIN
            'CRITICAL', :pid, 'SNOWFLAKE_ALERT';
     n := n + 1;
   END FOR;
-  ALTER ALERT BANKING_DEMO.EXEC.DEMO_ALERT_CHAPS_AT_RISK SUSPEND;
-  RETURN n || ' alert(s) raised';
+  -- anything sent in the last 15 minutes that has no alert yet: keep the alert running for it
+  SELECT COUNT(*) INTO :waiting FROM BANKING_DEMO.INSIGHTS.DEMO_V_PAYMENTS_WAITING;
+  IF (waiting = 0) THEN
+    ALTER ALERT BANKING_DEMO.EXEC.DEMO_ALERT_CHAPS_AT_RISK SUSPEND;
+  END IF;
+  RETURN n || ' alert(s) raised, ' || waiting || ' payment(s) still waiting';
 END;
 $$;
 
 -- ---------- The Snowflake Alert ----------
--- Created suspended; DEMO_SEND_LATE_PAYMENT resumes it and DEMO_RAISE_PAYMENT_ALERT suspends it.
+-- Created suspended; DEMO_SEND_LIVE_PAYMENT resumes it and DEMO_RAISE_PAYMENT_ALERT suspends it.
+-- It also fires when nothing is waiting, so the procedure can suspend it: it never runs on idle.
 CREATE OR REPLACE ALERT DEMO_ALERT_CHAPS_AT_RISK
   WAREHOUSE = BANKING_WH
   SCHEDULE = '1 MINUTE'
   COMMENT = 'Exec demo: a client payment breaching its SLA -> operational alert and RM email (demo inbox only)'
-  IF (EXISTS (SELECT PAYMENT_ID, CLIENT_NAME, RM_NAME, AMOUNT_GBP, MINUTES_TO_CUTOFF, EVENT_TIME
-              FROM BANKING_DEMO.INSIGHTS.DEMO_V_PAYMENTS_AT_RISK))
+  IF (EXISTS (SELECT PAYMENT_ID FROM BANKING_DEMO.INSIGHTS.DEMO_V_PAYMENTS_AT_RISK
+              UNION ALL
+              SELECT NULL WHERE NOT EXISTS (SELECT 1 FROM BANKING_DEMO.INSIGHTS.DEMO_V_PAYMENTS_WAITING)))
   THEN CALL BANKING_DEMO.EXEC.DEMO_RAISE_PAYMENT_ALERT();
 
--- ---------- "Send the payment" on the live stop ----------
+-- ---------- "Send the payment" on the live stop: one payment for the room ----------
 -- The app runs as the viewer, who can't write to the payments table, so this owner's-rights
 -- procedure adds one fixed row (no inputs): a £250,000 CHAPS from Liverpool Freight, still
 -- PENDING after 9 s against the 5 s SLA. LIVE- ids; a demo rebuild (12a) removes them.
-CREATE OR REPLACE PROCEDURE DEMO_SEND_LATE_PAYMENT()
-RETURNS VARCHAR
+-- DEMO_LIVE_SEND holds the payment in flight. A send within 5 minutes of it, before its email,
+-- joins it. Otherwise one conditional UPDATE claims the row: of senders racing, only one
+-- changes it and inserts the payment; the rest join that one.
+CREATE OR REPLACE TABLE DEMO_LIVE_SEND (SLOT INTEGER, PAYMENT_ID VARCHAR, SENT_AT TIMESTAMP_LTZ)
+  COMMENT = 'Exec demo: the one live payment in flight, shared by everyone on the live stop';
+INSERT INTO DEMO_LIVE_SEND VALUES (1, NULL, NULL);
+
+CREATE OR REPLACE PROCEDURE DEMO_SEND_LIVE_PAYMENT()
+RETURNS VARIANT
 LANGUAGE SQL
-COMMENT = 'Executive demo: add one stuck CHAPS payment for Liverpool Freight and wake the alert'
+COMMENT = 'Executive demo: add one stuck CHAPS payment for Liverpool Freight and wake the alert, or join the one sent in the last 5 minutes. Returns paymentId, joined and ageMs'
 EXECUTE AS OWNER
 AS
 $$
 DECLARE
   pid VARCHAR DEFAULT 'LIVE-' || UPPER(LEFT(REPLACE(UUID_STRING(), '-', ''), 10));
+  claimed INTEGER DEFAULT 0;
+  live_pid VARCHAR;
+  age_ms INTEGER;
+  emailed VARCHAR;
 BEGIN
+  -- the payment in flight, if its email has already arrived (then a send starts a new one)
+  SELECT MAX(s.PAYMENT_ID) INTO :emailed
+    FROM BANKING_DEMO.EXEC.DEMO_LIVE_SEND s
+    JOIN BANKING_DEMO.EXEC.DEMO_INBOX m ON m.PAYMENT_ID = s.PAYMENT_ID AND m.SOURCE = 'SNOWFLAKE_ALERT';
+  UPDATE BANKING_DEMO.EXEC.DEMO_LIVE_SEND SET PAYMENT_ID = :pid, SENT_AT = CURRENT_TIMESTAMP()
+   WHERE SLOT = 1 AND (SENT_AT IS NULL OR SENT_AT <= DATEADD(minute, -5, CURRENT_TIMESTAMP()) OR PAYMENT_ID = :emailed);
+  claimed := SQLROWCOUNT;
+  IF (claimed = 0) THEN
+    SELECT PAYMENT_ID, DATEDIFF(millisecond, SENT_AT, CURRENT_TIMESTAMP()) INTO :live_pid, :age_ms
+      FROM BANKING_DEMO.EXEC.DEMO_LIVE_SEND WHERE SLOT = 1;
+    RETURN OBJECT_CONSTRUCT('paymentId', live_pid, 'joined', TRUE, 'ageMs', age_ms);
+  END IF;
   INSERT INTO BANKING_DEMO.RAW_DATA.PAYMENTS
     (PAYMENT_ID, PAYMENT_DATE, ORIGINATOR_ACCOUNT_ID, BENEFICIARY_ACCOUNT_ID, PAYMENT_TYPE, CHANNEL, CURRENCY, AMOUNT, FX_RATE, STATUS, PROCESSING_TIME_MS, REGION, SETTLEMENT_DATE)
   SELECT :pid, CURRENT_TIMESTAMP()::TIMESTAMP_NTZ, p.ORIGINATOR_ACCOUNT_ID, p.BENEFICIARY_ACCOUNT_ID, 'CHAPS', 'File Upload', 'GBP', 250000, 1, 'PENDING', 9000, p.REGION, NULL
@@ -264,7 +315,24 @@ BEGIN
   WHERE v.CLIENT_NAME = 'Liverpool Freight' AND p.PAYMENT_TYPE = 'CHAPS' AND p.CURRENCY = 'GBP'
   ORDER BY p.PAYMENT_ID LIMIT 1;
   ALTER ALERT BANKING_DEMO.EXEC.DEMO_ALERT_CHAPS_AT_RISK RESUME;
-  RETURN pid;
+  RETURN OBJECT_CONSTRUCT('paymentId', pid, 'joined', FALSE, 'ageMs', 0);
+END;
+$$;
+GRANT USAGE ON PROCEDURE DEMO_SEND_LIVE_PAYMENT() TO ROLE HOL_PARTICIPANT;
+
+-- The procedure apps before the shared payment call: the same send, returning just the payment id
+CREATE OR REPLACE PROCEDURE DEMO_SEND_LATE_PAYMENT()
+RETURNS VARCHAR
+LANGUAGE SQL
+COMMENT = 'Executive demo: as DEMO_SEND_LIVE_PAYMENT, returning only the payment id (for older Lab Companion versions)'
+EXECUTE AS OWNER
+AS
+$$
+DECLARE
+  r VARIANT;
+BEGIN
+  CALL BANKING_DEMO.EXEC.DEMO_SEND_LIVE_PAYMENT() INTO :r;
+  RETURN r:paymentId::VARCHAR;
 END;
 $$;
 GRANT USAGE ON PROCEDURE DEMO_SEND_LATE_PAYMENT() TO ROLE HOL_PARTICIPANT;

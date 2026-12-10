@@ -4,8 +4,8 @@ import Link from "next/link"
 import { createContext, useContext, useEffect, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { geoCentroid } from "d3-geo"
-import { ArrowLeft, ArrowRight, Building2, Landmark, Lasso } from "lucide-react"
-import { Area, Bar, BarChart, CartesianGrid, ComposedChart, LabelList, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
+import { ArrowLeft, ArrowRight, Building2, ChartLine, Landmark, Lasso } from "lucide-react"
+import { Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, LabelList, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from "recharts"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -983,14 +983,27 @@ type LiveStep = (typeof LIVE_STEPS)[number]["key"]
 function LiveSla() {
   const sel = useSelection()
   const nav = useTourNav()
-  // a sent payment: its id, when each step was first seen (ms after sending), and CHAPS breaches before it
-  const [run, setRun] = useState<{ pid: string; sentAt: number; before: number; seen: Partial<Record<LiveStep, number>>; error?: string } | null>(null)
+  // the room's payment: its id, when it was sent (by whoever sent it), whether this screen joined it,
+  // and when each step was first seen (ms after sending)
+  const [run, setRun] = useState<{ pid: string; sentAt: number; joined: boolean; joinedAgeMs: number; seen: Partial<Record<LiveStep, number>>; error?: string } | null>(null)
   const [inboxOpen, setInboxOpen] = useState(false)
   const [, tick] = useState(0)
   const done = run?.seen.email != null
   const watching = run != null && !done && !run.error && Date.now() - run.sentAt < 240_000
-  const q = useStop("corporate-live", watching ? 5_000 : undefined)
-  const chaps = (d?: StopData) => Number(d?.breaches.find((r) => r.PAYMENT_TYPE === "CHAPS")?.BREACHES ?? 0)
+  // the stop's charts every 10 s (shared on the server); the payment's journey every 5 s (shared for 3 s)
+  const q = useStop("corporate-live", watching ? 10_000 : undefined)
+  const p = useQuery<{ pipeline: Record<string, unknown> | null }>({
+    queryKey: ["demo-live", run?.pid],
+    queryFn: async () => {
+      const r = await fetch(`/api/demo/live?pid=${encodeURIComponent(run!.pid)}`)
+      const j = await r.json()
+      if (!r.ok) throw new Error(j.error ?? "Failed")
+      return j
+    },
+    enabled: !!run?.pid,
+    refetchInterval: watching ? 5_000 : false,
+    refetchIntervalInBackground: true,  // keep following even when the browser thinks the tab is hidden
+  })
   // a clock for the elapsed counter
   useEffect(() => {
     if (!watching) return
@@ -999,27 +1012,29 @@ function LiveSla() {
   }, [watching])
   // note when each step first shows up for this payment
   useEffect(() => {
-    const p = q.data?.pipeline[0]
-    if (!run || !run.pid || !p || p.PAYMENT_ID !== run.pid) return
+    const row = p.data?.pipeline
+    if (!run || !run.pid || !row || row.PAYMENT_ID !== run.pid) return
     const now = Date.now() - run.sentAt
     const seen = { ...run.seen }
-    if (seen.table == null && p.IN_DYNAMIC_TABLE) seen.table = now
-    if (seen.alert == null && p.ALERT_ID) seen.alert = now
-    if (seen.email == null && p.MESSAGE_ID) seen.email = now
+    if (seen.table == null && row.IN_DYNAMIC_TABLE) seen.table = now
+    if (seen.alert == null && row.ALERT_ID) seen.alert = now
+    if (seen.email == null && row.MESSAGE_ID) seen.email = now
     if (JSON.stringify(seen) !== JSON.stringify(run.seen)) setRun({ ...run, seen })
-  }, [q.data, run])
+  }, [p.data, run])
   const send = async () => {
-    const before = chaps(q.data)
-    setRun({ pid: "", sentAt: Date.now(), before, seen: { sent: 0 } })
+    setRun({ pid: "", sentAt: Date.now(), joined: false, joinedAgeMs: 0, seen: { sent: 0 } })
     const r = await fetch("/api/demo/live", { method: "POST" })
     const j = await r.json().catch(() => ({}))
-    setRun((cur) => cur && (r.ok ? { ...cur, pid: j.paymentId } : { ...cur, error: j.error ?? "Couldn't add the payment" }))
+    const age = Math.max(0, Number(j.ageMs) || 0)
+    setRun((cur) => cur && (r.ok
+      ? { ...cur, pid: j.paymentId, joined: !!j.joined, joinedAgeMs: age, sentAt: Date.now() - age }
+      : { ...cur, error: j.error ?? "Couldn't add the payment" }))
   }
   const elapsed = run ? Math.round((Date.now() - run.sentAt) / 1000) : 0
   const secs = (ms?: number) => (ms == null ? "" : ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`)
-  const emailId = q.data?.pipeline[0]?.PAYMENT_ID === run?.pid ? (q.data?.pipeline[0]?.MESSAGE_ID as string | undefined) : undefined
+  const emailId = p.data?.pipeline?.PAYMENT_ID === run?.pid ? (p.data?.pipeline?.MESSAGE_ID as string | undefined) : undefined
   return (
-    <StopBody stop="corporate-live" poll={watching ? 5_000 : undefined}>{(d) => {
+    <StopBody stop="corporate-live" poll={watching ? 10_000 : undefined}>{(d) => {
       const total = d.breaches.reduce((a, r) => a + Number(r.BREACHES), 0)
       const value = d.breaches.reduce((a, r) => a + Number(r.BREACH_VALUE_GBP), 0)
       const ice = d.iceberg[0] ?? {}
@@ -1059,6 +1074,9 @@ function LiveSla() {
                 {watching && <span className="text-xs text-muted-foreground">{elapsed} s since sending</span>}
                 {run?.error && <span className="text-xs text-destructive">{run.error}</span>}
               </div>
+              {run?.joined && run.pid && (
+                <p className="rounded-md bg-primary/5 px-2 py-1 text-xs text-primary">Joined the payment sent {secs(Math.max(1000, run.joinedAgeMs))} ago: everyone in the room follows the same payment.</p>
+              )}
               <ol className="space-y-2 border-l pl-4">
                 {LIVE_STEPS.map((s) => {
                   const at = run?.seen[s.key]
@@ -1438,15 +1456,249 @@ const CORPORATE: Stop[] = [
     soWhat: "Data in too many systems, change that takes too long and feels too risky: so nothing changes. Banks have paid for that in fines and redress. On one trusted, governed platform with built-in AI, doing nothing stops being the safe option.", modules: ["GOV1", "GOV2", "DE1"], regs: ["op-res"], render: () => <DoNothing /> },
 ]
 
-export const TOURS = { retail: { label: "Retail banking", icon: Landmark, stops: RETAIL }, corporate: { label: "Corporate banking", icon: Building2, stops: CORPORATE } }
+// ---------------- Investment banking stops (12h: real Dow 30 data, the demo's own model) ----------------
+
+const pct = (v: unknown, dp = 1) => `${Number(v) > 0 ? "+" : ""}${Number(v ?? 0).toFixed(dp)}%`
+const signColour = (v: unknown) => (Number(v) >= 0 ? CHART_COLORS[1] : CHART_COLORS[3])
+
+function SentimentBadge({ score, change }: { score: unknown; change?: unknown }) {
+  const s = Number(score)
+  const c = change == null ? null : Number(change)
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <Badge variant={s >= 7 ? "success" : s <= 4 ? "destructive" : "outline"}>{s >= 7 ? "Positive" : s <= 4 ? "Negative" : "Neutral"} {s}/10</Badge>
+      {c != null && c !== 0 && <span className={cn("text-xs font-medium", c > 0 ? "text-success" : "text-destructive")}>{c > 0 ? `up ${c}` : `down ${-c}`}</span>}
+    </span>
+  )
+}
+
+function IbSentiment() {
+  const sel = useSelection()
+  return (
+    <StopBody stop="ib-sentiment">{(d) => {
+      const k = d.kpis[0] ?? {}
+      const shown = d.byCompany.find((r) => r.COMPANY_NAME === (sel.hovered ?? sel.picked[sel.picked.length - 1])) ?? d.byCompany[0]
+      return (
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-4">
+            <StatCard label="Companies" value={num(k.COMPANIES)} hint="the Dow 30" />
+            <StatCard label="Earnings calls scored" value={num(k.CALLS)} hint="every call since January 2024" />
+            <StatCard label="Analysts' questions read" value={num(k.ANALYST_QUESTIONS)} hint="the Q&A, not the prepared remarks" />
+            <StatCard label="Average sentiment" value={`${Number(k.AVG_SCORE).toFixed(1)}/10`} hint={`scored by ${String(k.MODEL ?? "AI_COMPLETE")}`} />
+          </div>
+          <div className="grid gap-4 lg:grid-cols-[1fr_420px]">
+            <div className="flex min-h-[680px] flex-col">
+              <p className="mb-1 text-sm font-medium">Analyst sentiment on each company&apos;s latest call <span className="font-normal text-muted-foreground">- point at one to read why</span></p>
+              <div className="flex-1">
+                <RowChart data={d.byCompany} label="COMPANY_NAME" sel={sel} format={(v) => `${v}`}
+                  series={[{ key: "SENTIMENT_SCORE", name: "Sentiment (1-10)", color: CHART_COLORS[0] }]} />
+              </div>
+            </div>
+            {shown && (
+              <Card className="h-fit lg:sticky lg:top-4"><CardContent className="space-y-3 p-4 text-sm">
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{shown.TICKER} · {shown.FISCAL_PERIOD} call, {shown.CALL_DATE}</p>
+                <p className="text-lg font-semibold">{shown.COMPANY_NAME}</p>
+                <SentimentBadge score={shown.SENTIMENT_SCORE} change={shown.SENTIMENT_CHANGE} />
+                <p className="text-xs text-muted-foreground">{num(shown.ANALYST_COUNT)} analysts asked questions{shown.SENTIMENT_CHANGE != null ? "; the change is against the previous call" : ""}.</p>
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Why, in the AI&apos;s words</p>
+                <p className="leading-relaxed">{shown.SENTIMENT_REASON}</p>
+              </CardContent></Card>
+            )}
+          </div>
+        </div>
+      )
+    }}</StopBody>
+  )
+}
+
+function IbSignal() {
+  return (
+    <StopBody stop="ib-signal">{(d) => {
+      // whole-number scores: spread the dots a little so calls with the same score don't sit on top of each other
+      const points = d.points.map((p, i) => ({ ...p, X: Number(p.SENTIMENT_SCORE) + (((i * 37) % 11) - 5) / 22, Y: Number(p.EXCESS_PCT) }))
+      const low = d.buckets[0] ?? {}
+      const high = d.buckets[d.buckets.length - 1] ?? {}
+      return (
+        <div className="space-y-4">
+          <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
+            <div className="flex min-h-[400px] flex-col">
+              <p className="mb-1 text-sm font-medium">{num(d.points.length)} calls: sentiment against the stock&apos;s return over the next quarter, minus the Dow&apos;s</p>
+              <div className="flex-1">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ScatterChart margin={{ top: 12, right: 16, left: 8, bottom: 20 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                    <XAxis type="number" dataKey="X" domain={[2.5, 9.5]} ticks={[3, 4, 5, 6, 7, 8, 9]} fontSize={11}
+                      label={{ value: "Analyst sentiment on the call (1-10)", position: "insideBottom", offset: -12, fontSize: 11 }} />
+                    <YAxis type="number" dataKey="Y" fontSize={11} width={48} tickFormatter={(v) => `${v}%`} />
+                    <ReferenceLine y={0} stroke="var(--muted-foreground)" />
+                    <Tooltip cursor={false} content={({ payload }) => {
+                      const p = payload?.[0]?.payload as Record<string, unknown> | undefined
+                      return p ? <div className="rounded-md border bg-background px-2 py-1 text-xs shadow">{String(p.COMPANY_NAME)}, {String(p.CALL_MONTH)}: sentiment {String(p.SENTIMENT_SCORE)}, {pct(p.EXCESS_PCT)} against the Dow</div> : null
+                    }} />
+                    <Scatter data={points} isAnimationActive={false}>
+                      {points.map((p, i) => <Cell key={i} fill={signColour(p.Y)} fillOpacity={0.6} />)}
+                    </Scatter>
+                  </ScatterChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+            <div className="flex min-h-[400px] flex-col">
+              <p className="mb-1 text-sm font-medium">Average return against the Dow, by sentiment</p>
+              <div className="flex-1">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={d.buckets} margin={{ top: 24, right: 8, left: 8, bottom: 4 }}>
+                    <XAxis dataKey="SENTIMENT_BAND" axisLine={false} tickLine={false} fontSize={11} interval={0} />
+                    <YAxis hide />
+                    <ReferenceLine y={0} stroke="var(--muted-foreground)" />
+                    <Bar dataKey="AVG_EXCESS_PCT" isAnimationActive={false} radius={[6, 6, 6, 6]}>
+                      {d.buckets.map((b) => <Cell key={String(b.SENTIMENT_BAND)} fill={signColour(b.AVG_EXCESS_PCT)} />)}
+                      <LabelList dataKey="AVG_EXCESS_PCT" position="top" formatter={(v: unknown) => pct(v)} style={{ fontSize: 13, fontWeight: 600, fill: "var(--foreground)" }} />
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <ul className="space-y-1 text-xs text-muted-foreground">{d.buckets.map((b) => (
+                <li key={String(b.SENTIMENT_BAND)}>{String(b.SENTIMENT_BAND).toLowerCase()}: {num(b.CALLS)} calls, {num(b.BEAT_DOW_PCT)}% beat the Dow</li>
+              ))}</ul>
+            </div>
+          </div>
+          <p className="text-sm">
+            When analysts sounded worried, the stock trailed the Dow by <b>{Math.abs(Number(low.AVG_EXCESS_PCT)).toFixed(1)} points</b> over the next quarter, on average.
+            When they sounded upbeat it {Number(high.AVG_EXCESS_PCT) >= 0 ? <>beat it by <b>{Number(high.AVG_EXCESS_PCT).toFixed(1)} points</b></> : <>still trailed it by <b>{Math.abs(Number(high.AVG_EXCESS_PCT)).toFixed(1)} points</b></>}.
+            The spread is wide, so this is one signal to weigh, not a trading rule: that is what the next stop tests.
+          </p>
+          <p className="text-xs text-muted-foreground">Return from the last close before the call to 63 trading days later, adjusted for stock splits, minus the average Dow 30 stock over the same days.</p>
+        </div>
+      )
+    }}</StopBody>
+  )
+}
+
+function IbModel() {
+  return (
+    <StopBody stop="ib-model">{(d) => {
+      const k = d.kpis[0] ?? {}
+      return (
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-4">
+            <StatCard label="Quarters tested" value={num(k.QUARTERS)} hint="each trained only on earlier data" />
+            <StatCard label="Quarters the strategy made money" value={`${num(k.QUARTERS_POSITIVE)} of ${num(k.QUARTERS)}`} hint="top 5 predicted minus bottom 5" />
+            <StatCard label="Average rank IC" value={Number(k.AVG_IC).toFixed(3)} hint="predicted vs actual order; 0 = no skill" />
+            <StatCard label="Average long-short" value={`${Number(k.AVG_LONG_SHORT_BP) > 0 ? "+" : ""}${num(k.AVG_LONG_SHORT_BP)} bp`} hint="per 5 trading days" />
+          </div>
+          <div className="grid gap-4 lg:grid-cols-[1fr_440px]">
+            <div className="flex min-h-[360px] flex-col">
+              <p className="mb-1 text-sm font-medium">Each test quarter: long-short return (bars, basis points per 5 days) and rank IC (line)</p>
+              <div className="flex-1">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart data={d.backtest} margin={{ top: 24, right: 8, left: 8, bottom: 4 }}>
+                    <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--border)" />
+                    <XAxis dataKey="TEST_QUARTER" fontSize={12} />
+                    <YAxis yAxisId="bp" fontSize={11} width={44} tickFormatter={(v) => `${v}`} />
+                    <YAxis yAxisId="ic" orientation="right" fontSize={11} width={44} />
+                    <ReferenceLine yAxisId="bp" y={0} stroke="var(--muted-foreground)" />
+                    <Tooltip formatter={(v, name) => [name === "Rank IC" ? Number(v).toFixed(3) : `${num(v)} bp`, name]} />
+                    <Bar yAxisId="bp" dataKey="LONG_SHORT_BP" name="Long-short" isAnimationActive={false} radius={[6, 6, 6, 6]}>
+                      {d.backtest.map((r) => <Cell key={String(r.TEST_QUARTER)} fill={signColour(r.LONG_SHORT_BP)} />)}
+                      <LabelList dataKey="LONG_SHORT_BP" position="top" formatter={(v: unknown) => `${Number(v) > 0 ? "+" : ""}${num(v)} bp`} style={{ fontSize: 12, fontWeight: 600, fill: "var(--foreground)" }} />
+                    </Bar>
+                    <Line yAxisId="ic" dataKey="RANK_IC" name="Rank IC" stroke={CHART_COLORS[0]} strokeWidth={2.5} isAnimationActive={false} />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <p className="text-sm font-medium">Model versions in the Model Registry</p>
+              <Table bordered>
+                <TableHeader><TableRow><TableHead>Version</TableHead><TableHead>Tested on</TableHead><TableHead>Registered</TableHead></TableRow></TableHeader>
+                <TableBody>{d.versions.map((v) => (
+                  <TableRow key={String(v.MODEL_VERSION)}>
+                    <TableCell className="font-mono text-xs">{v.MODEL_VERSION}{v.IS_DEFAULT && <Badge className="ml-2">default</Badge>}</TableCell>
+                    <TableCell>{v.TEST_QUARTER}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{v.REGISTERED_ON}</TableCell>
+                  </TableRow>
+                ))}</TableBody>
+              </Table>
+              <p className="text-xs text-muted-foreground">One model, IB_MOMENTUM_MODEL, a version per test quarter with its settings and metrics recorded. The default version makes the picks on the next stop; an older one can be compared or rolled back to.</p>
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">XGBoost on 1-day to 3-month momentum, walk-forward: for each quarter, train on everything at least two quarters earlier, tune on the two quarters before, then test on the quarter itself. No look-ahead, so these are the results the model would really have had.</p>
+        </div>
+      )
+    }}</StopBody>
+  )
+}
+
+function PickTable({ title, rows }: { title: string; rows: Rows }) {
+  return (
+    <div className="space-y-1">
+      <p className="text-sm font-medium">{title}</p>
+      <Table bordered>
+        <TableHeader><TableRow><TableHead>Rank</TableHead><TableHead>Company</TableHead><TableHead className="text-right">Predicted 5 days</TableHead><TableHead>Latest call</TableHead></TableRow></TableHeader>
+        <TableBody>{rows.map((r) => (
+          <TableRow key={String(r.TICKER)}>
+            <TableCell>{r.PREDICTED_RANK}</TableCell>
+            <TableCell><span className="font-medium">{r.COMPANY_NAME}</span> <span className="text-xs text-muted-foreground">{r.TICKER}</span></TableCell>
+            <TableCell className="text-right">{pct(r.PREDICTED_PCT, 2)}</TableCell>
+            <TableCell><SentimentBadge score={r.LATEST_SENTIMENT} change={r.SENTIMENT_CHANGE} /></TableCell>
+          </TableRow>
+        ))}</TableBody>
+      </Table>
+    </div>
+  )
+}
+
+function IbPicks() {
+  return (
+    <div className="space-y-5">
+      <StopBody stop="ib-picks">{(d) => {
+        const asOf = d.top[0]?.AS_OF_DATE ? new Date(String(d.top[0].AS_OF_DATE)).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : ""
+        return (
+          <div className="space-y-2">
+            <div className="grid gap-4 lg:grid-cols-2">
+              <PickTable title="Top 5: the model expects these to do best" rows={d.top} />
+              <PickTable title="Bottom 5: the model expects these to do worst" rows={d.bottom} />
+            </div>
+            <p className="text-xs text-muted-foreground">Predictions from model version {String(d.top[0]?.MODEL_VERSION ?? "")} for the 5 trading days after {asOf}, the latest prices in the data. Sentiment is each company&apos;s latest scored call, and the change is against the call before. A research signal for an analyst to weigh, not investment advice.</p>
+          </div>
+        )
+      }}</StopBody>
+      <AssistantChat suggestions={IB_QUESTIONS} />
+    </div>
+  )
+}
+
+const IB_QUESTIONS = ["Which Dow stocks have the most positive analyst sentiment this quarter?", "How did the momentum model's long-short return do by quarter?",
+  "Which predicted winners also have rising sentiment?", "Did stocks with low sentiment calls underperform the Dow?"]
+
+const INVESTMENT: Stop[] = [
+  { id: "sentiment", title: "Earnings call sentiment", headline: "What analysts really think, read from every earnings call",
+    soWhat: "AI SQL reads the analysts' questions on every Dow 30 earnings call since 2024 and scores how they sound, with the reason in plain English. Hundreds of hours of calls, read in minutes, with every score traceable to the transcript.", modules: ["IB1"], render: () => <IbSentiment /> },
+  { id: "signal", title: "Does sentiment predict returns?", headline: "When analysts sound worried, does the stock lag?",
+    soWhat: "Every scored call joined to what the stock did next, against the Dow. Test the idea on real prices before anyone trades on it.", modules: ["IB1", "IB2"], render: () => <IbSignal /> },
+  { id: "model", title: "Momentum model, tested honestly", headline: "A model tested only on data it never saw",
+    soWhat: "A walk-forward backtest, quarter by quarter, with every version kept in the Model Registry. Model risk can see what was trained, on what, and how it really performed, including the quarters it lost money.", modules: ["IB2"], regs: ["model-risk"], render: () => <IbModel /> },
+  { id: "picks", title: "The latest picks", headline: "The model's best and worst five, next to what analysts said",
+    soWhat: "The latest predictions beside each company's latest call sentiment, so a researcher sees where the two agree. Then ask the assistant: the same agent answers markets questions from its own semantic view.", modules: ["IB2", "IB3"], render: () => <IbPicks /> },
+]
+
+export const TOURS = {
+  retail: { label: "Retail banking", icon: Landmark, stops: RETAIL },
+  corporate: { label: "Corporate banking", icon: Building2, stops: CORPORATE },
+  ib: { label: "Investment banking", icon: ChartLine, stops: INVESTMENT },
+}
 export type TourId = keyof typeof TOURS
+const TOUR_IDS = Object.keys(TOURS) as TourId[]
+const isTourId = (t: unknown): t is TourId => TOUR_IDS.includes(t as TourId)
 
 /** The click-through executive tour. */
 export function Tour({ initialTour, initialStop }: { initialTour?: string; initialStop?: string }) {
-  const startTour: TourId = initialTour === "corporate" ? "corporate" : "retail"
+  const startTour: TourId = isTourId(initialTour) ? initialTour : "retail"
   const [tour, setTour] = useState<TourId>(startTour)
   const [i, setI] = useState(() => Math.max(0, TOURS[startTour].stops.findIndex((s) => s.id === initialStop)))
   const stops = TOURS[tour].stops
+  // the end of one tour offers the next, round the three
+  const nextTour = TOUR_IDS[(TOUR_IDS.indexOf(tour) + 1) % TOUR_IDS.length]
   const stop = stops[Math.min(i, stops.length - 1)]
   const go = (n: number) => { setI(Math.max(0, Math.min(stops.length - 1, n))); setFocus(null) }
   const [focus, setFocus] = useState<string | null>(null)
@@ -1482,14 +1734,16 @@ export function Tour({ initialTour, initialStop }: { initialTour?: string; initi
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><ModuleChips codes={stop.modules} /><RegulationChips ids={stop.regs ?? []} /></div>
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => go(i - 1)} disabled={i === 0}><ArrowLeft className="size-4" /> Back</Button>
-              <Button onClick={() => (i === stops.length - 1 ? (setTour(tour === "retail" ? "corporate" : "retail"), setI(0)) : go(i + 1))}>
-                {i === stops.length - 1 ? `On to ${tour === "retail" ? "corporate" : "retail"} banking` : "Next"} <ArrowRight className="size-4" />
+              <Button onClick={() => (i === stops.length - 1 ? (setTour(nextTour), setI(0)) : go(i + 1))}>
+                {i === stops.length - 1 ? `On to ${TOURS[nextTour].label.toLowerCase()}` : "Next"} <ArrowRight className="size-4" />
               </Button>
             </div>
           </div>
         </CardContent>
       </Card>
-      <p className="text-xs text-muted-foreground">All data is synthetic. The demo runs on its own copy of the lab data (BANKING_DEMO), so nothing here changes or depends on the hands-on lab.</p>
+      <p className="text-xs text-muted-foreground">{tour === "ib"
+        ? "Market data: Snowflake Public Data (Dow 30 prices and earnings call transcripts); model results built in this account. The demo runs on its own copy (BANKING_DEMO), so nothing here changes or depends on the hands-on lab."
+        : "All data is synthetic. The demo runs on its own copy of the lab data (BANKING_DEMO), so nothing here changes or depends on the hands-on lab."}</p>
     </div>
   )
 }

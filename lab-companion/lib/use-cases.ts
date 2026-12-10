@@ -27,7 +27,7 @@ export function invalidReason(u: any, moduleCodes: Set<string>): string | null {
     if (!s || !moduleCodes.has(s.code)) return `unknown module ${s?.code}`
     if (!isText(s.why)) return `step ${s.code} has no why`
   }
-  // the executive demo has retail and corporate tours only: a use case without one (Investment Banking) has no demo
+  // the executive demo has retail, corporate and investment banking tours (lib/demo-stops.ts): a demo link must name one of their stops
   if (u.demo !== undefined && !isDemoStop(u.demo?.tour, u.demo?.stop)) return `unknown demo stop ${u.demo?.tour}/${u.demo?.stop}`
   if (u.whyNow !== undefined) {
     if (!Array.isArray(u.whyNow)) return "whyNow must be a list"

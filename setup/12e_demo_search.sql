@@ -60,7 +60,7 @@ FROM BANKING_DEMO.RAW_DATA.RB_NAME_MENTIONS m LEFT JOIN best b USING (MENTION_ID
 
 -- The assistant, now with search tools as well
 CREATE OR REPLACE AGENT BANKING_DEMO.EXEC.DEMO_EXEC_ASSISTANT
-  COMMENT = 'Executive demo assistant over retail, corporate and financial crime data, with search. Demo only, not part of the lab.'
+  COMMENT = 'Executive demo assistant over retail, corporate, financial crime and markets data, with search. Demo only, not part of the lab.'
   PROFILE = '{"display_name": "Bank Executive Assistant", "color": "blue"}'
   FROM SPECIFICATION
   $$
@@ -74,11 +74,14 @@ CREATE OR REPLACE AGENT BANKING_DEMO.EXEC.DEMO_EXEC_ASSISTANT
     response: >
       You are an assistant for senior leaders at a UK bank. Answer in two or three short sentences first, then a small
       table if it helps (10 rows or fewer). Use GBP with commas, percentages to 1 decimal place. Say which data you used.
-      If the data can't answer the question, say so instead of guessing. All data is synthetic demo data.
+      If the data can't answer the question, say so instead of guessing. Banking data is synthetic demo data; markets
+      data (Dow 30 prices and earnings calls) is real public data, and returns are fractions to show as percentages.
     orchestration: >
       Use RetailAnalyst for retail customers, profitability by city or branch, attrition risk and branch closures.
       Use CorporateAnalyst for corporate payments, volumes, SLA, clients, relationship managers and alerts.
       Use FincrimeAnalyst for counts and totals of fraud cases, losses, decisions, mule accounts and SARs.
+      Use MarketsAnalyst for Dow 30 stocks, earnings call analyst sentiment, returns after calls, the momentum model's
+      backtest by quarter and its predicted winners and losers.
       Use CaseSearch to find fraud cases, SARs or fraud calls similar to a description, and quote the case IDs.
       Use CustomerSearch to find customers by a name that may be misspelt, abbreviated or a nickname; show the
       candidates with their city and date of birth, and never say a match is certain on the name alone.
@@ -88,10 +91,13 @@ CREATE OR REPLACE AGENT BANKING_DEMO.EXEC.DEMO_EXEC_ASSISTANT
       - question: "Find cases where an elderly customer was told to move money to a safe account"
       - question: "Is Liz Moor one of our customers?"
       - question: "Which mule accounts received money from the most victims?"
+      - question: "Which Dow stocks have the most positive analyst sentiment this quarter?"
+      - question: "How did the momentum model's long-short return do by quarter?"
   tools:
     - tool_spec: {type: "cortex_analyst_text_to_sql", name: "RetailAnalyst", description: "Retail customers, monthly profit, revenue and cost to serve, attrition risk, cities and the branch network including closure impact."}
     - tool_spec: {type: "cortex_analyst_text_to_sql", name: "CorporateAnalyst", description: "Corporate payments by scheme, channel, region, client, sector and relationship manager, SLA and operational alerts."}
     - tool_spec: {type: "cortex_analyst_text_to_sql", name: "FincrimeAnalyst", description: "Fraud cases, losses and reimbursement decisions, mule accounts and Suspicious Activity Reports."}
+    - tool_spec: {type: "cortex_analyst_text_to_sql", name: "MarketsAnalyst", description: "Dow 30 earnings call analyst sentiment, stock returns after each call against the Dow, the momentum model's walk-forward backtest and its latest predicted returns and ranks."}
     - tool_spec: {type: "cortex_search", name: "CaseSearch", description: "Fraud case investigator notes, Suspicious Activity Report narratives and fraud-line call transcripts."}
     - tool_spec: {type: "cortex_search", name: "CustomerSearch", description: "Retail customers by name (fuzzy), with city and date of birth."}
     - tool_spec: {type: "data_to_chart", name: "data_to_chart", description: "Charts from query results"}
@@ -99,6 +105,7 @@ CREATE OR REPLACE AGENT BANKING_DEMO.EXEC.DEMO_EXEC_ASSISTANT
     RetailAnalyst:    {semantic_view: "BANKING_DEMO.EXEC.DEMO_SV_RETAIL",    execution_environment: {type: "warehouse", warehouse: "BANKING_WH"}}
     CorporateAnalyst: {semantic_view: "BANKING_DEMO.EXEC.DEMO_SV_CORPORATE", execution_environment: {type: "warehouse", warehouse: "BANKING_WH"}}
     FincrimeAnalyst:  {semantic_view: "BANKING_DEMO.EXEC.DEMO_SV_FINCRIME",  execution_environment: {type: "warehouse", warehouse: "BANKING_WH"}}
+    MarketsAnalyst:   {semantic_view: "BANKING_DEMO.EXEC.DEMO_SV_MARKETS",   execution_environment: {type: "warehouse", warehouse: "BANKING_WH"}}
     CaseSearch:       {search_service: "BANKING_DEMO.EXEC.DEMO_FINCRIME_SEARCH", id_column: "DOC_ID", title_column: "TITLE", max_results: 5}
     CustomerSearch:   {search_service: "BANKING_DEMO.EXEC.DEMO_NAME_SEARCH",     id_column: "CUSTOMER_ID", title_column: "FULL_NAME", max_results: 8}
   $$;

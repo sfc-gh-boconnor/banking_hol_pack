@@ -52,7 +52,9 @@ export function DemoInbox({ className, highlight }: { className?: string; highli
       if (!r.ok) throw new Error(j.error ?? "Failed")
       return j
     },
-    refetchInterval: 5_000,
+    // every 15 s, only while the page is visible (the server shares the list for 10 s): fine for a room of 150
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
   })
   const [folder, setFolder] = useState<Folder>("inbox")
   const [open, setOpen] = useState<string | null>(null)

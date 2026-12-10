@@ -11,7 +11,7 @@ export default async function DemoPage({ searchParams }: { searchParams: Promise
       <PageHeader
         eyebrow="Executive demo"
         title="Banking on one governed data platform"
-        description="A click-through tour of what the lab builds, ready made: profitability and branch catchments on a map, customers about to leave, fraud rings, fuzzy name matching, case search and an assistant you can ask anything."
+        description="A click-through tour of what the lab builds, ready made: profitability and branch catchments on a map, customers about to leave, fraud rings, fuzzy name matching, case search, investment banking signals from real earnings calls and an assistant you can ask anything."
       />
       <DemoGate><Tour initialTour={tour} initialStop={stop} /></DemoGate>
     </main>
