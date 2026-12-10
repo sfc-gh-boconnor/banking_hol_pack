@@ -305,24 +305,42 @@ export function SlideView({ slide, data }: { slide: Slide | RenderSlide; data: D
             <div className="min-w-0 flex-1">
               <Kicker>{t(slide.kicker) || "Let's start"}</Kicker>
               <h2 className={cn("mt-4 text-[84px] leading-none text-white", headline)}>{t(slide.title) || "Sign in"}</h2>
-              <ol className="mt-8 space-y-4 text-[30px] leading-snug text-white">
-                {[
-                  <>Take a <b>seat card</b> from the table</>,
-                  <>On your <b>laptop</b>, open the link below or scan the code</>,
-                  <>Sign in with the <b>user name and password</b> on your card</>,
-                  <>If asked to set up MFA, choose <b>Authenticator app</b></>,
-                  <>Enter your name and email, then select <b>Start the lab</b></>,
-                ].map((s, k) => (
-                  <li key={k} className="flex gap-5"><span className="font-heading font-black text-[var(--sf-blue)]">{k + 1}</span><span>{s}</span></li>
-                ))}
-              </ol>
-              <p className={cn("mt-8 break-all text-[60px] leading-tight text-[var(--sf-blue)]", headline)}>{printed || "..."}</p>
+              <SignInSteps printed={printed} />
             </div>
           </div>
         </Frame>
       )
     }
   }
+}
+
+/** The sign-in slide's steps and link. With the room password on (setup/17), it is shown here, fetched in
+ *  the presenter's browser each time (facilitators only); it is never saved in the deck. */
+function SignInSteps({ printed }: { printed: string }) {
+  const [roomPw, setRoomPw] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    fetch("/api/attendees", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "ROOM_PASSWORD_GET" }), cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null)).then((r) => live && setRoomPw(r?.enabled && r.password ? r.password : null)).catch(() => {})
+    return () => { live = false }
+  }, [])
+  return (
+    <>
+      <ol className="mt-8 space-y-4 text-[30px] leading-snug text-white">
+        {[
+          <>Take a <b>seat card</b> from the table</>,
+          <>On your <b>laptop</b>, open the link below or scan the code</>,
+          roomPw ? <>Sign in with the <b>user name</b> on your card and the <b>password</b> below</> : <>Sign in with the <b>user name and password</b> on your card</>,
+          <>If asked to set up MFA, choose <b>Authenticator app</b></>,
+          <>Enter your name and email, then select <b>Start the lab</b></>,
+        ].map((s, k) => (
+          <li key={k} className="flex gap-5"><span className="font-heading font-black text-[var(--sf-blue)]">{k + 1}</span><span>{s}</span></li>
+        ))}
+      </ol>
+      <p className={cn("mt-8 break-all text-[60px] leading-tight text-[var(--sf-blue)]", headline)}>{printed || "..."}</p>
+      {roomPw && <p className="mt-4 text-[40px] leading-tight text-white">Password <span className="font-mono font-bold text-[var(--sf-blue)]">{roomPw}</span></p>}
+    </>
+  )
 }
 
 /** True when a page's content runs outside the safe area. The editor warns on these; the rules should stop it happening. */
