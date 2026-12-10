@@ -7,6 +7,7 @@
 # usage: configure_event_account.sh <snow-connection-name>
 # env (set by the DataOps project): EVENT_USER_PASSWORD, EVENT_ATTENDEE_ROLE,
 #   EVENT_WAREHOUSE, EVENT_DATABASE, EVENT_SLUG, HOL_LAB_MODE (SINGLE|MULTI),
+#   HOL_PRESEED_ATTENDEES (optional, MULTI: seats made in the background), HOL_ROOM_PASSWORD (optional: on),
 #   WORKSPACE_REPO_URL, WORKSPACE_NAME, HOL_OUTPUT_ENV (dotenv for the
 #   instructions page), HOL_EVENT_ADMIN_TOKEN[_B64]
 set -euo pipefail
@@ -133,6 +134,46 @@ case "${HOL_LAB_MODE:-SINGLE}" in
 ALTER USER \"$EU\" SET DEFAULT_ROLE = HOL_ADMIN, DEFAULT_SECONDARY_ROLES = ('ALL');" > /dev/null ;;
   *) sql "DELETE FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY = 'LAB_MODE'; INSERT INTO BANKING_HOL.LAB.SETUP_CONFIG (KEY, VALUE) VALUES ('LAB_MODE', 'SINGLE');" > /dev/null ;;
 esac
+
+# Optional, MULTI only: arrive with the room ready. HOL_PRESEED_ATTENDEES=<n> makes the lab multi-user, sizes it
+# for n and queues n numbered seats (ATTENDEE_001...) for the background runner (setup/21, task PROVISION_RUNNER),
+# so the facilitator only prints cards. HOL_ROOM_PASSWORD=on gives every seat one generated room password
+# (Admin and the projector show it); without it the facilitator issues passwords in the wizard's step 5.
+PRESEED="${HOL_PRESEED_ATTENDEES:-0}"
+if [[ "${HOL_LAB_MODE:-SINGLE}" == "MULTI" && "$PRESEED" =~ ^[0-9]+$ && "$PRESEED" -gt 0 ]]; then
+  (( PRESEED > 500 )) && PRESEED=500
+  INST_MAX=$(( (PRESEED + 39) / 40 )); (( INST_MAX > 10 )) && INST_MAX=10; (( INST_MAX < 1 )) && INST_MAX=1
+  INST_MIN=1; (( PRESEED >= 40 )) && INST_MIN=2; (( INST_MAX < INST_MIN )) && INST_MAX=$INST_MIN
+  ROOM_SQL=""
+  [[ "${HOL_ROOM_PASSWORD:-}" == "on" ]] && ROOM_SQL="CALL BANKING_HOL.LAB.ROOM_PASSWORD('SET', '');"
+  PRESEED_SQL=$(mktemp)
+  cat > "$PRESEED_SQL" <<SQL
+USE ROLE HOL_ADMIN;
+USE WAREHOUSE BANKING_WH;
+DELETE FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY IN ('LAB_MODE', 'MODE_SET_BY', 'MODE_SET_AT', 'APP_INSTANCES');
+INSERT INTO BANKING_HOL.LAB.SETUP_CONFIG (KEY, VALUE)
+  SELECT 'LAB_MODE', 'MULTI' UNION ALL SELECT 'MODE_SET_BY', 'provisioning (pre-seeded for $PRESEED)'
+  UNION ALL SELECT 'MODE_SET_AT', CURRENT_TIMESTAMP()::VARCHAR UNION ALL SELECT 'APP_INSTANCES', '$INST_MIN,$INST_MAX';
+CALL BANKING_HOL.LAB.APPLY_CAPACITY($PRESEED);
+$ROOM_SQL
+SET JOB = (SELECT UUID_STRING());
+INSERT INTO BANKING_HOL.LAB.PROVISION_JOBS (JOB_ID, BATCH_NO, USERNAMES, STATUS, CREATED_BY, BACKGROUND)
+  SELECT \$JOB, b + 1, ARRAY_AGG('ATTENDEE_' || LPAD(n::VARCHAR, 3, '0')) WITHIN GROUP (ORDER BY n), 'PENDING', 'provisioning', TRUE
+    FROM (SELECT SEQ4() + 1 AS n, FLOOR(SEQ4() / 25) AS b FROM TABLE(GENERATOR(ROWCOUNT => $PRESEED)))
+   WHERE NOT EXISTS (SELECT 1 FROM BANKING_HOL.LAB.ATTENDEES) AND NOT EXISTS (SELECT 1 FROM BANKING_HOL.LAB.PROVISION_JOBS)
+   GROUP BY b;
+MERGE INTO BANKING_HOL.LAB.ONBOARDING_STATE t USING (SELECT 'attendees' AS S) s ON t.STEP_ID = s.S
+  WHEN MATCHED THEN UPDATE SET STATUS = 'IN_PROGRESS', DETAIL = OBJECT_CONSTRUCT('target', $PRESEED, 'jobId', \$JOB, 'background', TRUE), UPDATED_BY = 'provisioning', UPDATED_AT = CURRENT_TIMESTAMP()
+  WHEN NOT MATCHED THEN INSERT (STEP_ID, STATUS, DETAIL, UPDATED_BY) VALUES (s.S, 'IN_PROGRESS', OBJECT_CONSTRUCT('target', $PRESEED, 'jobId', \$JOB, 'background', TRUE), 'provisioning');
+CALL BANKING_HOL.LAB.START_BACKGROUND_JOB();
+SQL
+  if sqlfile_checked "$PRESEED_SQL" "$PRESEED_SQL.log"; then
+    echo "==> [$(date -u +%H:%M:%S) UTC] $PRESEED attendee seats queued (made in the background, about 10 minutes for 150)${ROOM_SQL:+; room password on}"
+  else
+    echo "WARNING: pre-seeding attendees failed; the facilitator can add them in Get ready for your lab"
+  fi
+  rm -f "$PRESEED_SQL" "$PRESEED_SQL.log"
+fi
 
 # Lab Companion GOV2 check reads the user's Cortex Code automations via caller's rights
 sql "GRANT INHERITED CALLER USAGE ON ALL DATABASES IN ACCOUNT TO ROLE HOL_ADMIN; GRANT INHERITED CALLER USAGE ON ALL SCHEMAS IN ACCOUNT TO ROLE HOL_ADMIN; GRANT INHERITED CALLER MONITOR ON ALL TASKS IN ACCOUNT TO ROLE HOL_ADMIN;" > /dev/null
