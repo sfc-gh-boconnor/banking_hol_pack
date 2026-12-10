@@ -283,6 +283,62 @@ def ensure_dbt_all(session, labs):
     return failed
 
 
+WS_FOLDERS = ("notebooks", "vignettes", "dbt")
+WS_SOURCE = "@BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/"
+
+
+def ensure_workspace_all(session, labs):
+    """Each attendee's own banking-hol-pack Workspace (LAB_<USER>.PUBLIC, the same name as the shared one so the
+    steps and clips match), with their own copy of the lab notebooks, module files and dbt project. Made for a
+    whole batch at once: every step is started for every seat, then waited for (about 15 seconds a seat
+    one at a time). A seat that already has one keeps it untouched: re-adding never overwrites their work.
+    Returns the databases still without one."""
+    def wait(jobs):
+        bad = []
+        for key, job in jobs:
+            try:
+                job.result("no_result")
+            except Exception:
+                bad.append(key)
+        return bad
+
+    ws = lambda db: f'{db}.PUBLIC."banking-hol-pack"'
+    role_of = dict(labs)
+    # only seats without one (CREATE without IF NOT EXISTS: an existing Workspace fails here and is left alone)
+    have = set()
+    for db, _ in labs:
+        try:
+            if session.sql(f"SHOW WORKSPACES LIKE 'banking-hol-pack' IN SCHEMA {db}.PUBLIC").collect():
+                have.add(db)
+        except Exception:
+            pass
+    todo = [db for db, _ in labs if db not in have]
+
+    def steps(db):
+        return [f"CREATE WORKSPACE {ws(db)} COMMENT = 'Banking HOL: your own copy of the lab notebooks and files'",
+                f"ALTER WORKSPACE {ws(db)} ADD LIVE VERSION FROM LAST"] + \
+               [f"COPY FILES INTO 'snow://workspace/{ws(db)}/versions/live/{f}/' FROM {WS_SOURCE}{f}/" for f in WS_FOLDERS] + \
+               [f"ALTER WORKSPACE {ws(db)} COMMIT",
+                f"GRANT OWNERSHIP ON WORKSPACE {ws(db)} TO ROLE {role_of[db]} COPY CURRENT GRANTS"]
+
+    # every seat's step n at once, then step n + 1: a seat that fails a step drops out of the later ones
+    failed, live = set(), list(todo)
+    for n in range(len(steps(todo[0])) if todo else 0):
+        bad = wait([(db, session.sql(steps(db)[n]).collect_nowait()) for db in live])
+        failed |= set(bad)
+        live = [db for db in live if db not in failed]
+    # retry each failure on its own, from a clean start
+    for db in sorted(failed):
+        try:
+            session.sql(f"DROP WORKSPACE IF EXISTS {ws(db)}").collect()
+            for sql in steps(db):
+                session.sql(sql).collect()
+            failed.discard(db)
+        except Exception:
+            pass
+    return sorted(failed)
+
+
 def grant_restricted(session, db, restricted):
     session.sql(f"GRANT USAGE ON DATABASE {db} TO ROLE {restricted}").collect()
     for s in SCHEMAS:
@@ -408,6 +464,15 @@ def ensure_lab(session, user, k):
 def run(session, rows_json):
     room = room_password(session)
     rows = json.loads(rows_json or "[]")
+    if isinstance(rows, dict) and rows.get("workspaces") == "ALL":
+        # backfill: every seat that has no banking-hol-pack Workspace of its own yet gets one (others keep theirs)
+        labs = [(r["LAB_DB"], r["LAB_ROLE"]) for r in session.sql(
+            "SELECT LAB_DB, LAB_ROLE FROM BANKING_HOL.LAB.ATTENDEES WHERE STATUS = 'ACTIVE' AND LAB_DB IS NOT NULL AND LAB_ROLE IS NOT NULL"
+            " ORDER BY USER_NAME").collect()]
+        failed = []
+        for i in range(0, len(labs), 50):
+            failed += ensure_workspace_all(session, labs[i:i + 50])
+        return {"seats": len(labs), "without_workspace": failed}
     if not isinstance(rows, list) or not rows:
         return {"error": "No attendees in the list"}
     if len(rows) > 500:
@@ -482,9 +547,12 @@ def run(session, rows_json):
         except Exception as e:
             out.append({**res, "status": "failed", "message": str(e)[:300]})
     no_dbt = set(ensure_dbt_all(session, labs))
+    no_ws = set(ensure_workspace_all(session, labs))
     for o in out:
         if o.get("lab_db") in no_dbt:
             o["message"] = (o.get("message") or "") + "; no dbt project yet (DE1/DE2): add them again to retry"
+        if o.get("lab_db") in no_ws:
+            o["message"] = (o.get("message") or "") + "; no own Workspace yet: add them again to retry"
     return {"results": out} if pools else {"results": out, "notebook_pool_warning": pool_error}
 $$;
 
@@ -623,6 +691,14 @@ def run(session, user_name, dry_run):
         todo += [f"GRANT USAGE ON SCHEMA {db}.{s} TO ROLE {restricted}" for s in SCHEMAS]
         todo.append(f"CREATE DBT PROJECT IF NOT EXISTS {db}.ANALYTICS.BANKING_DBT FROM '@BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/dbt'")
         todo.append(f"GRANT OWNERSHIP ON DBT PROJECT {db}.ANALYTICS.BANKING_DBT TO ROLE {role} COPY CURRENT GRANTS")
+        # their own banking-hol-pack Workspace went with the database: a fresh copy, as on day one
+        ws = f'{db}.PUBLIC."banking-hol-pack"'
+        todo.append(f"CREATE WORKSPACE {ws} COMMENT = 'Banking HOL: your own copy of the lab notebooks and files'")
+        todo.append(f"ALTER WORKSPACE {ws} ADD LIVE VERSION FROM LAST")
+        for f in ("notebooks", "vignettes", "dbt"):
+            todo.append(f"COPY FILES INTO 'snow://workspace/{ws}/versions/live/{f}/' FROM @BANKING_HOL_SETUP.PUBLIC.HOL_REPO/branches/main/{f}/")
+        todo.append(f"ALTER WORKSPACE {ws} COMMIT")
+        todo.append(f"GRANT OWNERSHIP ON WORKSPACE {ws} TO ROLE {role} COPY CURRENT GRANTS")
         if not dry_run:
             for s in todo:
                 session.sql(s).collect()
@@ -677,6 +753,40 @@ def app_instances(n, multi):
     return lo, max(lo, hi)
 
 
+def shared_workspace_plan(session, multi):
+    """The shared banking-hol-pack Workspace: in a multi-user lab every attendee has their own (ADD_ATTENDEES),
+    so the shared one becomes the facilitator's alone (no one edits files the room shares). Its owner before
+    that is kept in SETUP_CONFIG, and going back to one user hands it back, open to everyone as before."""
+    ws = config(session, "WORKSPACE")
+    if not ws or not re.fullmatch(r'[A-Za-z0-9_$]+\.[A-Za-z0-9_$]+\."?[A-Za-z0-9_$-]+"?', ws):
+        return []
+    try:
+        grants = session.sql(f"SHOW GRANTS ON WORKSPACE {ws}").collect()
+    except Exception:
+        return []
+    owner = next((g["grantee_name"] for g in grants if g["privilege"] == "OWNERSHIP"), None)
+    saved = config(session, "SHARED_WORKSPACE_OWNER")
+    if multi:
+        steps = []
+        if owner and owner != "HOL_ADMIN":
+            steps.append(("shared Workspace: remember owner",
+                          f"MERGE INTO BANKING_HOL.LAB.SETUP_CONFIG t USING (SELECT 'SHARED_WORKSPACE_OWNER' K) s ON t.KEY = s.K"
+                          f" WHEN MATCHED THEN UPDATE SET VALUE = '{owner}' WHEN NOT MATCHED THEN INSERT (KEY, VALUE) VALUES (s.K, '{owner}')"))
+            steps.append(("shared Workspace: facilitator's", f"GRANT OWNERSHIP ON WORKSPACE {ws} TO ROLE HOL_ADMIN COPY CURRENT GRANTS"))
+        for g in grants:
+            if g["privilege"] in ("READ", "WRITE") and g["grantee_name"] in ("PUBLIC", "HOL_PARTICIPANT", "HOL_RESTRICTED"):
+                steps.append((f"shared Workspace: no {g['privilege']} for {g['grantee_name']}",
+                              f"REVOKE {g['privilege']} ON WORKSPACE {ws} FROM ROLE {g['grantee_name']}"))
+        return steps
+    if not saved or not re.fullmatch(r"[A-Z0-9_$]+", saved):
+        return []
+    steps = []
+    if owner != saved:
+        steps.append(("shared Workspace: owner back", f"GRANT OWNERSHIP ON WORKSPACE {ws} TO ROLE {saved} COPY CURRENT GRANTS"))
+    steps.append(("shared Workspace: open to everyone", f"GRANT READ, WRITE ON WORKSPACE {ws} TO ROLE PUBLIC"))
+    return steps
+
+
 def run(session, attendees):
     n = max(1, int(attendees or 1))
     multi = config(session, "LAB_MODE") == "MULTI"
@@ -709,6 +819,7 @@ def run(session, attendees):
     for pool in ("NOTEBOOK_POOL", "HOL_COMPUTE_POOL_CPU"):
         plan.append((f"{pool} access", f"REVOKE USAGE, MONITOR ON COMPUTE POOL {pool} FROM ROLE HOL_PARTICIPANT" if own_pools
                      else f"GRANT USAGE, MONITOR ON COMPUTE POOL {pool} TO ROLE HOL_PARTICIPANT"))
+    plan += shared_workspace_plan(session, multi)
     # the Lab Companion is owned by HOL_ADMIN: if this role can't change it, the app does (lib/capacity.ts)
     plan.append(("LAB_COMPANION instances", f"ALTER APPLICATION SERVICE {APP} SET MIN_INSTANCES = {lo} MAX_INSTANCES = {hi}"))
     out = []

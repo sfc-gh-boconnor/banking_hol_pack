@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { DoorOpen, KeyRound, Mail, RotateCcw, ShieldCheck, Trash2, UserMinus, UserPlus } from "lucide-react"
+import { DoorOpen, FolderGit2, KeyRound, Mail, RotateCcw, ShieldCheck, Trash2, UserMinus, UserPlus } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -278,6 +278,16 @@ export function AdminPanel() {
             {selected.size > 0 && <Button variant="destructive" size="sm" disabled={busy} onClick={() => confirmDelete([...selected], `Delete ${selected.size} selected?`)}><Trash2 className="h-4 w-4" />Delete selected ({selected.size})</Button>}
             {unusedSpares.length > 0 && <Button variant="outline" size="sm" disabled={busy} onClick={() => confirmDelete(unusedSpares, `Delete ${unusedSpares.length} unused spare seat${unusedSpares.length === 1 ? "" : "s"}?`)}><Trash2 className="h-4 w-4" />Delete unused spare seats ({unusedSpares.length})</Button>}
             {attendees.length > 0 && <Button variant="outline" size="sm" disabled={busy} onClick={() => previewReset("*")}><RotateCcw className="h-4 w-4" />Reset everyone</Button>}
+            {attendees.length > 0 && <Button variant="outline" size="sm" disabled={busy} title="Seats added before this existed share one Workspace: this gives each its own banking-hol-pack. Seats that have one keep it." onClick={async () => {
+              setBusy(true); setMessage("Giving everyone their own banking-hol-pack Workspace: about a minute for every 50 seats...")
+              try {
+                const r = await postJson<any>("/api/attendees", { action: "WORKSPACES_ALL" }, "PATCH")
+                const missed: string[] = r?.without_workspace ?? []
+                setMessage(r?.error ? `Not done: ${r.error}` : missed.length
+                  ? `Done for ${r.seats - missed.length} of ${r.seats} seats. Still without one: ${missed.join(", ")}. Run it again to retry.`
+                  : `Every seat (${r?.seats ?? 0}) has its own banking-hol-pack Workspace.`)
+              } catch (e) { setMessage(e instanceof Error ? e.message : "Failed") } finally { setBusy(false) }
+            }}><FolderGit2 className="h-4 w-4" />Give everyone their own Workspace</Button>}
             <ProjectorQr />
             <WalkInDesk onAdded={refresh} />
             <SpareSeats existing={attendees.map((a) => a.USER_NAME)} onAdded={refresh} />

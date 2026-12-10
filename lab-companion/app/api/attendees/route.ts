@@ -90,6 +90,15 @@ export async function PATCH(req: Request) {
       return Response.json({ error: e instanceof Error ? e.message : "Failed" }, { status: 500 })
     }
   }
+  // every seat without a banking-hol-pack Workspace of its own gets one (Admin > Give everyone their own Workspace)
+  if (action === "WORKSPACES_ALL") {
+    try {
+      return Response.json(await callVariant("CALL BANKING_HOL.LAB.ADD_ATTENDEES(?)", [JSON.stringify({ workspaces: "ALL" })]))
+    } catch (e) {
+      console.error(new Date().toISOString(), "[attendees] workspace backfill failed")
+      return Response.json({ error: e instanceof Error ? e.message : "Failed" }, { status: 500 })
+    }
+  }
   // many new one-time passwords in one procedure call (Admin > New passwords for selected)
   if (action === "RESET_PASSWORDS") {
     if (!validUsers) {

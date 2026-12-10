@@ -248,6 +248,7 @@ const WHAT_IS_MADE = [
   "Their own lab database with eight schemas (ANALYTICS, AGENTS, APPS, GOVERNANCE, ML, REALTIME, SEARCH_LAB, SPARK_LAB)",
   "A place on a notebook compute pool (a new pool every 100 attendees)",
   "Their own copy of the dbt project for the data engineering modules",
+  "Their own banking-hol-pack Workspace with the lab notebooks and files (yours stays the facilitator's copy)",
   "At the end, compute and the Lab Companion are sized for the whole room",
 ]
 
@@ -385,7 +386,7 @@ function AttendeesStep({ facts, onCards, onBusy }: { facts: OnboardingFacts; onC
           {prog && (
             <div className="space-y-3 rounded-md bg-muted/40 p-3">
               <Progress value={made} max={prog.totalSeats} label={`${made} of ${prog.totalSeats} seats made - ${prog.done} of ${prog.total} batches finished - ${elapsed}${busy ? "" : " - finished"}`} />
-              {busy && <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Working: about 2 minutes per batch, four batches at a time. Each batch's dbt projects are made at its end, so seats can arrive in bursts.</p>}
+              {busy && <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Working: about 2 minutes per batch, four batches at a time. Each batch's dbt projects and Workspaces are made at its end, so seats can arrive in bursts.</p>}
               <p className="font-medium">What is being made for each attendee</p>
               <ul className="list-disc space-y-1 pl-5 text-muted-foreground">{WHAT_IS_MADE.map((w) => <li key={w}>{w}</li>)}</ul>
               <p className="text-muted-foreground">You can close this tab: what is finished is kept, and you can resume here. The passwords of seats made while the tab was closed are re-issued in the next step.</p>

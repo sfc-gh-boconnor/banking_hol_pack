@@ -13,7 +13,7 @@ In a multi-user lab (`SETUP_CONFIG LAB_MODE = MULTI`) every attendee shares one 
 2. **No hard-coded roles or databases** in Python, notebooks or apps. Take the database from the session (`CURRENT_DATABASE()`), never `"BANKING_HOL"`. Never name `HOL_PARTICIPANT` where the attendee's own role is meant.
 3. **Agents, MCP servers and apps the attendee creates go in their own schema** (`BANKING_HOL.AGENTS` / `APPS`, rewritten), with the same name for everyone: no per-user suffixes. Shared demos (`SNOWFLAKE_INTELLIGENCE.AGENTS.PAYMENTS_OPS_COWORK`) stay shared and are only read.
 4. **Checks prove the attendee's own work:** exact object names in their namespace; for query-history or account-level checks, bind the attendee's user name. Never "any object exists" (another attendee's would pass it).
-5. **No shared writes:** nothing that writes `RAW_DATA`, a shared task, alert, stage or the shared `banking-hol-pack` Workspace. A module that genuinely needs one shared object (DE3's Postgres) is listed in `SHARED_MODULES` (`lib/lab-scope.ts`): the facilitator builds it and attendees follow along.
+5. **No shared writes:** nothing that writes `RAW_DATA`, a shared task, alert, stage or the shared `banking-hol-pack` Workspace (in a multi-user lab each attendee has their own `LAB_<USER>.PUBLIC."banking-hol-pack"`, same name so steps and clips match, and `APPLY_CAPACITY` makes the shared one the facilitator's alone). A module that genuinely needs one shared object (DE3's Postgres) is listed in `SHARED_MODULES` (`lib/lab-scope.ts`): the facilitator builds it and attendees follow along.
 6. **Fast-forward scripts are templates:** `{{ LAB_DB }}` and `{{ LAB_ROLE }}` for build schemas, literal shared sources, `{{ LAB_DB }}.INFORMATION_SCHEMA` for lookups (`hol-catchup`). Files run from the repo inside a catch-up are templates too (`EXECUTE IMMEDIATE FROM ... USING (LAB_DB => ...)`).
 7. **Per-attendee objects made at provisioning** (dbt project `LAB_<USER>.ANALYTICS.BANKING_DBT`, restricted role `HOL_R_<USER>`, notebook pool role `HOL_NB_<n>`) are created by `ADD_ATTENDEES` and restored by `RESET_ATTENDEE`; a module that needs a new one adds it there, not in the module.
 8. **Reset and remove act on exact names and owners**, never "everything matching a pattern".
@@ -50,7 +50,6 @@ Use fresh attendees: re-running a module on top of its own work fails on tags an
 
 | Where | Gap |
 |---|---|
-| Shared `banking-hol-pack` Workspace (`setup/14_workspace.sql`, DataOps configure) | writable by every attendee |
 | DE4 source notebook (`setup/tools/build_de4_notebook.py`) | writes shared Spark tables, task and alert |
 | DE1 | building dbt in the Workspace UI misses the personal dbt vars (`dbt/profiles.yml` `lab_db`/`lab_role`) |
 | DE2 | the generated graph check |
