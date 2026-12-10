@@ -79,6 +79,9 @@ A table per account: version, status, SQL files installed, grants re-applied, in
 
 - **"Not committed" means not on the accounts after re-provisioning.** Provisioning and `INSTALL.sql` read `branches/main` on GitHub.
 - **Many sessions in Admin > Compute after provisioning:** `SCHEDULE_LAB` makes one per day from the DataOps event start to end (the whole booking window, weekends included). Publish a Snowday with Compute wake and sleep ticked, or edit Sessions. Don't delete them without asking.
+- **Before a deploy, check nobody is mid-provisioning:** a deploy cuts off a browser-run wizard job's requests (`SELECT STATUS, COUNT(*) FROM BANKING_HOL.LAB.PROVISION_JOBS GROUP BY 1`: RUNNING or PENDING rows touched in the last minutes). Wait, or tell the facilitator to select **Retry** afterwards. Background jobs (`BACKGROUND = TRUE`) run in Snowflake and aren't affected.
+- **The facilitator can't open the console:** check their default role and secondary roles first (`SHOW USERS LIKE 'FACILITATOR'`): the app needs HOL_ADMIN in the session. See `hol-onboarding-wizard`.
+- **The instance count after a deploy:** put back `SETUP_CONFIG` `APP_INSTANCES`, not app.yml's 1 (UXGBAM with 151 seats needs `2,4`).
 - **A deploy fails with an App Runtime or build error:** read the log; nothing changed in the account. Retry once, then stop.
 - **Shell heredocs get mangled in this IDE:** write SQL or scripts with the file tool and run them by path.
 

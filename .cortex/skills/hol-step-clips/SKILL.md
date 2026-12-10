@@ -50,6 +50,7 @@ bash media/clip_recorder.sh drop <ACCOUNT> <same args>      # always, when done
 ```
 
 - **Never use an event's own attendee login:** changing its password breaks the one DataOps shows.
+- **Another account for one run:** `SNOWSIGHT_URL=https://app.snowflake.com/<org>/<account>/ node <script>` overrides `config.json`'s `snowsightUrl` (`media/lib.mjs`). Sign in again for it (the saved session belongs to one account), and delete `media/.auth` afterwards.
 - **First-run tips:** a new user sees a chain of them ("Workspaces basics", "Try the all-new Dashboards", "CoCo is here", "Publish when you're done", "Connect to get started!", "Turn off the clutter with focus mode"). `dismissTours` in `snowsight.mjs` closes them, and they stay closed for that user.
 - **`media/config.json` and `media/.auth/` are per clone and gitignored:** a new clone needs `config.json` copied from `config.example.json` (or another clone) and `npm install`.
 - **Stopping a run mid-recording** can lose the saved session: sign in again.

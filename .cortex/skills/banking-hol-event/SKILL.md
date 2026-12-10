@@ -99,6 +99,20 @@ Before committing a change to those job files, check every `script:` line has no
 
 In each account, the facilitator can run `CALL BANKING_HOL.LAB.WAKE_LAB();`, so the Lab Companion is warm before the start. The pipeline also stores the event times (`BANKING_HOL.LAB.SETUP_CONFIG`), and the background setup's last step makes one session per day from them, each with a wake (20 minutes before; in a multi-user lab it also warms the notebook pools), a settle (an hour in) and a sleep (30 minutes after; suspends attendees' apps). For a MULTI event, check **Facilitator > Admin > Compute > Sessions** the day before.
 
+### Make a single-user event multi-user by hand
+
+The DataOps project's `HOL_LAB_MODE` is project-wide, so a room event in a SINGLE project arrives with `FACILITATOR` as a plain attendee (HOL_PARTICIPANT, no HOL_ADMIN): it **can't open the facilitator console**, and the app's **Switch to multi-user** is out of its reach. Fix each account with its `HOL_COCO_ADMIN` key (`.keys/<slug>/hol_coco_admin.pem`, account names from `service_key.py connections <slug> --dry-run`), **after `SETUP_SUMMARY.ALL_READY`** (setup's last step makes the sessions):
+
+1. Check it is empty: `BANKING_HOL.LAB.ATTENDEES` and `PROVISION_JOBS` have no rows. Accounts built before 10 Dec 2026 also need `17`, `05`, `21` installed and the app redeployed (`hol-update-accounts`).
+2. As ACCOUNTADMIN: `GRANT ROLE HOL_ADMIN TO USER FACILITATOR; ALTER USER FACILITATOR SET DEFAULT_ROLE = HOL_ADMIN DEFAULT_SECONDARY_ROLES = ('ALL');`
+3. As HOL_ADMIN: `SETUP_CONFIG` `LAB_MODE = MULTI` and `APP_INSTANCES` (`1,1` under 40 seats, `2,4` for 150), then `CALL LAB.APPLY_CAPACITY(<n>)` (its "Application Service does not exist" item is normal: set instances with `ALTER APPLICATION SERVICE ... SET MIN_INSTANCES/MAX_INSTANCES` as HOL_ADMIN).
+4. Optional room password: `CALL LAB.ROOM_PASSWORD('SET', '')` generates one; you never see it (Admin and the projector show it).
+5. Seats: insert batches of 25 into `PROVISION_JOBS` with `BACKGROUND = TRUE` (`ATTENDEE_001...`; `SET JOB = (SELECT UUID_STRING())`, a bare `UUID_STRING()` is refused), set `ONBOARDING_STATE` `attendees` to `IN_PROGRESS` with that `jobId`, then `CALL LAB.START_BACKGROUND_JOB()`. About 12 minutes for 150; check each seat got its Workspace and dbt project.
+6. A long event window (booking a month to cover an unknown day) makes a session every day: `DELETE FROM LAB.LAB_SESSIONS; CALL LAB.SCHEDULE_SESSIONS(20);` drops their tasks, and the facilitator adds the real day(s) in Admin > Compute > Sessions.
+7. Anyone already signed in as `FACILITATOR` signs out and in again.
+
+Done this way: Barclays Tech Directors Lab (150 per account) and Barclays Snowcamp (10 per account), 10 Dec 2026. For a future event, `HOL_PRESEED_ATTENDEES` and `HOL_ROOM_PASSWORD` in Configure do steps 3-5 at build time, but only where the project is MULTI.
+
 ### 6. End the event
 
 ```bash
