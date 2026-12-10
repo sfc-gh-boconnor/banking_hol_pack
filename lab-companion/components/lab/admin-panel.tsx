@@ -18,6 +18,7 @@ import { TeamCard } from "@/components/lab/team-card"
 import { ModeWizard } from "@/components/lab/lab-mode-gate"
 import { ProjectorQr, SeatCards, SpareSeats, WalkInDesk } from "@/components/lab/walk-in-desk"
 import { postJson, useLabMode } from "@/components/lab/use-lab-mode"
+import { PrintAllCards, RoomPasswordCard, useRoomPassword } from "@/components/lab/room-password"
 import { cn } from "@/lib/utils"
 import { welcomeMailto } from "@/lib/welcome-email"
 
@@ -27,6 +28,7 @@ type Confirm = { title: string; body: string; action: string; user: string; dang
 export function AdminPanel() {
   const qc = useQueryClient()
   const mode = useLabMode()
+  const roomPw = useRoomPassword()
   const [changing, setChanging] = useState(false)
   const [adding, setAdding] = useState(false)
   const [confirm, setConfirm] = useState<Confirm | null>(null)
@@ -104,7 +106,9 @@ export function AdminPanel() {
   function confirmResetMany(users: string[]) {
     setConfirm({
       title: `New one-time passwords for ${users.length}?`,
-      body: "Their current passwords stop working, including anyone who has already signed in. Each signs in with the new password from their card; their MFA and their work stay. The new passwords are shown once, as seat cards (PDF or CSV).",
+      body: roomPw.data?.enabled
+        ? "The room password is on: attendee seats go back to it, so their printed cards keep working (helpers get a new password of their own). Use this to unlock a seat."
+        : "Their current passwords stop working, including anyone who has already signed in. Each signs in with the new password from their card; their MFA and their work stay. The new passwords are shown once, as seat cards (PDF or CSV).",
       action: "RESET_MANY", user: users[0], users, danger: true,
       preview: users.length > 1 ? users : undefined,
     })
@@ -239,6 +243,13 @@ export function AdminPanel() {
       <TeamCard />
 
       <ShortLinkCard />
+
+      {mode.data?.mode === "MULTI" && (
+        <div className="space-y-2">
+          <RoomPasswordCard />
+          <PrintAllCards />
+        </div>
+      )}
 
       {mode.data?.mode !== "MULTI" && attendees.some((a) => a.STATUS === "ACTIVE") && (
         <div className="flex flex-wrap items-center gap-3 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm">

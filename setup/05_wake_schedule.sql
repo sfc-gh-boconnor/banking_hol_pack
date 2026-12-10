@@ -102,6 +102,7 @@ $$
 DECLARE
     pools STRING;
     apps STRING DEFAULT 'attendee apps not checked';
+    room VARIANT;
 BEGIN
     ALTER APPLICATION SERVICE IF EXISTS BANKING_HOL.LAB.LAB_COMPANION SET AUTO_SUSPEND_SECS = :IDLE_SECS;
     CALL BANKING_HOL.LAB.POOL_WARMTH('SETTLE', 0) INTO :pools;
@@ -112,7 +113,13 @@ BEGIN
     EXCEPTION
         WHEN OTHER THEN apps := 'attendee apps not suspended: ' || LEFT(SQLERRM, 100);
     END;
-    RETURN 'Auto-suspend set to ' || :IDLE_SECS || 's at ' || CURRENT_TIMESTAMP()::STRING || '; ' || pools || '; ' || apps;
+    -- a room password (setup/17) must not outlive the event: after the last session, attendee seats are disabled
+    BEGIN
+        CALL BANKING_HOL.LAB.ROOM_PASSWORD('AFTER_EVENT', '') INTO :room;
+    EXCEPTION
+        WHEN OTHER THEN room := 'room password not checked';
+    END;
+    RETURN 'Auto-suspend set to ' || :IDLE_SECS || 's at ' || CURRENT_TIMESTAMP()::STRING || '; ' || pools || '; ' || apps || '; room ' || LEFT(COALESCE(room::STRING, ''), 120);
 END;
 $$;
 

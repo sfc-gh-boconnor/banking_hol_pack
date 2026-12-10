@@ -36,6 +36,13 @@ Status comes from the account first (attendee and helper counts, `SHORT_URL`, `L
 ## Design rules (keep them when changing it)
 
 - **Passwords are never stored.** Lost cards are recovered by re-issuing passwords for unclaimed spare seats (`RESET_PASSWORDS`), which invalidates their old cards.
+- **The one exception: the room password** (optional, step 4 and Admin, `LAB.ROOM_PASSWORD` in `setup/17`).
+  - **What it does:** every attendee seat gets the same password, so cards survive a re-issue and **Print cards for every seat** works at any time. Helpers and the facilitator keep their own passwords.
+  - **Where it's kept:** in `BANKING_HOL.LAB.ROOM_PASSWORD`, owned by `HOL_LAB_OPS` with no grants, so only the procedures read it. The API never returns it for `STATUS` or `OFF`.
+  - **Re-issue:** Snowflake refuses a recently used password (`PRIOR_USE`), so re-issuing an attendee seat unlocks and re-enables it rather than setting the password again.
+  - **On the screen:** **Show on projector** fetches it live and shows **Password: ...**. Cards can print "on the screen" instead, so they never go out of date. It is never put in the slide deck.
+  - **After the event:** the sleep task (`SLEEP_LAB`, `setup/05`) calls `ROOM_PASSWORD('AFTER_EVENT')`. Once no session is left, attendee seats are disabled and the password forgotten.
+  - **Testing:** never test it on an account with real attendees, because `SET` changes every attendee seat's password.
 - **Batches are recorded before they run** (`PROVISION_JOBS`). `RUN_BATCH` reads the names from the job, never from the browser, skips a batch already `DONE`, and marks it `FAILED` if any seat failed. `ADD_ATTENDEES` never makes a user twice, so Resume and Retry are safe.
 - **The facilitator's lab is not in `LAB.ATTENDEES`.** Deleting attendees drops their users and Standalone disables them, so the facilitator must never be on that list. `namespaceOf` (`lib/lab-mode.ts`) and `RUN_CATCHUP` (`setup/11b`) fall back to `FACILITATOR_LABS`.
 - **`REGISTER` always uses the signed-in user**; the procedure also refuses anyone without HOL_ADMIN.

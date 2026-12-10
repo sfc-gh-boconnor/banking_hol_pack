@@ -27,6 +27,7 @@ Everything here was learned on real runs (150 attendees on ylflhs, 8 Dec 2026; t
 - **Request limit:** each batch is one app request that waits for `ADD_ATTENDEES`. A batch must finish in about a minute or the browser's request is cut off while Snowflake carries on. The wizard uses **2 seats per batch** and, when a request is dropped, waits for the batch's real result in `LAB.PROVISION_JOBS` (`lib/onboarding.ts`, `app/api/onboarding`). **Known issue:** Admin's Quick add still uses 5 per batch (`SEAT_BATCH` in `lib/spare-seats.ts`) and can show false failures in a big run; prefer the wizard for large numbers until it is changed.
 - **dbt projects** (one per attendee, for DE1/DE2) fail under concurrency ("Failed to upload file"): `ensure_dbt_all` retries failures one at a time and reports seats still without one. Re-adding the same seats retries them.
 - **Compute is sized once at the end** (`skipCapacity` per batch, one `/api/lab-mode` MULTI call). Resizing per batch restarted the app and dropped later batches (only 25 of 150 made, 8 Dec).
+- **Room password (optional):** for big rooms, one password for every attendee seat (wizard step 4 or Admin), shown on the projector. A re-issue no longer breaks printed cards. See `hol-onboarding-wizard`.
 - **Passwords** are shown once. Seats made while the page lost touch need **Re-issue** (wizard step 5, or Admin > select > New passwords for selected: `LAB.RESET_PASSWORDS`, 25 at a time).
 
 ## When the screen and the database disagree

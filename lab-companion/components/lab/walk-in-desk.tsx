@@ -289,8 +289,15 @@ export function SeatCards({ cards, error, onClose, onSaved }: { cards: Result[];
 export function ProjectorQr() {
   const info = useLabMode().data
   const [open, setOpen] = useState(false)
+  // the room password (setup/17), if on: fetched fresh each time the screen opens, never stored in the deck
+  const [roomPw, setRoomPw] = useState<string | null>(null)
   const target = info?.appUrl ?? info?.snowsightUrl ?? ""
   const printed = info?.shortUrl ?? target
+  useEffect(() => {
+    if (!open) { setRoomPw(null); return }
+    postJson<{ enabled?: boolean; password?: string }>("/api/attendees", { action: "ROOM_PASSWORD_GET" }, "PATCH")
+      .then((r) => setRoomPw(r?.enabled && r.password ? r.password : null)).catch(() => setRoomPw(null))
+  }, [open])
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false)
@@ -310,11 +317,12 @@ export function ProjectorQr() {
             <h1 className="text-5xl font-bold tracking-tight">Join the lab</h1>
             <ol className="list-decimal space-y-3 pl-8 text-2xl">
               <li>On your <b>laptop</b>, open the link below (or scan the code with the laptop camera)</li>
-              <li>Sign in with the user name and password on your card</li>
+              <li>{roomPw ? <>Sign in with the user name on your card and the password below</> : <>Sign in with the user name and password on your card</>}</li>
               <li>For MFA, choose <b>Authenticator app</b> and scan its code with your phone</li>
             </ol>
             <p className="text-lg text-muted-foreground">No card? Ask a helper for a spare seat.</p>
             <p className="break-all font-mono text-xl font-semibold">{printed.replace(/^https:\/\//, "")}</p>
+            {roomPw && <p className="text-3xl">Password: <span className="font-mono font-bold">{roomPw}</span></p>}
             <p className="text-base text-muted-foreground">Sign in on the laptop, not your phone. Skip passkeys: a passkey saved on your phone is awkward to use from the laptop.</p>
           </div>
         </div>

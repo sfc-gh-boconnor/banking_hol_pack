@@ -15,6 +15,7 @@ import { TeamCard } from "@/components/lab/team-card"
 import { AttendeeImport } from "@/components/lab/attendee-import"
 import { ProjectorQr, SeatCards, type Result } from "@/components/lab/walk-in-desk"
 import { postJson } from "@/components/lab/use-lab-mode"
+import { PrintAllCards, RoomPasswordCard, useRoomPassword } from "@/components/lab/room-password"
 import { batches, MAX_SEATS, runBatches, SEAT_PARALLEL } from "@/lib/spare-seats"
 import { batchesToRun, TINYURL_SIGNUP, TINYURL_TOKENS, type JobBatch, type OnboardingFacts, type StepId, type StepState } from "@/lib/onboarding"
 import { cn } from "@/lib/utils"
@@ -348,6 +349,7 @@ function AttendeesStep({ facts, onCards, onBusy }: { facts: OnboardingFacts; onC
   const made = prog ? Math.min(prog.totalSeats, Math.max(live, prog.seats)) : 0
   return (
     <>
+      {!busy && <RoomPasswordCard compact />}
       <div className="flex gap-2">
         <Button size="sm" variant={method === "number" ? "default" : "outline"} disabled={busy} onClick={() => setMethod("number")}>By number</Button>
         <Button size="sm" variant={method === "csv" ? "default" : "outline"} disabled={busy} onClick={() => setMethod("csv")}>Upload a CSV</Button>
@@ -404,6 +406,8 @@ function CardsStep({ facts, cards, onCards, onBusy }: { facts: OnboardingFacts; 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const list = useQuery<{ attendees: Attendee[] }>({ queryKey: ["attendees"], queryFn: async () => (await fetch("/api/attendees")).json() })
+  const roomPw = useRoomPassword()
+  const room = roomPw.data?.enabled === true
   const have = new Set(cards.map((c) => c.username))
   const missing = (list.data?.attendees ?? []).filter((a) => a.STATUS === "ACTIVE" && !a.IS_HELPER && a.IS_SPARE && !have.has(a.USER_NAME)).map((a) => a.USER_NAME)
 
@@ -425,9 +429,12 @@ function CardsStep({ facts, cards, onCards, onBusy }: { facts: OnboardingFacts; 
   if (facts.mode !== "MULTI") return <p>Standalone lab: there are no attendee cards.</p>
   return (
     <>
-      <p>Each card has a QR code, the short link, the user name and the one-time password. <b>The passwords are shown once and never stored</b>, so download the PDF (eight cards to an A4 page) or print them now.</p>
+      <p>Each card has a QR code, the short link, the user name and the password. {room
+        ? <>The <b>room password</b> is on, so every attendee card has the same password and you can print them again at any time.</>
+        : <><b>The passwords are shown once and never stored</b>, so download the PDF (eight cards to an A4 page) or print them now.</>}</p>
       {cards.length > 0 && <Button onClick={() => setShow(true)}>Open {cards.length} card{cards.length === 1 ? "" : "s"}</Button>}
-      {missing.length > 0 && (
+      <PrintAllCards />
+      {!room && missing.length > 0 && (
         <div className="space-y-2 rounded-md border p-3">
           <p className="font-medium">{missing.length} unclaimed seat{missing.length === 1 ? " has" : "s have"} no card in this browser</p>
           <p className="text-muted-foreground">If you closed the tab before saving, or seats were made while it was closed, give them new passwords and print fresh cards. Their old cards stop working.</p>

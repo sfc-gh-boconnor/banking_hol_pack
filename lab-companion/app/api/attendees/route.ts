@@ -3,6 +3,8 @@
  * POST  /api/attendees - { rows: [{first_name, last_name, email, team, username?, helper?}] } creates them with
  *                        one-time passwords (facilitators only). The passwords are in this response only.
  * PATCH /api/attendees - { user, action: RESET_PASSWORD | DISABLE | ENABLE | HELPER_ON | HELPER_OFF | RESET_WORK | PREVIEW_RESET }
+ *                        { action: ROOM_PASSWORD_STATUS | ROOM_PASSWORD_GET | ROOM_PASSWORD_OFF }, { action: ROOM_PASSWORD_SET, value? }:
+ *                        one password for every attendee seat (LAB.ROOM_PASSWORD); STATUS never returns it
  */
 import { callVariant, isLabAdmin, isLabHelper } from "@/lib/lab-mode"
 import { querySnowflake } from "@/lib/snowflake"
@@ -14,6 +16,9 @@ export const dynamic = "force-dynamic"
 const NO_STORE = { "Cache-Control": "no-store" }
 
 const ACTIONS = ["RESET_PASSWORD", "DISABLE", "ENABLE", "HELPER_ON", "HELPER_OFF", "RESET_WORK", "PREVIEW_RESET", "DELETE"] as const
+const ROOM_ACTIONS: Record<string, string> = {
+  ROOM_PASSWORD_STATUS: "STATUS", ROOM_PASSWORD_GET: "GET", ROOM_PASSWORD_SET: "SET", ROOM_PASSWORD_OFF: "OFF",
+}
 
 export async function GET() {
   if (!(await isLabHelper())) return Response.json({ error: "Helpers and facilitators only" }, { status: 403 })
@@ -55,8 +60,22 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   if (!(await isLabAdmin())) return Response.json({ error: "Only facilitators (HOL_ADMIN) can manage attendees" }, { status: 403 })
-  const { user, users, action, minutes, skipPasswordChange } = (await req.json().catch(() => ({}))) as {
-    user?: unknown; users?: unknown; action?: unknown; minutes?: unknown; skipPasswordChange?: unknown
+  const { user, users, action, minutes, skipPasswordChange, value } = (await req.json().catch(() => ({}))) as {
+    user?: unknown; users?: unknown; action?: unknown; minutes?: unknown; skipPasswordChange?: unknown; value?: unknown
+  }
+  // the room password: one password for every attendee seat, so printed cards survive a re-issue
+  if (typeof action === "string" && ROOM_ACTIONS[action]) {
+    const v = action === "ROOM_PASSWORD_SET" && typeof value === "string" ? value.trim().slice(0, 64) : ""
+    try {
+      const result = await callVariant("CALL BANKING_HOL.LAB.ROOM_PASSWORD(?, ?)", [ROOM_ACTIONS[action], v])
+      if (result?.error) return Response.json(result, { status: 400, headers: NO_STORE })
+      // STATUS and OFF never carry the password, whatever the procedure returns
+      if (action === "ROOM_PASSWORD_STATUS" || action === "ROOM_PASSWORD_OFF") delete result?.password
+      return Response.json(result, { headers: NO_STORE })
+    } catch (e) {
+      console.error(new Date().toISOString(), "[attendees] room password failed", action) // never the value
+      return Response.json({ error: "The room password couldn't be changed" }, { status: 500, headers: NO_STORE })
+    }
   }
   const validUsers = Array.isArray(users) && users.length > 0 && users.length <= 500 &&
     users.every((u) => typeof u === "string" && /^[A-Za-z0-9_.@-]{1,120}$/.test(u))

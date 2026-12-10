@@ -38,6 +38,7 @@ GRANT CREATE COMPUTE POOL ON ACCOUNT TO ROLE HOL_LAB_OPS;    -- a notebook pool 
 GRANT USAGE, MODIFY ON WAREHOUSE BANKING_WH TO ROLE HOL_LAB_OPS;
 GRANT USAGE ON DATABASE BANKING_HOL TO ROLE HOL_LAB_OPS;
 GRANT USAGE, CREATE PROCEDURE ON SCHEMA BANKING_HOL.LAB TO ROLE HOL_LAB_OPS;
+GRANT CREATE TABLE ON SCHEMA BANKING_HOL.LAB TO ROLE HOL_LAB_OPS;   -- LAB.ROOM_PASSWORD, readable by its procedures only
 GRANT USAGE ON DATABASE SNOWFLAKE_INTELLIGENCE TO ROLE HOL_LAB_OPS;
 GRANT USAGE ON SCHEMA SNOWFLAKE_INTELLIGENCE.AGENTS TO ROLE HOL_LAB_OPS;
 -- each attendee's own copy of the dbt project (DE1) comes from the lab repo
@@ -162,8 +163,23 @@ GRANT SELECT, DELETE ON TABLE BANKING_HOL.LAB.HELP_REQUESTS TO ROLE HOL_LAB_OPS;
 -- REMOVE_ATTENDEE clears messages to and from them, and what they read
 GRANT SELECT, DELETE ON TABLE BANKING_HOL.LAB.MESSAGES TO ROLE HOL_LAB_OPS;
 GRANT SELECT, DELETE ON TABLE BANKING_HOL.LAB.MESSAGE_READS TO ROLE HOL_LAB_OPS;
+-- ROOM_PASSWORD('AFTER_EVENT') checks that no session is left (setup/05)
+GRANT SELECT ON TABLE BANKING_HOL.LAB.LAB_SESSIONS TO ROLE HOL_LAB_OPS;
 
 USE ROLE HOL_LAB_OPS;
+
+-- -----------------------------------------------------
+-- The room password (optional): one password for every attendee seat, so printed cards survive a
+-- re-issue and can be printed again at any time. A deliberate exception to "passwords are never
+-- stored", for rooms that ask for it: the table belongs to HOL_LAB_OPS (held by ACCOUNTADMIN only)
+-- with no grants, so only the owner's-rights procedures below read it. Helpers and facilitators
+-- always keep their own passwords. Empty table = per-seat passwords, as before.
+-- -----------------------------------------------------
+CREATE TABLE IF NOT EXISTS BANKING_HOL.LAB.ROOM_PASSWORD (
+    VALUE  VARCHAR,
+    SET_BY VARCHAR,
+    SET_AT TIMESTAMP_LTZ
+) COMMENT = 'Multi-user lab: the optional room password for every attendee seat (procedures only)';
 
 -- -----------------------------------------------------
 -- LAB.ADD_ATTENDEES(ROWS_JSON): create attendees from the facilitator's list
@@ -222,6 +238,12 @@ def password():
              "Jade", "Kiwi", "Lark", "Lilac", "Lynx", "Mesa", "Moss", "Nova", "Opal", "Orchid", "Pearl", "Puffin",
              "Quill", "Ridge", "Sage", "Shell", "Spark", "Storm", "Swan", "Tide", "Trout", "Tundra", "Wren"]
     return "-".join(secrets.choice(words) for _ in range(3)) + "-" + f"{secrets.randbelow(90) + 10}"
+
+
+def room_password(session):
+    """The room password if the facilitator set one (LAB.ROOM_PASSWORD), else None. Attendee seats only."""
+    rows = session.sql("SELECT VALUE FROM BANKING_HOL.LAB.ROOM_PASSWORD ORDER BY SET_AT DESC LIMIT 1").collect()
+    return rows[0]["VALUE"] if rows and rows[0]["VALUE"] else None
 
 def exists(session, sql):
     return len(session.sql(sql).collect()) > 0
@@ -385,6 +407,7 @@ def ensure_lab(session, user, k):
 
 
 def run(session, rows_json):
+    room = room_password(session)
     rows = json.loads(rows_json or "[]")
     if not isinstance(rows, list) or not rows:
         return {"error": "No attendees in the list"}
@@ -421,7 +444,8 @@ def run(session, rows_json):
                     session.sql(f"ALTER USER {q(found[0]['name'])} RENAME TO {q(user)}").collect()
                 status, message = "existing", "User already existed: given a lab database; password unchanged"
             else:
-                pw = password()
+                # the room password, when the facilitator set one, for attendee seats (helpers keep their own)
+                pw = (room if room and not helper else None) or password()
                 session.sql(
                     f"CREATE USER {q(user)} LOGIN_NAME = {lit(user)} PASSWORD = {lit(pw)} MUST_CHANGE_PASSWORD = FALSE"
                     f" FIRST_NAME = {lit(r.get('first_name', ''))} LAST_NAME = {lit(r.get('last_name', ''))}"
@@ -510,17 +534,28 @@ def password():
              "Quill", "Ridge", "Sage", "Shell", "Spark", "Storm", "Swan", "Tide", "Trout", "Tundra", "Wren"]
     return "-".join(secrets.choice(words) for _ in range(3)) + "-" + f"{secrets.randbelow(90) + 10}"
 
+
+def room_password(session):
+    """The room password if the facilitator set one (LAB.ROOM_PASSWORD), else None. Attendee seats only."""
+    rows = session.sql("SELECT VALUE FROM BANKING_HOL.LAB.ROOM_PASSWORD ORDER BY SET_AT DESC LIMIT 1").collect()
+    return rows[0]["VALUE"] if rows and rows[0]["VALUE"] else None
+
 def run(session, user_name, action):
     user = (user_name or "").upper()
     action = (action or "").upper()
-    row = session.sql("SELECT USER_NAME FROM BANKING_HOL.LAB.ATTENDEES WHERE USER_NAME = ?", params=[user]).collect()
+    row = session.sql("SELECT USER_NAME, COALESCE(IS_HELPER, FALSE) AS IS_HELPER FROM BANKING_HOL.LAB.ATTENDEES WHERE USER_NAME = ?", params=[user]).collect()
     if not row:
         return {"error": f"{user} is not a lab attendee"}
     sql = lambda s: session.sql(s).collect()
     if action == "RESET_PASSWORD":
+        room = None if row[0]["IS_HELPER"] else room_password(session)
+        if room:
+            # already the room password (Snowflake refuses it again as PRIOR_USE): unlock and re-enable the seat
+            sql(f"ALTER USER {q(user)} SET DISABLED = FALSE MINS_TO_UNLOCK = 0")
+            return {"username": user, "password": room, "room_password": True}
         pw = password()
         sql(f"ALTER USER {q(user)} SET PASSWORD = {lit(pw)} MUST_CHANGE_PASSWORD = FALSE DISABLED = FALSE")
-        return {"username": user, "password": pw}
+        return {"username": user, "password": pw, "room_password": False}
     if action in ("DISABLE", "ENABLE"):
         sql(f"ALTER USER {q(user)} SET DISABLED = {'TRUE' if action == 'DISABLE' else 'FALSE'}")
         session.sql("UPDATE BANKING_HOL.LAB.ATTENDEES SET STATUS = ?, UPDATED_AT = CURRENT_TIMESTAMP() WHERE USER_NAME = ?",
@@ -841,27 +876,164 @@ def password():
              "Quill", "Ridge", "Sage", "Shell", "Spark", "Storm", "Swan", "Tide", "Trout", "Tundra", "Wren"]
     return "-".join(secrets.choice(words) for _ in range(3)) + "-" + f"{secrets.randbelow(90) + 10}"
 
+
+def room_password(session):
+    """The room password if the facilitator set one (LAB.ROOM_PASSWORD), else None. Attendee seats only."""
+    rows = session.sql("SELECT VALUE FROM BANKING_HOL.LAB.ROOM_PASSWORD ORDER BY SET_AT DESC LIMIT 1").collect()
+    return rows[0]["VALUE"] if rows and rows[0]["VALUE"] else None
+
 def run(session, users_json):
     want = [str(u).upper() for u in (json.loads(users_json or "[]") or [])][:500]
     if not want:
         return {"error": "No attendees in the list"}
-    known = {r["USER_NAME"] for r in session.sql(
-        "SELECT USER_NAME FROM BANKING_HOL.LAB.ATTENDEES WHERE ARRAY_CONTAINS(USER_NAME::VARIANT, PARSE_JSON(?))",
+    known = {r["USER_NAME"]: r["IS_HELPER"] for r in session.sql(
+        "SELECT USER_NAME, COALESCE(IS_HELPER, FALSE) AS IS_HELPER FROM BANKING_HOL.LAB.ATTENDEES WHERE ARRAY_CONTAINS(USER_NAME::VARIANT, PARSE_JSON(?))",
         params=[json.dumps(want)]).collect()}
+    room = room_password(session)
     jobs, out = [], []
     for u in want:
         if u not in known:
             out.append({"username": u, "status": "skipped", "message": "Not a lab attendee"})
+            continue
+        if room and not known[u]:
+            # an attendee seat already has the room password (SET and ADD_ATTENDEES give it, and Snowflake
+            # refuses it again as PRIOR_USE): unlock and re-enable it, so its printed card works again
+            jobs.append((u, room, session.sql(f"ALTER USER {q(u)} SET DISABLED = FALSE MINS_TO_UNLOCK = 0").collect_nowait()))
             continue
         pw = password()
         jobs.append((u, pw, session.sql(f"ALTER USER {q(u)} SET PASSWORD = {lit(pw)} MUST_CHANGE_PASSWORD = FALSE DISABLED = FALSE").collect_nowait()))
     for u, pw, job in jobs:
         try:
             job.result("no_result")   # waits; a plain result() would run a RESULT_SCAN for each
-            out.append({"username": u, "password": pw, "status": "reset", "message": "New one-time password"})
+            same = bool(room) and pw == room
+            out.append({"username": u, "password": pw, "status": "reset",
+                        "message": "Room password (cards unchanged)" if same else "New one-time password"})
         except Exception as e:
             out.append({"username": u, "status": "failed", "message": str(e)[:200]})
     return {"results": out}
+$$;
+
+-- -----------------------------------------------------
+-- LAB.ROOM_PASSWORD(ACTION, VALUE): one password for every attendee seat (helpers keep their own).
+--   STATUS  -> {enabled, set_by, set_at}, never the password
+--   GET     -> {enabled, password}: for printing every seat's card again
+--   SET     -> VALUE, or '' to generate one (Word-Word-Word-NN). Checked against Snowflake's default
+--              policy (14+ characters, an upper, a lower and a digit), stored, then set on every
+--              ACTIVE attendee seat. Returns {password, applied, failed}
+--   OFF     -> forget it; seats keep their current password until re-issued (then per-seat again)
+--   AFTER_EVENT -> run by the sleep task (setup/05): once no session is left, disable the attendee
+--              seats and forget it, so a shared password doesn't outlive the event
+-- -----------------------------------------------------
+CREATE OR REPLACE PROCEDURE BANKING_HOL.LAB.ROOM_PASSWORD(ACTION VARCHAR, VALUE VARCHAR)
+RETURNS VARIANT
+LANGUAGE PYTHON
+RUNTIME_VERSION = '3.11'
+PACKAGES = ('snowflake-snowpark-python')
+HANDLER = 'run'
+COMMENT = 'Multi-user lab: one password for every attendee seat (status, get, set, off)'
+EXECUTE AS OWNER
+AS
+$$
+import secrets
+
+
+def q(ident):
+    return '"' + ident.replace('"', '""') + '"'
+
+
+def lit(s):
+    return "'" + str(s).replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def password():
+    # easy to copy from a card: Word-Word-Word-NN (14 to 23 characters, words of 6 letters at most). Passes Snowflake's default policy
+    # (14+ characters, an upper, a lower and a digit); 146 words x3 and 2 digits is about 28 bits, fine for a
+    # one-time password that must be changed at first sign-in, with MFA and Snowflake's lockout behind it
+    words = ["Amber", "Anchor", "Apple", "Arrow", "Badger", "Basket", "Beacon", "Berry", "Birch", "Bison",
+             "Breeze", "Bridge", "Brook", "Cabin", "Candle", "Canoe", "Canyon", "Castle", "Cedar", "Cherry",
+             "Cliff", "Clover", "Cobalt", "Comet", "Copper", "Coral", "Cotton", "Crane", "Crown", "Daisy",
+             "Delta", "Desert", "Dragon", "Eagle", "Ember", "Falcon", "Fern", "Finch", "Forest", "Fossil", "Fox",
+             "Garden", "Garnet", "Ginger", "Harbor", "Hazel", "Heron", "Honey", "Island", "Ivory", "Jasper",
+             "Jungle", "Kettle", "Kite", "Lagoon", "Lemon", "Lotus", "Magnet", "Mango", "Maple", "Marble",
+             "Meadow", "Melon", "Meteor", "Mint", "Monkey", "Moose", "Nectar", "Nutmeg", "Oasis", "Ocean",
+             "Olive", "Orbit", "Otter", "Panda", "Parrot", "Peach", "Pebble", "Pepper", "Pine", "Planet", "Plum",
+             "Pony", "Quartz", "Rabbit", "Raven", "Reef", "River", "Robin", "Rocket", "Saddle", "Salmon",
+             "Shadow", "Silver", "Spruce", "Stone", "Summit", "Sunset", "Tiger", "Topaz", "Tulip", "Valley",
+             "Velvet", "Violet", "Walnut", "Willow", "Winter", "Wolf", "Yarrow", "Zebra", "Zephyr", "Acorn",
+             "Bamboo", "Banjo", "Bloom", "Cactus", "Cloud", "Dune", "Fable", "Flint", "Frost", "Grove", "Hollow",
+             "Jade", "Kiwi", "Lark", "Lilac", "Lynx", "Mesa", "Moss", "Nova", "Opal", "Orchid", "Pearl", "Puffin",
+             "Quill", "Ridge", "Sage", "Shell", "Spark", "Storm", "Swan", "Tide", "Trout", "Tundra", "Wren"]
+    return "-".join(secrets.choice(words) for _ in range(3)) + "-" + f"{secrets.randbelow(90) + 10}"
+
+
+def room_password(session):
+    """The room password if the facilitator set one (LAB.ROOM_PASSWORD), else None."""
+    rows = session.sql("SELECT VALUE FROM BANKING_HOL.LAB.ROOM_PASSWORD ORDER BY SET_AT DESC LIMIT 1").collect()
+    return rows[0]["VALUE"] if rows and rows[0]["VALUE"] else None
+
+
+def valid(pw):
+    return (14 <= len(pw) <= 64 and any(c.isupper() for c in pw) and any(c.islower() for c in pw)
+            and any(c.isdigit() for c in pw) and "'" not in pw and "\\" not in pw)
+
+
+def run(session, action, value):
+    action = (action or "STATUS").upper()
+    if action not in ("STATUS", "GET", "SET", "OFF", "AFTER_EVENT"):
+        return {"error": "ACTION must be STATUS, GET, SET, OFF or AFTER_EVENT"}
+    if action == "AFTER_EVENT":
+        # the sleep task after each session (setup/05 SLEEP_LAB): once no session is left, a shared password
+        # must not outlive the event, so the attendee seats are disabled and the password forgotten
+        if room_password(session) is None:
+            return {"done": False, "reason": "no room password"}
+        left = session.sql("SELECT COUNT(*) AS N FROM BANKING_HOL.LAB.LAB_SESSIONS WHERE END_AT > CURRENT_TIMESTAMP()").collect()[0]["N"]
+        if left:
+            return {"done": False, "reason": f"{left} session(s) still to come"}
+        seats = [r["USER_NAME"] for r in session.sql(
+            "SELECT USER_NAME FROM BANKING_HOL.LAB.ATTENDEES WHERE STATUS = 'ACTIVE' AND NOT COALESCE(IS_HELPER, FALSE)").collect()]
+        jobs = [(u, session.sql(f"ALTER USER {q(u)} SET DISABLED = TRUE").collect_nowait()) for u in seats]
+        done = []
+        for u, job in jobs:
+            try:
+                job.result("no_result")
+                done.append(u)
+            except Exception:
+                pass
+        if done:
+            session.sql("UPDATE BANKING_HOL.LAB.ATTENDEES SET STATUS = 'DISABLED', UPDATED_AT = CURRENT_TIMESTAMP() "
+                        "WHERE ARRAY_CONTAINS(USER_NAME::VARIANT, PARSE_JSON(?))", params=[__import__("json").dumps(done)]).collect()
+        session.sql("DELETE FROM BANKING_HOL.LAB.ROOM_PASSWORD").collect()
+        return {"done": True, "disabled": len(done), "failed": len(seats) - len(done)}
+    if action == "STATUS":
+        rows = session.sql("SELECT SET_BY, TO_VARCHAR(SET_AT) AS SET_AT FROM BANKING_HOL.LAB.ROOM_PASSWORD ORDER BY SET_AT DESC LIMIT 1").collect()
+        return {"enabled": bool(rows), "set_by": rows[0]["SET_BY"] if rows else None, "set_at": rows[0]["SET_AT"] if rows else None}
+    if action == "GET":
+        pw = room_password(session)
+        return {"enabled": pw is not None, "password": pw}
+    if action == "OFF":
+        session.sql("DELETE FROM BANKING_HOL.LAB.ROOM_PASSWORD").collect()
+        return {"enabled": False}
+    pw = (value or "").strip() or password()
+    if not valid(pw):
+        return {"error": "The room password needs 14 to 64 characters with an upper-case letter, a lower-case letter and a digit (no quotes or backslashes)"}
+    me = session.sql("SELECT CURRENT_USER() AS U").collect()[0]["U"]
+    before = room_password(session)
+    session.sql("DELETE FROM BANKING_HOL.LAB.ROOM_PASSWORD").collect()
+    session.sql("INSERT INTO BANKING_HOL.LAB.ROOM_PASSWORD (VALUE, SET_BY, SET_AT) SELECT ?, ?, CURRENT_TIMESTAMP()", params=[pw, me]).collect()
+    seats = [r["USER_NAME"] for r in session.sql(
+        "SELECT USER_NAME FROM BANKING_HOL.LAB.ATTENDEES WHERE STATUS = 'ACTIVE' AND NOT COALESCE(IS_HELPER, FALSE)").collect()]
+    jobs = [(u, session.sql(f"ALTER USER {q(u)} SET PASSWORD = {lit(pw)} MUST_CHANGE_PASSWORD = FALSE").collect_nowait()) for u in seats]
+    failed = []
+    for u, job in jobs:
+        try:
+            job.result("no_result")
+        except Exception as e:
+            # saving the same room password again: seats that already have it refuse it as PRIOR_USE
+            if "PRIOR_USE" in str(e) and pw == before:
+                continue
+            msg = "this seat had that password recently: choose a different room password" if "PRIOR_USE" in str(e) else str(e)[:200]
+            failed.append({"username": u, "message": msg.replace(pw, "***")})
+    return {"enabled": True, "password": pw, "applied": len(seats) - len(failed), "failed": failed}
 $$;
 
 -- -----------------------------------------------------
@@ -952,6 +1124,7 @@ GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.REMOVE_ATTENDEE(VARCHAR) TO ROLE HOL_AD
 GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.ADD_ATTENDEES(VARCHAR) TO ROLE HOL_ADMIN;
 GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.MANAGE_ATTENDEE(VARCHAR, VARCHAR) TO ROLE HOL_ADMIN;
 GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.RESET_PASSWORDS(VARCHAR) TO ROLE HOL_ADMIN;
+GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.ROOM_PASSWORD(VARCHAR, VARCHAR) TO ROLE HOL_ADMIN;
 GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.EASY_SIGN_IN(VARCHAR, INTEGER, BOOLEAN) TO ROLE HOL_ADMIN;
 GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.RESET_ATTENDEE(VARCHAR, BOOLEAN) TO ROLE HOL_ADMIN;
 GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.APPLY_CAPACITY(INTEGER) TO ROLE HOL_ADMIN;
