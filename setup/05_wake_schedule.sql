@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS LAB_SESSIONS (
     WARM_FRACTION FLOAT DEFAULT 0.33,   -- share of each notebook pool's attendees kept warm at the start
     UPDATED_AT    TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP()
 ) COMMENT = 'Lab sessions (one per day): when to warm the lab up, settle it and put it to sleep';
+GRANT SELECT ON TABLE LAB_SESSIONS TO ROLE HOL_LAB_OPS;
 
 -- the notebook pools' warmth (setup/17 LAB.SET_POOL_WARMTH; an account without it just skips this)
 CREATE OR REPLACE PROCEDURE POOL_WARMTH(MODE STRING, FRACTION FLOAT)
