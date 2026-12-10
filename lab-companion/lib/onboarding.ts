@@ -34,7 +34,7 @@ export type OnboardingFacts = {
   /** the furthest any Snowday has got (setup/22): attendees see it once PUBLISHED */
   snowday?: "DRAFT" | "TESTING" | "PUBLISHED" | null
   /** the latest provisioning job, if any batch is not done */
-  openJob: { jobId: string; total: number; done: number; failed: number; pending: number } | null
+  openJob: { jobId: string; total: number; done: number; failed: number; pending: number; background?: boolean } | null
 }
 
 export type StepState = StepDef & { status: StepStatus; note: string }
@@ -81,7 +81,9 @@ export function deriveSteps(facts: OnboardingFacts, stored: Partial<Record<StepI
 function attendeesStatus(f: OnboardingFacts, target: number): { status: StepStatus; note: string } {
   if (f.mode === "SINGLE") return { status: "SKIPPED", note: "Standalone: no attendees to add" }
   if (f.openJob?.failed) return { status: "ERROR", note: `${f.openJob.failed} batch${f.openJob.failed === 1 ? "" : "es"} failed: retry them` }
-  if (f.openJob?.pending) return { status: "IN_PROGRESS", note: `${f.openJob.done} of ${f.openJob.total} batches done: resume to finish` }
+  if (f.openJob?.pending) return { status: "IN_PROGRESS", note: f.openJob.background
+    ? `${f.openJob.done} of ${f.openJob.total} batches done: running in the background`
+    : `${f.openJob.done} of ${f.openJob.total} batches done: resume to finish` }
   if (!f.attendees) return { status: "NOT_STARTED", note: "" }
   if (target && f.attendees < target) return { status: "PARTIAL", note: `${f.attendees} of ${target} attendees: add ${target - f.attendees} more` }
   return { status: "DONE", note: `${f.attendees} attendee${f.attendees === 1 ? "" : "s"}` }

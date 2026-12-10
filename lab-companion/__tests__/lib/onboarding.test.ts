@@ -37,6 +37,12 @@ describe("onboarding: returning facilitator", () => {
     expect(currentStep(steps)).toBe("short_link")
   })
 
+  it("says a background job is running rather than asking to resume it", () => {
+    const s = deriveSteps({ ...base, attendees: 50, openJob: { jobId: "j", total: 6, done: 2, failed: 0, pending: 4, background: true } }, {}).find((x) => x.id === "attendees")!
+    expect(s.status).toBe("IN_PROGRESS")
+    expect(s.note).toContain("in the background")
+  })
+
   it("flags failed batches so they can be retried", () => {
     const s = deriveSteps({ ...base, attendees: 140, openJob: { jobId: "j", total: 30, done: 28, failed: 2, pending: 0 } }, {}).find((x) => x.id === "attendees")!
     expect(s.status).toBe("ERROR")

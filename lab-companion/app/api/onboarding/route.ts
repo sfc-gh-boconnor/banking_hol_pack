@@ -15,7 +15,9 @@ import { callVariant, isLabAdmin } from "@/lib/lab-mode"
 import { querySnowflake } from "@/lib/snowflake"
 import { batches, MAX_SEATS, nextSeatNames } from "@/lib/spare-seats"
 import { deriveSteps, currentStep, SETTABLE, STEP_IDS, type StepId, type StepStatus } from "@/lib/onboarding"
-import { jobBatches, loadFacts, loadStored, markBatch, register, setStep, startJob } from "@/lib/onboarding-store"
+import { jobBatches, loadFacts, loadStored, markBatch, register, retryFailed, setStep, startBackground, startJob } from "@/lib/onboarding-store"
+
+const BACKGROUND_BATCH = 25
 
 export const dynamic = "force-dynamic"
 const NO_STORE = { "Cache-Control": "no-store" }
@@ -59,13 +61,21 @@ export async function POST(req: Request) {
         const count = Number(body.count)
         if (!Number.isInteger(count) || count < 1 || count > MAX_SEATS) return Response.json({ error: `Choose 1 to ${MAX_SEATS} attendees` }, { status: 400 })
         const existing = await querySnowflake("SELECT USER_NAME FROM BANKING_HOL.LAB.ATTENDEES")
-        // two seats a batch: each request finishes in about a minute, inside the app's request limit even with
-        // four batches at once (five a batch took over 2.5 minutes and the browser's requests were cut off)
-        const groups = batches(nextSeatNames(existing.map((r) => String(r.USER_NAME)), count), 2)
-        const jobId = await startJob(groups, user)
+        const background = body.background === true
+        // in the browser, two seats a batch: each request finishes in about a minute, inside the app's request limit
+        // even with four batches at once. In the background (a Snowflake task) there is no request limit: 25 a batch.
+        const groups = batches(nextSeatNames(existing.map((r) => String(r.USER_NAME)), count), background ? BACKGROUND_BATCH : 2)
+        const jobId = await startJob(groups, user, background)
         const target = Number(body.target)
-        await setStep("attendees", "IN_PROGRESS", { target: Number.isInteger(target) && target > 0 ? target : count, jobId }, user)
-        return Response.json({ jobId, batches: await jobBatches(jobId) })
+        await setStep("attendees", "IN_PROGRESS", { target: Number.isInteger(target) && target > 0 ? target : count, jobId, background }, user)
+        if (background) await startBackground()
+        return Response.json({ jobId, background, batches: await jobBatches(jobId) })
+      }
+      case "RETRY_BACKGROUND": {
+        if (typeof body.jobId !== "string" || !JOB_ID.test(body.jobId)) return Response.json({ error: "jobId is required" }, { status: 400 })
+        await retryFailed(body.jobId)
+        await startBackground()
+        return Response.json({ jobId: body.jobId, background: true, batches: await jobBatches(body.jobId) })
       }
       case "JOB": {
         if (typeof body.jobId !== "string" || !JOB_ID.test(body.jobId)) return Response.json({ error: "jobId is required" }, { status: 400 })

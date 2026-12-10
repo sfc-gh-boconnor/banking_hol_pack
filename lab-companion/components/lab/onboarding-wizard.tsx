@@ -260,6 +260,8 @@ function AttendeesStep({ facts, onCards, onBusy }: { facts: OnboardingFacts; onC
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [prog, setProg] = useState<{ done: number; total: number; seats: number; failed: number; totalSeats: number; before: number } | null>(null)
+  const [background, setBackground] = useState(true)
+  const [bgJob, setBgJob] = useState<string | null>(null)
   const started = useRef(0)
   const n = Number(target)
   const valid = Number.isInteger(n) && n >= 1 && n <= MAX_SEATS
@@ -335,6 +337,11 @@ function AttendeesStep({ facts, onCards, onBusy }: { facts: OnboardingFacts; onC
   }
 
   async function start() {
+    if (background) {
+      const r = await postJson<{ jobId: string }>("/api/onboarding", { action: "START_JOB", count: toMake, target: n, background: true })
+      setBgJob(r.jobId)
+      return
+    }
     const r = await postJson<{ jobId: string; batches: JobBatch[] }>("/api/onboarding", { action: "START_JOB", count: toMake, target: n })
     await run(r.jobId, r.batches)
   }
@@ -364,25 +371,33 @@ function AttendeesStep({ facts, onCards, onBusy }: { facts: OnboardingFacts; onC
         <>
           <p>Each attendee gets a numbered seat (ATTENDEE_001, ATTENDEE_002, ...). They sign in with the card, then enter their own name and email.</p>
           {facts.attendees > 0 && <p>The lab already has <b>{facts.attendees}</b> attendee{facts.attendees === 1 ? "" : "s"}. The numbers carry on, nobody is made twice.</p>}
-          {facts.openJob && !busy && (
+          {(bgJob || (facts.openJob?.background && !busy)) ? (
+            <BackgroundJob jobId={bgJob ?? facts.openJob!.jobId} onFinished={() => { setBgJob(null); refresh() }} />
+          ) : facts.openJob && !busy && (
             <div className="space-y-2 rounded-md border border-primary p-3">
               <p className="font-medium">An earlier run didn&apos;t finish: {facts.openJob.done} of {facts.openJob.total} batches done{facts.openJob.failed ? `, ${facts.openJob.failed} failed` : ""}.</p>
               <Button onClick={resume}>{facts.openJob.failed ? "Retry the unfinished batches" : "Resume"}</Button>
             </div>
           )}
-          {!facts.openJob && (
+          {!facts.openJob && !bgJob && (
             <label className="block space-y-1">
               <span className="text-xs text-muted-foreground">How many attendees in total (1 to {MAX_SEATS})</span>
               <input type="number" min={1} max={MAX_SEATS} disabled={busy} value={target} onChange={(e) => setTarget(e.target.value)}
                 className="h-9 w-40 rounded-md border bg-background px-3 text-sm" />
             </label>
           )}
-          {!facts.openJob && !busy && (
-            <Button disabled={!valid || !toMake} onClick={() => start().catch((e) => setError(e instanceof Error ? e.message : String(e)))}>
-              {toMake ? `Create ${toMake} attendee${toMake === 1 ? "" : "s"}` : "Already enough attendees"}
-            </Button>
+          {!facts.openJob && !busy && !bgJob && (
+            <>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={background} onChange={(e) => setBackground(e.target.checked)} />
+                <span>Create in the background (you can close this tab)</span>
+              </label>
+              <Button disabled={!valid || !toMake} onClick={() => start().catch((e) => setError(e instanceof Error ? e.message : String(e)))}>
+                {toMake ? `Create ${toMake} attendee${toMake === 1 ? "" : "s"}` : "Already enough attendees"}
+              </Button>
+            </>
           )}
-          {valid && toMake > 5 && !prog && <p className="text-muted-foreground">Allow about {Math.ceil((toMake * 7) / 60)} minutes.</p>}
+          {valid && toMake > 5 && !prog && !bgJob && <p className="text-muted-foreground">Allow about {Math.ceil((toMake * (background ? 4 : 7)) / 60)} minutes.</p>}
           {prog && (
             <div className="space-y-3 rounded-md bg-muted/40 p-3">
               <Progress value={made} max={prog.totalSeats} label={`${made} of ${prog.totalSeats} seats made - ${prog.done} of ${prog.total} batches finished - ${elapsed}${busy ? "" : " - finished"}`} />
@@ -396,6 +411,54 @@ function AttendeesStep({ facts, onCards, onBusy }: { facts: OnboardingFacts; onC
       )}
       <Err text={error} />
     </>
+  )
+}
+
+/** A job Snowflake runs on its own (task PROVISION_RUNNER): this only shows progress, read from PROVISION_JOBS. */
+function BackgroundJob({ jobId, onFinished }: { jobId: string; onFinished: () => void }) {
+  const roomPw = useRoomPassword()
+  const [error, setError] = useState<string | null>(null)
+  const job = useQuery<{ batches: JobBatch[] }>({
+    queryKey: ["onboarding-job", jobId],
+    queryFn: () => postJson("/api/onboarding", { action: "JOB", jobId }),
+    refetchInterval: 10_000,
+  })
+  const b = job.data?.batches ?? []
+  const total = b.reduce((k, x) => k + x.usernames.length, 0)
+  const made = b.reduce((k, x) => k + (x.status === "DONE" ? x.usernames.length : x.made ?? 0), 0)
+  const done = b.filter((x) => x.status === "DONE").length
+  const failed = b.filter((x) => x.status === "FAILED").length
+  const finished = b.length > 0 && b.every((x) => x.status === "DONE" || x.status === "FAILED")
+  const sized = useRef(false)
+  useEffect(() => {
+    if (!finished || sized.current) return
+    sized.current = true
+    // size compute and the app's instances for the whole room (what the browser run does at its end)
+    postJson("/api/lab-mode", { mode: "MULTI" }).catch(() => {}).finally(() => { if (!failed) onFinished() })
+  }, [finished])  // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function retry() {
+    setError(null); sized.current = false
+    try { await postJson("/api/onboarding", { action: "RETRY_BACKGROUND", jobId }); job.refetch() } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+  }
+
+  return (
+    <div className="space-y-3 rounded-md bg-muted/40 p-3">
+      <Progress value={made} max={Math.max(1, total)} label={`${made} of ${total} seats made - ${done} of ${b.length} batches finished${finished ? " - finished" : ""}`} />
+      {!finished && <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Snowflake is creating them in the background, 25 seats a batch, four batches at a time. You can close this tab: progress shows here and in Admin.</p>}
+      {finished && failed > 0 && (
+        <div className="space-y-2">
+          <p className="font-medium">{failed} batch{failed === 1 ? "" : "es"} didn&apos;t finish. Seats already made are kept and never made twice.</p>
+          <Button onClick={retry}>Retry the unfinished batches</Button>
+        </div>
+      )}
+      {finished && !failed && <p className="font-medium">{roomPw.data?.enabled
+        ? "Every seat uses the room password: print the cards in the next step."
+        : "Seats are ready. The next step issues their one-time passwords for the cards."}</p>}
+      <p className="font-medium">What is being made for each attendee</p>
+      <ul className="list-disc space-y-1 pl-5 text-muted-foreground">{WHAT_IS_MADE.map((w) => <li key={w}>{w}</li>)}</ul>
+      <Err text={error} />
+    </div>
   )
 }
 
@@ -438,8 +501,8 @@ function CardsStep({ facts, cards, onCards, onBusy }: { facts: OnboardingFacts; 
       {!room && missing.length > 0 && (
         <div className="space-y-2 rounded-md border p-3">
           <p className="font-medium">{missing.length} unclaimed seat{missing.length === 1 ? " has" : "s have"} no card in this browser</p>
-          <p className="text-muted-foreground">If you closed the tab before saving, or seats were made while it was closed, give them new passwords and print fresh cards. Their old cards stop working.</p>
-          <Button variant="outline" disabled={busy} onClick={() => setConfirm(true)}>{busy ? "Re-issuing..." : `Re-issue ${missing.length} password${missing.length === 1 ? "" : "s"}`}</Button>
+          <p className="text-muted-foreground">Seats made in the background, or while the tab was closed, need their one-time passwords issued here. Any earlier card for these seats stops working.</p>
+          <Button variant="outline" disabled={busy} onClick={() => setConfirm(true)}>{busy ? "Issuing..." : cards.length ? `Re-issue ${missing.length} password${missing.length === 1 ? "" : "s"}` : `Issue passwords for ${missing.length} new seat${missing.length === 1 ? "" : "s"}`}</Button>
         </div>
       )}
       {facts.shortUrl ? null : <p className="text-muted-foreground">No short link yet: cards print the full address. Make one in step 3 first if you can.</p>}

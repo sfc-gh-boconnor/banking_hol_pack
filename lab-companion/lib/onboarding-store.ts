@@ -61,13 +61,15 @@ export async function register(user: string): Promise<any> {
 /** The newest job and how its batches stand. */
 async function openJob(): Promise<OnboardingFacts["openJob"]> {
   const rows = await querySnowflake(
-    `SELECT JOB_ID, COUNT(*) AS T, COUNT_IF(STATUS = 'DONE') AS D, COUNT_IF(STATUS = 'FAILED') AS F
-       FROM ${LAB}.PROVISION_JOBS WHERE JOB_ID = (SELECT MAX_BY(JOB_ID, CREATED_AT) FROM ${LAB}.PROVISION_JOBS) GROUP BY JOB_ID`,
+    `SELECT j.JOB_ID, COUNT(*) AS T, COUNT_IF(j.STATUS = 'DONE') AS D, COUNT_IF(j.STATUS = 'FAILED') AS F,
+            COALESCE(BOOLOR_AGG(j.BACKGROUND), FALSE) AS BG
+       FROM ${LAB}.PROVISION_JOBS j
+      WHERE j.JOB_ID = (SELECT MAX_BY(JOB_ID, CREATED_AT) FROM ${LAB}.PROVISION_JOBS) GROUP BY j.JOB_ID`,
   ).catch(() => [])
   const r = rows[0]
   if (!r) return null
   const total = Number(r.T), done = Number(r.D), failed = Number(r.F)
-  return { jobId: String(r.JOB_ID), total, done, failed, pending: total - done - failed }
+  return { jobId: String(r.JOB_ID), total, done, failed, pending: total - done - failed, background: r.BG === true || r.BG === "true" }
 }
 
 /** A job's batches. `busy`: RUNNING and touched in the last 10 minutes, so its procedure call is probably still
@@ -86,13 +88,13 @@ export async function jobBatches(jobId: string): Promise<JobBatch[]> {
 }
 
 /** Records a new job's batches before any runs, so a closed tab can carry on from the list. */
-export async function startJob(groups: string[][], by: string): Promise<string> {
+export async function startJob(groups: string[][], by: string, background = false): Promise<string> {
   const [row] = await querySnowflake("SELECT UUID_STRING() AS ID")
   const id = String(row.ID)
   await querySnowflake(
-    `INSERT INTO ${LAB}.PROVISION_JOBS (JOB_ID, BATCH_NO, USERNAMES, STATUS, CREATED_BY)
-     SELECT ?, VALUE:n::NUMBER, VALUE:u::ARRAY, 'PENDING', ? FROM TABLE(FLATTEN(PARSE_JSON(?)))`,
-    { binds: [id, by, JSON.stringify(groups.map((u, n) => ({ n: n + 1, u })))] },
+    `INSERT INTO ${LAB}.PROVISION_JOBS (JOB_ID, BATCH_NO, USERNAMES, STATUS, CREATED_BY, BACKGROUND)
+     SELECT ?, VALUE:n::NUMBER, VALUE:u::ARRAY, 'PENDING', ?, ? FROM TABLE(FLATTEN(PARSE_JSON(?)))`,
+    { binds: [id, by, background, JSON.stringify(groups.map((u, n) => ({ n: n + 1, u })))] },
   )
   return id
 }
@@ -102,4 +104,14 @@ export async function markBatch(jobId: string, batchNo: number, status: JobBatch
     `UPDATE ${LAB}.PROVISION_JOBS SET STATUS = ?, MADE = ?, ERROR = ?, UPDATED_AT = CURRENT_TIMESTAMP() WHERE JOB_ID = ? AND BATCH_NO = ?`,
     { binds: [status, made, error ? error.slice(0, 500) : null, jobId, batchNo] },
   )
+}
+
+/** Runs task PROVISION_RUNNER (setup/21), unless it is running already: it makes every waiting batch. */
+export async function startBackground(): Promise<void> {
+  await callVariant("CALL BANKING_HOL.LAB.START_BACKGROUND_JOB()", [])
+}
+
+/** A job's failed batches wait again, for the next background run. */
+export async function retryFailed(jobId: string): Promise<void> {
+  await querySnowflake(`UPDATE ${LAB}.PROVISION_JOBS SET STATUS = 'PENDING', ERROR = NULL, UPDATED_AT = CURRENT_TIMESTAMP() WHERE JOB_ID = ? AND STATUS = 'FAILED' AND BACKGROUND`, { binds: [jobId] })
 }

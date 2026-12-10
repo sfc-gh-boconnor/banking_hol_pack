@@ -9,6 +9,8 @@ export const ROOT = path.dirname(fileURLToPath(import.meta.url))
 export const PROFILE_DIR = path.join(ROOT, ".auth", "profile")
 // config.json is local (git-ignored): copy config.example.json and set snowsightUrl to your account
 export const config = JSON.parse(readFileSync(path.join(ROOT, "config.json"), "utf8"))
+// SNOWSIGHT_URL=... node <script> points one run at another account without editing config.json
+if (process.env.SNOWSIGHT_URL) config.snowsightUrl = process.env.SNOWSIGHT_URL
 
 export async function openBrowser({ headless, recordDir, viewport = config.viewport } = {}) {
   const options = {

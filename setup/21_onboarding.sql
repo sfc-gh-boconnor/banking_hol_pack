@@ -38,6 +38,8 @@ CREATE TABLE IF NOT EXISTS BANKING_HOL.LAB.PROVISION_JOBS (
     CREATED_AT  TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP(),
     UPDATED_AT  TIMESTAMP_LTZ
 ) COMMENT = 'Facilitator onboarding wizard: attendee batches, so provisioning resumes after a closed tab or a failure';
+-- TRUE: the batch waits for task PROVISION_RUNNER. Browser-run batches (FALSE) are never touched by it.
+ALTER TABLE BANKING_HOL.LAB.PROVISION_JOBS ADD COLUMN IF NOT EXISTS BACKGROUND BOOLEAN;   -- NULL counts as FALSE (no DEFAULT: it fails once the column exists)
 
 CREATE TABLE IF NOT EXISTS BANKING_HOL.LAB.FACILITATOR_LABS (
     USER_NAME  VARCHAR(255) NOT NULL,
@@ -157,5 +159,134 @@ def run(session, user_name):
 $$;
 
 GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.REGISTER_FACILITATOR(VARCHAR) TO ROLE HOL_ADMIN;
+
+-- -----------------------------------------------------
+-- Background attendee creation: the wizard records a job's batches in PROVISION_JOBS, then START_BACKGROUND_JOB
+-- runs task PROVISION_RUNNER, which calls RUN_PROVISION_JOB until no batch is waiting. The facilitator can close
+-- the tab: the wizard and Admin read progress from PROVISION_JOBS. Passwords are thrown away here (never stored):
+-- cards come from the room password, or from the wizard's step 5 issuing fresh passwords for the new seats.
+-- -----------------------------------------------------
+USE ROLE ACCOUNTADMIN;
+GRANT EXECUTE TASK ON ACCOUNT TO ROLE HOL_LAB_OPS;
+GRANT CREATE TASK ON SCHEMA BANKING_HOL.LAB TO ROLE HOL_LAB_OPS;
+USE ROLE HOL_ADMIN;
+GRANT SELECT, UPDATE ON TABLE BANKING_HOL.LAB.PROVISION_JOBS TO ROLE HOL_LAB_OPS;
+GRANT SELECT, INSERT, UPDATE ON TABLE BANKING_HOL.LAB.ONBOARDING_STATE TO ROLE HOL_LAB_OPS;
+
+USE ROLE HOL_LAB_OPS;
+
+CREATE OR REPLACE PROCEDURE BANKING_HOL.LAB.RUN_PROVISION_JOB()
+RETURNS VARIANT
+LANGUAGE PYTHON
+RUNTIME_VERSION = '3.11'
+PACKAGES = ('snowflake-snowpark-python')
+HANDLER = 'run'
+COMMENT = 'Onboarding wizard: makes every waiting attendee batch in PROVISION_JOBS, four at a time (run by task PROVISION_RUNNER)'
+EXECUTE AS OWNER
+AS
+$$
+import json
+
+JOBS = "BANKING_HOL.LAB.PROVISION_JOBS"
+PARALLEL = 4
+
+
+def waiting(session, retry):
+    # PENDING, or RUNNING untouched for 15 minutes (a run that was cut off); one retry of FAILED at the end
+    # only background batches: a facilitator's browser may be running other jobs' batches at the same time
+    states = "('FAILED')" if retry else "('PENDING')"
+    return [(r["JOB_ID"], int(r["BATCH_NO"]), json.loads(r["U"] or "[]")) for r in session.sql(
+        f"SELECT JOB_ID, BATCH_NO, USERNAMES::VARCHAR AS U FROM {JOBS} WHERE BACKGROUND AND (STATUS IN {states}"
+        f" OR (STATUS = 'RUNNING' AND COALESCE(UPDATED_AT, CREATED_AT) < DATEADD('minute', -15, CURRENT_TIMESTAMP())))"
+        " ORDER BY CREATED_AT, BATCH_NO").collect()]
+
+
+def mark(session, job, n, status, made, error):
+    session.sql(f"UPDATE {JOBS} SET STATUS = ?, MADE = ?, ERROR = ?, UPDATED_AT = CURRENT_TIMESTAMP() WHERE JOB_ID = ? AND BATCH_NO = ?",
+                params=[status, made, (error or "")[:500] or None, job, n]).collect()
+
+
+def run_group(session, group):
+    jobs = []
+    for job, n, users in group:
+        mark(session, job, n, "RUNNING", 0, None)
+        rows = json.dumps([{"username": u, "first_name": "Spare", "last_name": "seat", "spare": True} for u in users])
+        jobs.append((job, n, session.sql("CALL BANKING_HOL.LAB.ADD_ATTENDEES(?)", params=[rows]).collect_nowait()))
+    made = 0
+    for job, n, q in jobs:
+        try:
+            r = json.loads(q.result()[0][0])
+            results = r.get("results") or []   # passwords in here are dropped with r
+            bad = [x for x in results if x.get("status") in ("failed", "skipped")]
+            ok = len(results) - len(bad)
+            made += ok
+            failed = not results or bool(bad)
+            mark(session, job, n, "FAILED" if failed else "DONE", ok,
+                 (bad[0].get("message") if bad else r.get("error") or "Nothing was made") if failed else None)
+        except Exception as e:
+            mark(session, job, n, "FAILED", 0, str(e))
+    return made
+
+
+def run(session):
+    made, jobs = 0, set()
+    for retry in (False, True):
+        while True:
+            todo = waiting(session, retry)
+            if not todo:
+                break
+            for i in range(0, len(todo), PARALLEL):
+                group = todo[i:i + PARALLEL]
+                jobs |= {j for j, _, _ in group}
+                made += run_group(session, group)
+            if retry:
+                break   # one more try for failures, no more
+    if not jobs:
+        return {"made": 0, "jobs": []}
+    active = session.sql("SELECT COUNT(*) FROM BANKING_HOL.LAB.ATTENDEES WHERE STATUS = 'ACTIVE'").collect()[0][0]
+    try:
+        session.sql("CALL BANKING_HOL.LAB.APPLY_CAPACITY(?)", params=[max(1, int(active))]).collect()
+    except Exception:
+        pass   # the wizard sizes compute again when it sees the job finish
+    left = session.sql(f"SELECT COUNT_IF(STATUS <> 'DONE') FROM {JOBS} WHERE ARRAY_CONTAINS(JOB_ID::VARIANT, PARSE_JSON(?))",
+                       params=[json.dumps(sorted(jobs))]).collect()[0][0]
+    # the wizard's step, only when it records one of these jobs (a newer browser run keeps its own record)
+    session.sql(
+        "UPDATE BANKING_HOL.LAB.ONBOARDING_STATE SET STATUS = ?, UPDATED_BY = 'PROVISION_RUNNER', UPDATED_AT = CURRENT_TIMESTAMP()"
+        " WHERE STEP_ID = 'attendees' AND ARRAY_CONTAINS(DETAIL:jobId, PARSE_JSON(?))",
+        params=["ERROR" if left else "DONE", json.dumps(sorted(jobs))]).collect()
+    return {"made": made, "jobs": sorted(jobs), "unfinished_batches": int(left)}
+$$;
+
+-- no schedule: START_BACKGROUND_JOB runs it. Four hours is far more than 500 seats need.
+CREATE OR REPLACE TASK BANKING_HOL.LAB.PROVISION_RUNNER
+    WAREHOUSE = BANKING_WH
+    USER_TASK_TIMEOUT_MS = 14400000
+    COMMENT = 'Onboarding wizard: makes waiting attendee batches in the background (LAB.RUN_PROVISION_JOB)'
+AS
+    CALL BANKING_HOL.LAB.RUN_PROVISION_JOB();
+
+CREATE OR REPLACE PROCEDURE BANKING_HOL.LAB.START_BACKGROUND_JOB()
+RETURNS VARIANT
+LANGUAGE SQL
+COMMENT = 'Onboarding wizard: start (or keep) the background attendee runner'
+EXECUTE AS OWNER
+AS
+$$
+BEGIN
+    -- already running: it picks up the new batches before it stops
+    LET running INTEGER := (SELECT COUNT(*) FROM TABLE(BANKING_HOL.INFORMATION_SCHEMA.TASK_HISTORY(
+        TASK_NAME => 'PROVISION_RUNNER', SCHEDULED_TIME_RANGE_START => DATEADD('hour', -5, CURRENT_TIMESTAMP())))
+        WHERE STATE IN ('EXECUTING', 'SCHEDULED'));
+    IF (running > 0) THEN
+        RETURN OBJECT_CONSTRUCT('started', FALSE, 'running', TRUE);
+    END IF;
+    EXECUTE TASK BANKING_HOL.LAB.PROVISION_RUNNER;
+    RETURN OBJECT_CONSTRUCT('started', TRUE, 'running', TRUE);
+END;
+$$;
+
+GRANT USAGE ON PROCEDURE BANKING_HOL.LAB.START_BACKGROUND_JOB() TO ROLE HOL_ADMIN;
+GRANT MONITOR ON TASK BANKING_HOL.LAB.PROVISION_RUNNER TO ROLE HOL_ADMIN;
 
 USE ROLE HOL_ADMIN;

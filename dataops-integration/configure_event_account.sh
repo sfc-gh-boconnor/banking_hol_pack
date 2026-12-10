@@ -125,9 +125,12 @@ ALTER USER \"$EU\" SET DEFAULT_ROLE = HOL_PARTICIPANT, DEFAULT_WAREHOUSE = BANKI
 GRANT MODIFY PROGRAMMATIC AUTHENTICATION METHODS ON USER \"$EU\" TO ROLE HOL_PARTICIPANT;" > /dev/null
 
 # Lab mode. SINGLE (default): one attendee per account. MULTI: the event login
-# is the facilitator and the Lab Companion asks how the lab runs.
+# is the facilitator and the Lab Companion asks how the lab runs. The facilitator
+# must sign in with HOL_ADMIN in their session (the app checks CURRENT_AVAILABLE_ROLES):
+# a HOL_PARTICIPANT default with no secondary roles locks them out of the console.
 case "${HOL_LAB_MODE:-SINGLE}" in
-  MULTI) sql "GRANT ROLE HOL_ADMIN TO USER \"$EU\";" > /dev/null ;;
+  MULTI) sql "GRANT ROLE HOL_ADMIN TO USER \"$EU\";
+ALTER USER \"$EU\" SET DEFAULT_ROLE = HOL_ADMIN, DEFAULT_SECONDARY_ROLES = ('ALL');" > /dev/null ;;
   *) sql "DELETE FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY = 'LAB_MODE'; INSERT INTO BANKING_HOL.LAB.SETUP_CONFIG (KEY, VALUE) VALUES ('LAB_MODE', 'SINGLE');" > /dev/null ;;
 esac
 

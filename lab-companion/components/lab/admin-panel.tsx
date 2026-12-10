@@ -29,6 +29,13 @@ export function AdminPanel() {
   const qc = useQueryClient()
   const mode = useLabMode()
   const roomPw = useRoomPassword()
+  // a background attendee job (onboarding step 4) still going: the same facts the wizard reads
+  const onboarding = useQuery<{ facts?: { openJob?: { background?: boolean; done: number; total: number; failed: number } | null } }>({
+    queryKey: ["onboarding"],
+    queryFn: async () => (await fetch("/api/onboarding", { cache: "no-store" })).json(),
+    refetchInterval: 15_000,
+  })
+  const bgJob = onboarding.data?.facts?.openJob?.background ? onboarding.data.facts.openJob : null
   const [changing, setChanging] = useState(false)
   const [adding, setAdding] = useState(false)
   const [confirm, setConfirm] = useState<Confirm | null>(null)
@@ -217,6 +224,7 @@ export function AdminPanel() {
               {mode.data?.mode === "MULTI" ? `Multi-user: ${activeCount} active attendee${activeCount === 1 ? "" : "s"}, each building in their own LAB_ database.`
                 : mode.data?.mode === "SINGLE" ? "Standalone: one person builds in BANKING_HOL."
                 : "Not chosen yet."}
+              {bgJob && <span className="mt-1 block font-medium text-foreground">Creating attendees in the background: {bgJob.done} of {bgJob.total} batches done{bgJob.failed ? `, ${bgJob.failed} failed (retry in Get ready for your lab)` : ""}.</span>}
             </CardDescription>
           </div>
           <div className="flex flex-wrap gap-2">

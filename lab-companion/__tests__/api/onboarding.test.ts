@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const store = vi.hoisted(() => ({
   jobBatches: vi.fn(), markBatch: vi.fn(), setStep: vi.fn(), register: vi.fn(), startJob: vi.fn(), loadFacts: vi.fn(), loadStored: vi.fn(),
+  startBackground: vi.fn(), retryFailed: vi.fn(),
 }))
 const mode = vi.hoisted(() => ({ isLabAdmin: vi.fn(), callVariant: vi.fn() }))
 vi.mock("@/lib/onboarding-store", () => store)
@@ -85,7 +86,29 @@ describe("/api/onboarding", () => {
     const groups = store.startJob.mock.calls[0][0] as string[][]
     expect(groups.flat()[0]).toBe("ATTENDEE_002")
     expect(groups.flat()).toHaveLength(7)
-    expect(store.setStep).toHaveBeenCalledWith("attendees", "IN_PROGRESS", { target: 8, jobId: JOB }, "FAC_USER")
+    expect(store.setStep).toHaveBeenCalledWith("attendees", "IN_PROGRESS", { target: 8, jobId: JOB, background: false }, "FAC_USER")
+    expect(store.startBackground).not.toHaveBeenCalled()
+  })
+
+  it("hands a background job to Snowflake in batches of 25, with no passwords in the response", async () => {
+    store.startJob.mockResolvedValue(JOB)
+    store.jobBatches.mockResolvedValue([])
+    const r = await (await post({ action: "START_JOB", count: 60, target: 61, background: true })).json()
+    expect((store.startJob.mock.calls[0][0] as string[][]).map((g) => g.length)).toEqual([25, 25, 10])
+    expect(store.startJob.mock.calls[0][2]).toBe(true)   // flagged, so the runner never takes a browser run's batches
+    expect(store.startBackground).toHaveBeenCalledTimes(1)
+    expect(store.setStep).toHaveBeenCalledWith("attendees", "IN_PROGRESS", { target: 61, jobId: JOB, background: true }, "FAC_USER")
+    expect(r.background).toBe(true)
+    expect(JSON.stringify(r)).not.toMatch(/password/i)
+    expect(mode.callVariant).not.toHaveBeenCalled()
+  })
+
+  it("retries a background job's failed batches and starts the runner again", async () => {
+    store.jobBatches.mockResolvedValue([])
+    await post({ action: "RETRY_BACKGROUND", jobId: JOB })
+    expect(store.retryFailed).toHaveBeenCalledWith(JOB)
+    expect(store.startBackground).toHaveBeenCalledTimes(1)
+    expect((await post({ action: "RETRY_BACKGROUND", jobId: "nope" })).status).toBe(400)
   })
 
   it("refuses steps the wizard can't set, and keeps secrets out of the record", async () => {
