@@ -75,6 +75,13 @@ Deploy one account at a time (each build takes 3-6 minutes). Do the account the 
 
 A table per account: version, status, SQL files installed, grants re-applied, instances. Say what still needs a browser check, and whether the change is committed and pushed. Remind the user that until it is pushed, re-provisioning an account would install the old code.
 
+## Several accounts at once (scripted)
+
+`bash setup/tools/rollout_account.sh <ACCOUNT> <hol_coco_admin.pem> [min,max instances] [warehouse max clusters]` does steps 2 to 4 for one account: refuses if provisioning is active, installs `11` and the IB grant, rebuilds the demo (about 12 minutes), deploys, re-grants USAGE, sets `APP_INSTANCES` and the app's instances (default `2,6`) and `BANKING_WH` to 8 clusters, then prints the app status, warehouse and demo checks. `SKIP_REBUILD=1` skips the rebuild.
+- Run the accounts in parallel for the rebuild, but **deploy one at a time**: parallel `snow app deploy` runs share `lab-companion/` and collide ("File exists ... layout.tsx"). Easiest: run all with the rebuild, then rerun any that failed alone with `SKIP_REBUILD=1`.
+- **Never edit a script while it is running**: bash reads it as it goes and the run dies mid-way.
+- Content that is already in the Rebuild needs no separate SQL file run (12a-12h all run in it).
+
 ## Traps seen before
 
 - **"Not committed" means not on the accounts after re-provisioning.** Provisioning and `INSTALL.sql` read `branches/main` on GitHub.
