@@ -7,6 +7,7 @@
 --   WAKE_LAB()                      resume app + warehouse, disable auto-suspend, warm the notebook pools
 --   SETTLE_LAB()                    after the start: notebook pools back to 1 node
 --   SLEEP_LAB()                     re-enable auto-suspend after the lab, suspend attendees' apps
+--   ROOM_WARMTH(mode)               called by all three: every app instance and a few warehouse clusters up for the start
 --   SCHEDULE_LAB(start, end, lead)  one session per day, each with serverless tasks that call them on time
 --   SCHEDULE_SESSIONS(lead)         (re)make the tasks from LAB_SESSIONS (the Lab Companion's Sessions editor)
 -- Facilitator manual override on the day:  CALL BANKING_HOL.LAB.WAKE_LAB();
@@ -56,6 +57,51 @@ EXCEPTION
 END;
 $$;
 
+-- A big room's warmth: the Lab Companion and BANKING_WH sized for the start before anyone arrives.
+--   WARM    every app instance running (MIN = MAX of APP_INSTANCES, '2,6' by default; each warms the demo
+--           as it starts), and BANKING_WH holding ROOM_WH_CLUSTERS clusters (default 1 per 50 seats)
+--   SETTLE  BANKING_WH back to scaling on demand (the app keeps its instances until the lab is over)
+--   SLEEP   the app back to MIN..MAX of APP_INSTANCES, BANKING_WH to 1 cluster
+-- ALTER doesn't survive an app deploy (it resets to app.yml): deploy before the wake, not after.
+CREATE OR REPLACE PROCEDURE ROOM_WARMTH(MODE STRING)
+RETURNS STRING
+LANGUAGE SQL
+COMMENT = 'Size the Lab Companion and BANKING_WH for a room: WARM before the start, SETTLE after it, SLEEP after the lab'
+EXECUTE AS OWNER
+AS
+$$
+DECLARE
+    inst STRING;
+    app_min NUMBER;
+    app_max NUMBER;
+    seats NUMBER;
+    wh NUMBER;
+BEGIN
+    SELECT COALESCE(MAX(IFF(KEY = 'APP_INSTANCES', VALUE, NULL)), '2,6'),
+           COALESCE(MAX(IFF(KEY = 'CAPACITY_ATTENDEES', TRY_TO_NUMBER(VALUE), NULL)), 50),
+           MAX(IFF(KEY = 'ROOM_WH_CLUSTERS', TRY_TO_NUMBER(VALUE), NULL))
+      INTO :inst, :seats, :wh
+      FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY IN ('APP_INSTANCES', 'CAPACITY_ATTENDEES', 'ROOM_WH_CLUSTERS');
+    app_min := GREATEST(1, COALESCE(TRY_TO_NUMBER(SPLIT_PART(:inst, ',', 1)), 2));
+    app_max := LEAST(10, GREATEST(:app_min, COALESCE(TRY_TO_NUMBER(SPLIT_PART(:inst, ',', 2)), :app_min)));
+    wh := LEAST(8, GREATEST(1, COALESCE(:wh, CEIL(:seats / 50))));
+    IF (:MODE = 'WARM') THEN
+        EXECUTE IMMEDIATE 'ALTER APPLICATION SERVICE BANKING_HOL.LAB.LAB_COMPANION SET MIN_INSTANCES = ' || :app_max || ' MAX_INSTANCES = ' || :app_max;
+        EXECUTE IMMEDIATE 'ALTER WAREHOUSE BANKING_WH SET MIN_CLUSTER_COUNT = ' || :wh;
+        ALTER WAREHOUSE BANKING_WH RESUME IF SUSPENDED;
+        RETURN 'room warm: app ' || :app_max || ' instances, BANKING_WH ' || :wh || ' clusters';
+    ELSEIF (:MODE = 'SETTLE') THEN
+        ALTER WAREHOUSE BANKING_WH SET MIN_CLUSTER_COUNT = 1;
+        RETURN 'room settled: BANKING_WH scales on demand';
+    END IF;
+    EXECUTE IMMEDIATE 'ALTER APPLICATION SERVICE BANKING_HOL.LAB.LAB_COMPANION SET MIN_INSTANCES = ' || :app_min || ' MAX_INSTANCES = ' || :app_max;
+    ALTER WAREHOUSE BANKING_WH SET MIN_CLUSTER_COUNT = 1;
+    RETURN 'room asleep: app ' || :app_min || '-' || :app_max || ' instances, BANKING_WH 1 cluster';
+EXCEPTION
+    WHEN OTHER THEN RETURN 'room not changed: ' || LEFT(SQLERRM, 150);
+END;
+$$;
+
 CREATE OR REPLACE PROCEDURE WAKE_LAB()
 RETURNS STRING
 LANGUAGE SQL
@@ -66,6 +112,7 @@ $$
 DECLARE
     fraction FLOAT;
     pools STRING;
+    room STRING;
 BEGIN
     ALTER APPLICATION SERVICE IF EXISTS BANKING_HOL.LAB.LAB_COMPANION RESUME;
     ALTER APPLICATION SERVICE IF EXISTS BANKING_HOL.LAB.LAB_COMPANION SET AUTO_SUSPEND_SECS = 0;
@@ -74,7 +121,8 @@ BEGIN
     SELECT COALESCE(MAX(WARM_FRACTION), 0.33) INTO :fraction FROM BANKING_HOL.LAB.LAB_SESSIONS
         WHERE END_AT >= CURRENT_TIMESTAMP() AND START_AT <= DATEADD('hour', 3, CURRENT_TIMESTAMP());
     CALL BANKING_HOL.LAB.POOL_WARMTH('WARM', :fraction) INTO :pools;
-    RETURN 'Lab awake at ' || CURRENT_TIMESTAMP()::STRING || '; ' || pools;
+    CALL BANKING_HOL.LAB.ROOM_WARMTH('WARM') INTO :room;
+    RETURN 'Lab awake at ' || CURRENT_TIMESTAMP()::STRING || '; ' || pools || '; ' || room;
 END;
 $$;
 
@@ -87,9 +135,11 @@ AS
 $$
 DECLARE
     pools STRING;
+    room STRING;
 BEGIN
     CALL BANKING_HOL.LAB.POOL_WARMTH('SETTLE', 0) INTO :pools;
-    RETURN 'Lab settled at ' || CURRENT_TIMESTAMP()::STRING || '; ' || pools;
+    CALL BANKING_HOL.LAB.ROOM_WARMTH('SETTLE') INTO :room;
+    RETURN 'Lab settled at ' || CURRENT_TIMESTAMP()::STRING || '; ' || pools || '; ' || room;
 END;
 $$;
 
@@ -104,9 +154,11 @@ DECLARE
     pools STRING;
     apps STRING DEFAULT 'attendee apps not checked';
     room VARIANT;
+    sized STRING;
 BEGIN
     ALTER APPLICATION SERVICE IF EXISTS BANKING_HOL.LAB.LAB_COMPANION SET AUTO_SUSPEND_SECS = :IDLE_SECS;
     CALL BANKING_HOL.LAB.POOL_WARMTH('SETTLE', 0) INTO :pools;
+    CALL BANKING_HOL.LAB.ROOM_WARMTH('SLEEP') INTO :sized;
     -- APP1 apps run on managed compute until suspended: don't leave a room's worth running overnight
     BEGIN
         CALL BANKING_HOL.LAB.ATTENDEE_APPS('SUSPEND');
@@ -120,7 +172,7 @@ BEGIN
     EXCEPTION
         WHEN OTHER THEN room := 'room password not checked';
     END;
-    RETURN 'Auto-suspend set to ' || :IDLE_SECS || 's at ' || CURRENT_TIMESTAMP()::STRING || '; ' || pools || '; ' || apps || '; room ' || LEFT(COALESCE(room::STRING, ''), 120);
+    RETURN 'Auto-suspend set to ' || :IDLE_SECS || 's at ' || CURRENT_TIMESTAMP()::STRING || '; ' || pools || '; ' || sized || '; ' || apps || '; room ' || LEFT(COALESCE(room::STRING, ''), 120);
 END;
 $$;
 
