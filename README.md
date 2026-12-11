@@ -314,4 +314,4 @@ Each module's **Check my work** checks run against a full build. The install is 
 
 ## Credits
 
-Original payments lab, data model and dbt project: Gemma McGinlay. Banking HOL pack: Becky O'Connor. IB4 (Holly) is ported from the Holly quickstart and holly-labs by Colm Moynihan; the Holly face image is his from holly-labs.
+Original payments lab, data model and dbt project: Gemma McGinlay. Banking HOL pack: Becky O'Connor. IB1 to IB3 are ported from the [Quant Research and Data Science with CoCo and AI Functions](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/) guide by Harry Yu, Serena Zou, Constantin Stanca and Dureti Shemsi. IB4 (Holly) is ported from the Holly quickstart and holly-labs by Colm Moynihan; the Holly face image is his from holly-labs.
