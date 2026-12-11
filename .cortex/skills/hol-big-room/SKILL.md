@@ -93,7 +93,7 @@ Everyone opens the same stops and presses the same buttons at the same moment. W
 
 ## On the day
 
-- 20 minutes before: the session's wake task (`LAB_WAKE_TASK_<date>`) resumes the app and warehouse and warms notebook pools (`LAB.SET_POOL_WARMTH('WARM', fraction)`, default 33%). Check Admin > Compute > Sessions the day before; the DataOps event dates can create a session for every day of the booking window (`hol-update-accounts`, traps).
+- Before the start (the session's lead, 60 minutes for a big room): the session's wake task (`LAB_WAKE_TASK_<date>`) resumes the app and warehouse, warms notebook pools (`LAB.SET_POOL_WARMTH('WARM', fraction)`, default 33%), and starts every app instance and holds warehouse clusters (`LAB.ROOM_WARMTH`, see `hol-warm-room` and `setup/tools/warm_room.sh`). Check Admin > Compute > Sessions the day before; the DataOps event dates can create a session for every day of the booking window (`hol-update-accounts`, traps).
 - An hour in: the settle task drops pools back to 1 node (running notebooks keep theirs).
 - After: the sleep task restores auto-suspend and suspends attendees' APP1 apps (`LAB.ATTENDEE_APPS('SUSPEND')`).
 - Slow notebooks: check pool nodes (`SHOW COMPUTE POOLS LIKE 'NOTEBOOK_POOL%'`) against the room; warm more with `SET_POOL_WARMTH('WARM', 0.6)`.
