@@ -467,8 +467,16 @@
       {
         "code": "IB4",
         "why": "Build one semantic view with verified queries, give it, two search services and web search to Holly, research in CoWork and optionally from Excel."
+      },
+      {
+        "code": "OPS3",
+        "why": "Save a chart and schedule a report as a CoWork automation. Holly can do the same: ask her for \"this chart every Monday at 8am\"."
       }
     ],
+    "demo": {
+      "tour": "ib",
+      "stop": "holly"
+    },
     "addedOn": "2026-12-11"
   }
 ]

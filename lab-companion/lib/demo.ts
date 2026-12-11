@@ -14,6 +14,7 @@ const gzipAsync = promisify(gzip)
 
 const I = "BANKING_DEMO.INSIGHTS"
 const E = "BANKING_DEMO.EXEC"
+const R = "BANKING_DEMO.RESEARCH"
 
 /** How long a stop's data is shared before it is read again: the live stop's breach chart moves, the rest don't. */
 export const STOP_TTL_MS: Record<string, number> = { "corporate-live": 10_000 }
@@ -232,6 +233,31 @@ export const STOP_QUERIES: Record<string, Record<string, string>> = {
                     SENTIMENT_PERIOD, AS_OF_DATE::VARCHAR AS AS_OF_DATE, MODEL_VERSION
              FROM ${I}.DEMO_IB_PICKS WHERE PICK = 'BOTTOM 5' ORDER BY PREDICTED_RANK`,
   },
+  // Holly (12i): what she reads from, and the four stocks she is asked about, indexed to 100 a year ago
+  "ib-holly": {
+    counts: `SELECT (SELECT COUNT(*) FROM ${R}.SP500_COMPANIES) AS COMPANIES,
+                    (SELECT COUNT(*) FROM ${R}.STOCK_PRICES) AS PRICE_ROWS,
+                    (SELECT MAX(DATE)::VARCHAR FROM ${R}.STOCK_PRICES) AS PRICES_TO,
+                    (SELECT COUNT(DISTINCT BASE_CURRENCY_ID || QUOTE_CURRENCY_ID) FROM ${R}.FX_RATES) AS FX_PAIRS,
+                    (SELECT COUNT(*) FROM ${R}.FX_RATES) AS FX_ROWS,
+                    (SELECT COUNT(DISTINCT FILING_ID) FROM ${R}.SEC_FILINGS) AS FILINGS,
+                    (SELECT COUNT(*) FROM ${R}.SEC_FILING_CHUNKS) AS FILING_CHUNKS,
+                    (SELECT COUNT(*) FROM ${R}.CALL_TRANSCRIPTS) AS CALLS,
+                    (SELECT COUNT(*) FROM ${R}.CALL_TRANSCRIPT_CHUNKS) AS CALL_CHUNKS`,
+    prices: `WITH m AS (
+               SELECT TICKER, DATE_TRUNC('month', DATE)::DATE AS MONTH, MAX_BY(CLOSE_PRICE, DATE) AS CLOSE_PRICE
+               FROM ${R}.STOCK_PRICES
+               WHERE TICKER IN ('NVDA', 'MSFT', 'AMZN', 'GOOGL')
+                 AND DATE >= DATEADD('month', -12, (SELECT MAX(DATE) FROM ${R}.STOCK_PRICES))
+               GROUP BY 1, 2),
+             i AS (SELECT TICKER, MONTH, 100 * CLOSE_PRICE / FIRST_VALUE(CLOSE_PRICE) OVER (PARTITION BY TICKER ORDER BY MONTH) AS INDEXED FROM m)
+             SELECT TO_VARCHAR(MONTH, 'Mon YY') AS MONTH_LABEL,
+                    ROUND(MAX(IFF(TICKER = 'NVDA', INDEXED, NULL)), 1) AS NVDA,
+                    ROUND(MAX(IFF(TICKER = 'MSFT', INDEXED, NULL)), 1) AS MSFT,
+                    ROUND(MAX(IFF(TICKER = 'AMZN', INDEXED, NULL)), 1) AS AMZN,
+                    ROUND(MAX(IFF(TICKER = 'GOOGL', INDEXED, NULL)), 1) AS GOOGL
+             FROM i GROUP BY MONTH ORDER BY MONTH`,
+  },
 }
 
 export async function stopData(stop: string): Promise<Record<string, Record<string, unknown>[]> | null> {
@@ -440,10 +466,14 @@ export function splitMarkdownTable(text: string): { text: string; table?: Assist
   return { text: [...lines.slice(0, start), ...lines.slice(end)].join("\n").trim(), table: { columns, rows } }
 }
 
-/** Ask DEMO_EXEC_ASSISTANT one question (non-streaming). */
-export async function askAssistant(question: string): Promise<AssistantAnswer> {
+/** The demo's agents: the executive assistant, and Holly (12i, the investment banking tour's last stop). */
+export const DEMO_AGENTS = { exec: "DEMO_EXEC_ASSISTANT", holly: "DEMO_HOLLY" } as const
+export type DemoAgent = keyof typeof DEMO_AGENTS
+
+/** Ask a demo agent one question (non-streaming). */
+export async function askAssistant(question: string, agent: DemoAgent = "exec"): Promise<AssistantAnswer> {
   const body = JSON.stringify({ messages: [{ role: "user", content: [{ type: "text", text: question }] }], stream: false })
-  const [row] = await querySnowflake(`SELECT SNOWFLAKE.CORTEX.DATA_AGENT_RUN('${E}.DEMO_EXEC_ASSISTANT', ?) AS R`, { binds: [body] })
+  const [row] = await querySnowflake(`SELECT SNOWFLAKE.CORTEX.DATA_AGENT_RUN('${E}.${DEMO_AGENTS[agent]}', ?) AS R`, { binds: [body] })
   const r = typeof row?.R === "string" ? JSON.parse(row.R) : row?.R
   const content: any[] = r?.content ?? []
   const text = content.filter((c) => c.type === "text").map((c) => c.text).join("\n").trim()
@@ -462,7 +492,7 @@ export async function askAssistant(question: string): Promise<AssistantAnswer> {
  * to 20 s, then BusyError). A suggested question is shared: the same one within 10 minutes is
  * answered from the first answer, and many asking it at once make one call.
  */
-export async function askForRoom(question: string, suggested: boolean): Promise<AssistantAnswer> {
-  const ask = () => askGate.run(() => askAssistant(question))
-  return suggested ? cached(`ask:${question.toLowerCase().replace(/\s+/g, " ")}`, 600_000, ask) : ask()
+export async function askForRoom(question: string, suggested: boolean, agent: DemoAgent = "exec"): Promise<AssistantAnswer> {
+  const ask = () => askGate.run(() => askAssistant(question, agent))
+  return suggested ? cached(`ask:${agent}:${question.toLowerCase().replace(/\s+/g, " ")}`, 600_000, ask) : ask()
 }

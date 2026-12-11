@@ -97,6 +97,19 @@ describe("demo assistant", () => {
     expect(querySnowflake).toHaveBeenCalledTimes(2)
   })
 
+  it("asks Holly only when asked for Holly, and shares her answers separately", async () => {
+    vi.mocked(querySnowflake).mockResolvedValue(agentReply("Alphabet leads."))
+    const q = { question: "Compare the 12-month return of NVIDIA, Microsoft, Amazon and Google", suggested: true }
+    await askPOST(req("/api/demo/ask", { ...q, agent: "holly" }))
+    await askPOST(req("/api/demo/ask", { ...q, agent: "holly" }))  // shared: one call
+    await askPOST(req("/api/demo/ask", q))                           // the executive assistant: its own answer
+    await askPOST(req("/api/demo/ask", { ...q, agent: "BANKING_HOL.AGENTS.HOLLY" }))  // anything else is the executive assistant
+    const sql = vi.mocked(querySnowflake).mock.calls.map((c) => String(c[0]))
+    expect(sql).toHaveLength(2)
+    expect(sql[0]).toContain("BANKING_DEMO.EXEC.DEMO_HOLLY")
+    expect(sql[1]).toContain("BANKING_DEMO.EXEC.DEMO_EXEC_ASSISTANT")
+  })
+
   it("lifts a markdown table out of the answer text", () => {
     const { text, table } = splitMarkdownTable("Two stocks.\n\n| Rank | Stock | Return |\n|---|---|---|\n| 1 | **Nike** | 0.3% |\n| 2 | IBM | \u22120.1% |\n\nSource: markets.")
     expect(table).toEqual({ columns: ["Rank", "Stock", "Return"], rows: [["1", "Nike", "0.3%"], ["2", "IBM", "\u22120.1%"]] })

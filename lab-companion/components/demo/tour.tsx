@@ -1668,6 +1668,64 @@ function IbPicks() {
   )
 }
 
+const HOLLY_QUESTIONS = ["Compare the 12-month percentage return of NVIDIA, Microsoft, Amazon and Google in a table", "Which companies in the S&P 500 are in the semiconductor industry?",
+  "Chart the EUR/USD exchange rate over the last 12 months", "What did Microsoft's latest 10-K say about AI and Azure revenue growth?", "What guidance did Amazon give for AWS in their latest earnings call?"]
+
+/** What Holly reads, tool by tool, with the numbers behind each. */
+function HollyReads({ c }: { c: Record<string, any> }) {
+  const tiles = [
+    { tool: "ResearchAnalyst", title: "Prices and membership", big: num(c.COMPANIES), unit: "S&P 500 stocks", line: `${num(c.PRICE_ROWS)} daily prices to ${new Date(String(c.PRICES_TO)).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`, how: "Cortex Analyst writes the SQL from a semantic view" },
+    { tool: "ResearchAnalyst", title: "Exchange rates", big: num(c.FX_PAIRS), unit: "currency pairs", line: `${num(c.FX_ROWS)} daily rates: USD, EUR, GBP, JPY, CHF, CAD, AUD`, how: "The same semantic view, with verified queries" },
+    { tool: "FilingsSearch", title: "SEC filings", big: num(c.FILINGS), unit: "10-K, 10-Q and 8-K", line: `${num(c.FILING_CHUNKS)} passages for NVIDIA, Microsoft, Amazon and Alphabet`, how: "Cortex Search finds the passage and cites form and date" },
+    { tool: "TranscriptsSearch", title: "What management said", big: num(c.CALLS), unit: "calls and conferences", line: `${num(c.CALL_CHUNKS)} passages, earnings calls included`, how: "Cortex Search, filtered to the company asked about" },
+  ]
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {tiles.map((t) => (
+        <Card key={t.title}><CardContent className="space-y-1 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-primary">{t.title}</p>
+            <Badge variant="outline" className="text-[10px]">{t.tool}</Badge>
+          </div>
+          <p className="text-2xl font-semibold leading-tight">{t.big} <span className="text-sm font-normal text-muted-foreground">{t.unit}</span></p>
+          <p className="text-xs">{t.line}</p>
+          <p className="text-xs text-muted-foreground">{t.how}</p>
+        </CardContent></Card>
+      ))}
+    </div>
+  )
+}
+
+function IbHolly() {
+  return (
+    <div className="space-y-5">
+      <StopBody stop="ib-holly">{(d) => (
+        <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
+          <HollyReads c={d.counts[0] ?? {}} />
+          <div className="flex min-h-[260px] flex-col rounded-lg border p-3">
+            <p className="mb-1 text-sm font-medium">The four AI stocks Holly is asked about, over a year, indexed to 100</p>
+            <div className="flex-1">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={d.prices} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+                  <XAxis dataKey="MONTH_LABEL" fontSize={11} interval="preserveStartEnd" />
+                  <YAxis fontSize={11} width={40} domain={["auto", "auto"]} />
+                  <Tooltip />
+                  <Legend />
+                  {["NVDA", "MSFT", "AMZN", "GOOGL"].map((t, i) => <Line key={t} type="monotone" dataKey={t} stroke={CHART_COLORS[i]} strokeWidth={2} dot={false} isAnimationActive={false} />)}
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+      )}</StopBody>
+      <AssistantChat agent="holly" suggestions={HOLLY_QUESTIONS}
+        intro="Ask Holly about prices, exchange rates, what a company said in its filings, or what management said on a call. She picks the tool, shows which she used and the SQL she ran, and never recommends buying or selling."
+        placeholder="Ask Holly about NVIDIA, Microsoft, Amazon or Alphabet…" />
+    </div>
+  )
+}
+
 const IB_QUESTIONS = ["Which Dow stocks have the most positive analyst sentiment this quarter?", "How did the momentum model's long-short return do by quarter?",
   "Which predicted winners also have rising sentiment?", "Did stocks with low sentiment calls underperform the Dow?"]
 
@@ -1680,6 +1738,8 @@ const INVESTMENT: Stop[] = [
     soWhat: "A walk-forward backtest, quarter by quarter, with every version kept in the Model Registry. Model risk can see what was trained, on what, and how it really performed, including the quarters it lost money.", modules: ["IB2"], regs: ["model-risk"], render: () => <IbModel /> },
   { id: "picks", title: "The latest picks", headline: "The model's best and worst five, next to what analysts said",
     soWhat: "The latest predictions beside each company's latest call sentiment, so a researcher sees where the two agree. Then ask the assistant: the same agent answers markets questions from its own semantic view.", modules: ["IB2", "IB3"], render: () => <IbPicks /> },
+  { id: "holly", title: "Ask Holly", headline: "One research assistant across prices, rates, filings and calls",
+    soWhat: "An analyst's morning, answered in one place. Holly reads S&P 500 prices and exchange rates through a semantic view with verified queries, and searches SEC filings and call transcripts for the passage that answers, citing the filing or call. She shows the tool and the SQL behind every answer. Built from the IB4 module, after Colm Moynihan's Holly quickstart.", modules: ["IB4"], render: () => <IbHolly /> },
 ]
 
 export const TOURS = {
@@ -1742,7 +1802,7 @@ export function Tour({ initialTour, initialStop }: { initialTour?: string; initi
         </CardContent>
       </Card>
       <p className="text-xs text-muted-foreground">{tour === "ib"
-        ? "Market data: Snowflake Public Data (Dow 30 prices and earnings call transcripts); model results built in this account. The demo runs on its own copy (BANKING_DEMO), so nothing here changes or depends on the hands-on lab."
+        ? "Market data: Snowflake Public Data (S&P 500 prices, exchange rates, SEC filings and call transcripts); model results built in this account. The demo runs on its own copy (BANKING_DEMO), so nothing here changes or depends on the hands-on lab."
         : "All data is synthetic. The demo runs on its own copy of the lab data (BANKING_DEMO), so nothing here changes or depends on the hands-on lab."}</p>
     </div>
   )

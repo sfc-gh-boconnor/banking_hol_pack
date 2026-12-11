@@ -97,5 +97,14 @@
       "IB3",
       "IB4"
     ]
+  },
+  "Holly Research": {
+    "blurb": "A research assistant for the equity desk, from the Holly quickstart by Colm Moynihan: one agent that answers across S&P 500 prices, exchange rates, SEC filings, earnings call transcripts and the news, citing its source. Build the semantic view and the agent, research in CoWork, then save a chart and schedule a weekly report. Everything the module needs is ready at provisioning.",
+    "modules": [
+      "C0",
+      "C1",
+      "IB4",
+      "OPS3"
+    ]
   }
 }

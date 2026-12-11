@@ -132,6 +132,7 @@ BEGIN
         -- before 12d: the assistant's MarketsAnalyst tool names DEMO_SV_MARKETS
         ARRAY_CONSTRUCT('Demo: investment banking, model', 'DEMO,DEMO_PROVISION', 'EXECUTE IMMEDIATE FROM ' || repo || 'setup/12h_demo_markets.sql'),
         ARRAY_CONSTRUCT('Demo: semantic views, assistant','DEMO,DEMO_PROVISION', 'EXECUTE IMMEDIATE FROM ' || repo || 'setup/12d_demo_semantic_agent.sql'),
+        ARRAY_CONSTRUCT('Demo: Holly research assistant', 'DEMO,DEMO_PROVISION', 'EXECUTE IMMEDIATE FROM ' || repo || 'setup/12i_demo_holly.sql'),
         ARRAY_CONSTRUCT('Demo: live payment alert, inbox','DEMO,DEMO_PROVISION', 'EXECUTE IMMEDIATE FROM ' || repo || 'setup/12f_demo_live_alert.sql'),
         ARRAY_CONSTRUCT('Demo: regulation evidence',      'DEMO,DEMO_PROVISION', 'EXECUTE IMMEDIATE FROM ' || repo || 'setup/12g_demo_regulation.sql'),
         ARRAY_CONSTRUCT('Demo: search and name matching', 'DEMO_SEARCH',     'EXECUTE IMMEDIATE FROM ' || repo || 'setup/12e_demo_search.sql'),

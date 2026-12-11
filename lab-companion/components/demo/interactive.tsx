@@ -146,11 +146,11 @@ function AnswerTable({ table }: { table: NonNullable<Answer["table"]> }) {
 }
 
 /** Chat with DEMO_EXEC_ASSISTANT (semantic views and search). */
-export function AssistantChat({ suggestions }: { suggestions: string[] }) {
+export function AssistantChat({ suggestions, agent, intro, placeholder }: { suggestions: string[]; agent?: "holly"; intro?: string; placeholder?: string }) {
   const [q, setQ] = useState("")
   const [history, setHistory] = useState<{ q: string; a?: Answer; error?: string }[]>([])
   const m = useMutation({
-    mutationFn: ({ question, suggested }: { question: string; suggested: boolean }) => post<Answer>("/api/demo/ask", { question, suggested }),
+    mutationFn: ({ question, suggested }: { question: string; suggested: boolean }) => post<Answer>("/api/demo/ask", { question, suggested, agent }),
     onMutate: ({ question }) => setHistory((h) => [...h, { q: question }]),
     onSuccess: (a) => setHistory((h) => h.map((x, i) => (i === h.length - 1 ? { ...x, a } : x))),
     onError: (e) => setHistory((h) => h.map((x, i) => (i === h.length - 1 ? { ...x, error: e.message } : x))),
@@ -166,7 +166,7 @@ export function AssistantChat({ suggestions }: { suggestions: string[] }) {
         ))}
       </div>
       <div className="max-h-[420px] space-y-4 overflow-y-auto rounded-lg border p-4">
-        {history.length === 0 && <p className="text-sm text-muted-foreground">Ask about profit, branches, customers at risk, fraud cases, a customer's name or Dow 30 stocks. Answers come from four semantic views and two search services.</p>}
+        {history.length === 0 && <p className="text-sm text-muted-foreground">{intro ?? "Ask about profit, branches, customers at risk, fraud cases, a customer's name or Dow 30 stocks. Answers come from four semantic views and two search services."}</p>}
         {history.map((h, i) => (
           <div key={i} className="space-y-2">
             <p className="ml-auto w-fit max-w-[85%] rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground">{h.q}</p>
@@ -191,7 +191,7 @@ export function AssistantChat({ suggestions }: { suggestions: string[] }) {
         ))}
       </div>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); ask(q) }}>
-        <input className={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask anything about the bank…" aria-label="Question" />
+        <input className={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder ?? "Ask anything about the bank…"} aria-label="Question" />
         <Button type="submit" disabled={m.isPending || !q.trim()}>{m.isPending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} Ask</Button>
       </form>
     </div>
