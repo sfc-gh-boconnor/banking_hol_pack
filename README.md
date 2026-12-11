@@ -73,7 +73,7 @@ docs/           data model, ERD and column dictionary
 | [IB1](vignettes/ib1_earnings_call_sentiment/) | Analyst sentiment from Dow 30 earnings calls with AI Functions, Cortex Search and a semantic view | Investment Banking | 45 |
 | [IB2](vignettes/ib2_momentum_model/) | Momentum model with walk-forward validation, experiments and the Model Registry | Investment Banking | 45 |
 | [IB3](vignettes/ib3_quant_research_agent/) | Quant research agent and an AI dashboard over the predictions and sentiment | Investment Banking | 45 |
-| [IB4](vignettes/ib4_holly_research_assistant/) | Holly, a research assistant in Snowflake CoWork over SEC filings, call transcripts and prices | Investment Banking | 30 |
+| [IB4](vignettes/ib4_holly_research_assistant/) | Holly, a research assistant in Snowflake CoWork over S&P 500 prices, exchange rates, SEC filings and call transcripts; optional Excel step. Ported from Colm Moynihan's Holly quickstart | Investment Banking | 40 |
 
 ### Themes
 | Theme | Where it shows up |
@@ -81,7 +81,8 @@ docs/           data model, ERD and column dictionary
 | **Autonomous Data Engineering**: pipelines that build, monitor and repair themselves | DE1 Cortex Code-generated dbt marts and a nightly task; DE2 Pipeline Builder (public preview) deploying a native task graph, data metric functions; GOV2 a scheduled Cortex Code automation |
 | **E2E Real-Time Analytics**: connectivity, transformation, serving | DE3 a live payment feed into Snowflake Postgres, mirrored continuously into Snowflake-managed Iceberg (Data Mirroring, preview), a 1 minute dynamic table, and an interactive warehouse (GA) serving the ops floor; concept notes on Snowpipe Streaming, Elastic Channels and streaming transformations |
 | **Business users and AI apps** | OPS1 and OPS3 Snowflake CoWork: governed answers, saved charts, Deep Research, automations, generated documents, and AI dashboards built by Cortex Code (preview); APP0 and APP1 an app planned, built, deployed and shared with Cortex Code from a workspace |
-| **Executive demo** | Lab Companion > Executive demo: a click-through retail and corporate tour on its own `BANKING_DEMO` database (maps, catchments, attrition model, fraud network, fuzzy matching, assistant), built by `LOAD_LAB_DATA('DEMO')` |
+| **Research assistant (Holly)** | IB4 builds a semantic view with verified queries and the `HOLLY` agent over S&P 500 prices, exchange rates, SEC filings and call transcripts, used from Snowflake CoWork and optionally from Excel. The **Holly Research** pathway and the `equity-research-assistant` use case bundle it with its prerequisites; the Investment banking executive tour ends on an **Ask Holly** stop. Ported from the [Holly quickstart](https://www.snowflake.com/en/developers/guides/holly-financial-research-assistant/) and [holly-labs](https://github.com/sfc-gh-cmoynihan/holly-labs) by Colm Moynihan |
+| **Executive demo** | Lab Companion > Executive demo: a click-through retail, corporate and investment banking tour on its own `BANKING_DEMO` database (maps, catchments, attrition model, fraud network, fuzzy matching, assistant), built by `LOAD_LAB_DATA('DEMO')` |
 | **AI governance** | GOV3 one governed endpoint (Cortex AI Gateway, preview) with model policy, traces and per-user usage; GOV6 Business Ontology (preview) as the business-wide vocabulary, with approved definitions linked to the data |
 | **Data governance** | GOV1 classification, tags, masking and row access; GOV2 lineage, access history and the audit pack |
 
@@ -266,6 +267,8 @@ Every account gets the **Lab Companion**, a React app on Snowflake App Runtime (
 - **Progress:** stored in `BANKING_HOL.LAB.LAB_PROGRESS`.
 - **Help in the room:** attendees **Raise hand** and message helpers; the **Helper console** (`/facilitator`) shows who is stuck, hands up and messages.
 - **Facilitator set-up:** the onboarding wizard above (`/facilitator/onboarding`, **Set-up checklist**).
+- **Room warm-up and after-event access:** `setup/05_wake_schedule.sql` wakes the app and warehouse before each session (`ROOM_WARMTH`, `WAKE_LEAD_MINUTES`), settles them after the start and sleeps them after the end. `SETUP_CONFIG SEATS_OPEN_UNTIL` keeps attendee logins open after the event; `CONTENT_REFRESH = FALSE` freezes the lab content on one account. See `setup/tools/warm_room.sh`.
+- **Search:** the search box covers steps, diagrams and images, which get an AI description when content loads.
 - **Snowday builder:** **Facilitator > Snowday** (`setup/22_snowday.sql`).
   - **Build:** turn chosen labs into a timed agenda for one or more days. Drag blocks into place; breaks, lunch, talks and short quizzes (written with AI from the lab content and approved by the facilitator) fit around them. Warnings flag a day that overruns, a long stretch without a break, or a lab scheduled before one it builds on.
   - **Test:** helpers test it from the Helper console.
@@ -285,10 +288,11 @@ The provisioning script prints the app URL at the end.
 | Admin access for Cortex Code (before provisioning) | `hol-coco-admin-key`, `hol-instructor-key` |
 | Push local changes to accounts already provisioned | `hol-update-accounts` |
 | Facilitator set-up, Snowday agenda, slides, team poster | `hol-onboarding-wizard`, `hol-snowday`, `hol-slide-editor`, `hol-slides`, `hol-team-poster` |
-| A room of 100 to 500 attendees | `hol-big-room` |
+| A room of 100 to 500 attendees | `hol-big-room`, `hol-warm-room` (warm the app and warehouse before the start, keep seats open after the event, freeze content for one account) |
 | Write or review modules safely for shared accounts | `hol-multi-user-safety`, `hol-catchup`, `hol-step-layout` |
 | Hackathon mode | `hol-hackathon`, `hol-hackathon-seed` |
 | Check for secrets before every push | `hol-secret-scan` |
+| Port a Snowflake quickstart as a module, with credit to its author | `hol-module-from-quickstart` |
 | Reuse these pieces in another lab project | `lab-kit-reuse` |
 
 ## Hackathon mode
@@ -310,4 +314,4 @@ Each module's **Check my work** checks run against a full build. The install is 
 
 ## Credits
 
-Original payments lab, data model and dbt project: Gemma McGinlay. Banking HOL pack: Becky O'Connor.
+Original payments lab, data model and dbt project: Gemma McGinlay. Banking HOL pack: Becky O'Connor. IB4 (Holly) is ported from the Holly quickstart and holly-labs by Colm Moynihan; the Holly face image is his from holly-labs.
