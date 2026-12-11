@@ -25,7 +25,7 @@ MODULES = ["C0", "C1", "DE1", "DE2", "DE3", "DE4", "DE5", "DA0", "DA1", "DA2", "
            "IB1", "IB2", "IB3", "OPS1", "OPS2", "OPS3", "OPS4", "AI1", "AI2", "AI3", "AI4", "AI5", "GOV1", "GOV2", "GOV3", "GOV4", "GOV5", "GOV6"]
 NAV = ["Labs", "Architecture", "Data Map", "Executive Demo"]
 QUERIES = ["payments", "masking policy", "attrition", "dynamic tables", "fast-forward", "semantic view", "earnings calls"]
-ACTIONS = ["navigate", "module", "search", "message", "raise_hand", "profile", "demo"]
+ACTIONS = ["navigate", "module", "search", "message", "raise_hand", "profile", "demo", "check", "demo_ask", "demo_live"]
 peak = {"mb": 0}
 errors5xx = []
 lock = threading.Lock()
@@ -53,6 +53,13 @@ def settle(page, ms=15_000):
         page.wait_for_load_state("networkidle", timeout=ms)
     except PWTimeout:
         pass
+
+
+def reset_ui(page):
+    """Close any panel an earlier action left open: it can cover the button the next action clicks."""
+    for _ in range(2):
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(250)
 
 
 def open_messages(page):
@@ -85,10 +92,15 @@ def do_module(page, base, user, rnd):
 
 
 def do_search(page, base, user, rnd):
-    page.get_by_role("button", name=re.compile("Search the lab", re.I)).first.click(timeout=30_000)
+    page.get_by_role("button", name="Search the lab", exact=True).first.click(timeout=30_000)
     box = page.get_by_placeholder(re.compile("Search, or ask"))
     box.fill(rnd.choice(QUERIES), timeout=30_000)
     page.wait_for_timeout(2500)
+    if rnd.random() < 0.25:  # now and then ask for the AI answer too (one AI call)
+        dialog = page.get_by_role("dialog")
+        box.press("Enter")
+        dialog.get_by_label("AI answer").wait_for(timeout=20_000)
+        dialog.get_by_text("Reading the lab", exact=False).wait_for(state="detached", timeout=90_000)
     close_sheet(page)
 
 
@@ -125,18 +137,71 @@ def do_profile(page, base, user, rnd):
 
 
 def do_demo(page, base, user, rnd):
-    page.goto(f"{base}/demo", wait_until="domcontentloaded", timeout=60_000)
+    tour = rnd.choice(["retail", "corporate", "ib"])
+    page.goto(f"{base}/demo?tour={tour}", wait_until="domcontentloaded", timeout=60_000)
     page.get_by_role("button", name=re.compile(r"^Next")).first.wait_for(timeout=60_000)
     for _ in range(rnd.randint(2, 4)):
         page.get_by_role("button", name=re.compile(r"^Next")).first.click(timeout=30_000)
         settle(page, 20_000)
 
 
+# the assistant stop of each tour, and a suggested question on it (suggested questions are shared on the server, so a room costs few AI calls)
+ASK_STOPS = {"retail": "ask", "corporate": "ask", "ib": "picks"}
+
+
+def do_demo_ask(page, base, user, rnd):
+    tour = rnd.choice(list(ASK_STOPS))
+    page.goto(f"{base}/demo?tour={tour}&stop={ASK_STOPS[tour]}", wait_until="domcontentloaded", timeout=60_000)
+    box = page.get_by_label("Question")
+    box.wait_for(timeout=60_000)
+    # the suggested questions: round buttons in the assistant's own panel (the tour switcher above is round too)
+    panel = page.locator("div.space-y-3").filter(has=page.get_by_label("Question")).last
+    chips = panel.locator("button.rounded-full:not([type=submit])")  # not the Ask button, which is round too
+    chips.first.wait_for(timeout=30_000)
+    settle(page, 20_000)  # clicked before hydration, a chip does nothing
+    question = rnd.choice([t.strip() for t in chips.all_inner_texts() if t.strip()])
+    with page.expect_response(lambda r: "/api/demo/ask" in r.url and r.request.method == "POST", timeout=180_000) as resp:
+        try:
+            page.get_by_role("button", name=question, exact=True).first.click(timeout=30_000)
+        except PWTimeout:
+            raise RuntimeError(f"could not click the question {question!r}")
+    if resp.value.status >= 400:
+        raise RuntimeError(f"ask returned {resp.value.status}")
+    page.get_by_text(re.compile(r"\bUsed\b")).first.wait_for(timeout=30_000)  # the answer's 'Used <tools>' line
+
+
+def do_demo_live(page, base, user, rnd):
+    """The corporate live stop: Send the payment (the room shares one payment). It then follows the journey for a few polls."""
+    page.goto(f"{base}/demo?tour=corporate&stop=live", wait_until="domcontentloaded", timeout=60_000)
+    send = page.get_by_role("button", name="Send the payment")
+    send.wait_for(timeout=60_000)
+    send.click()
+    page.get_by_text(re.compile(r"since sending|Joined the payment")).first.wait_for(timeout=60_000)
+    page.wait_for_timeout(rnd.randint(8_000, 20_000))
+
+
+def do_check(page, base, user, rnd):
+    """Check my work on a random module: the attendee's own progress check, run as them."""
+    code = rnd.choice(MODULES)
+    page.goto(f"{base}/module/{code}", wait_until="domcontentloaded", timeout=60_000)
+    btn = page.get_by_role("button", name="Run checks")
+    btn.first.wait_for(timeout=60_000)
+    settle(page, 20_000)  # clicked before hydration, the button does nothing
+    # wait for the checks request itself: on a module with one check the 'Checking' state is too brief to catch
+    with page.expect_response(lambda r: "/api/checks/" in r.url and r.request.method == "POST", timeout=120_000) as resp:
+        btn.first.click()
+    if resp.value.status >= 400:
+        raise RuntimeError(f"checks returned {resp.value.status}")
+    page.get_by_text(re.compile(r"\d+ of \d+ passing")).first.wait_for(timeout=15_000)
+
+
 DO = {"navigate": do_navigate, "module": do_module, "search": do_search, "message": do_message,
-      "raise_hand": do_raise_hand, "profile": do_profile, "demo": do_demo}
+      "raise_hand": do_raise_hand, "profile": do_profile, "demo": do_demo, "check": do_check,
+      "demo_ask": do_demo_ask, "demo_live": do_demo_live}
 
 
-def run_user(app_url, user, password, n_actions, seed, results):
+def run_user(app_url, user, password, n_actions, seed, results, pool=None):
+    pool = pool or ACTIONS
     r = {"user": user, "steps": {}, "actions": [], "ok": False}
     base = app_url.rstrip("/")
     p = sync_playwright().start()
@@ -179,12 +244,13 @@ def run_user(app_url, user, password, n_actions, seed, results):
 
         rnd = random.Random(f"{seed}-{user}")
         # every attendee does at least one message and one profile save, then the rest at random
-        plan = ["message", "profile"] + [rnd.choice(ACTIONS) for _ in range(max(0, n_actions - 2))]
+        plan = ["message", "profile"] + [rnd.choice(pool) for _ in range(max(0, n_actions - 2))]
         rnd.shuffle(plan)
         for name in plan:
             ts = time.time()
             a = {"action": name}
             try:
+                reset_ui(page)
                 DO[name](page, base, user, rnd)
                 a["ok"] = True
             except Exception as e:
@@ -225,7 +291,9 @@ def main():
     a.add_argument("--stagger", type=float, default=2)
     a.add_argument("--actions", type=int, default=10)
     a.add_argument("--seed", default="1")
+    a.add_argument("--only", default="", help="comma-separated actions to choose from, e.g. check,demo_ask (default: all)")
     a = a.parse_args()
+    pool = [x for x in a.only.split(",") if x in DO] or None
     pw = os.environ.get("ROOM_PASSWORD")
     if not pw:
         sys.exit("Set ROOM_PASSWORD (the room password) in the environment")
@@ -237,7 +305,7 @@ def main():
     size = a.wave_size or len(users)
     waves = [users[i:i + size] for i in range(0, len(users), size)]
     for n, wave in enumerate(waves, 1):
-        threads = [threading.Thread(target=run_user, args=(a.app_url, u, pw, a.actions, a.seed, results)) for u in wave]
+        threads = [threading.Thread(target=run_user, args=(a.app_url, u, pw, a.actions, a.seed, results, pool)) for u in wave]
         for th in threads:
             th.start()
             time.sleep(a.stagger)
