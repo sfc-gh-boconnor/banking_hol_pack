@@ -2419,7 +2419,9 @@
      "sql": "",
      "expect": "503 S&P 500 companies, about 337,000 daily prices for all 503 up to September 2026, about 29,000 exchange rates for 42 currency pairs, about 110 filings (370 items, 17,000 chunks) and 74 calls and conferences (2,000 chunks). The NVIDIA results come from the risk factors of its 10-K and 10-Qs; the Microsoft ones from its earnings calls. Each chunk starts with the company, form or event, and date.",
      "checkId": "",
-     "pasteInto": ""
+     "pasteInto": "",
+     "media": "ib4_how_holly_is_built.html",
+     "mediaCaption": "How Holly is built in this lab: the Public Data, what is ready, what you build and where you ask. The routing table shows how she picks between prices, filings, calls, web search and charts"
     },
     {
      "title": "Teach Holly the numbers",
@@ -2439,7 +2441,9 @@
      "sql": "",
      "expect": "`HOLLY` deployed in `BANKING_HOL.AGENTS`, and an answer listing the 19 semiconductor companies in the S&P 500, split into semiconductors and semiconductor equipment.",
      "checkId": "ib4_agent",
-     "pasteInto": ""
+     "pasteInto": "",
+     "media": "ib4_holly_original_design.png",
+     "mediaCaption": "Colm Moynihan's original Holly design from the holly-labs repo: Snowflake Public Data (Paid) and the S&P 500 into HOLLY_DB, Cortex Analyst and Cortex Search behind the Holly agent, used from CoWork and mobile. This lab uses the free listing and BANKING_HOL.MARKETS"
     },
     {
      "title": "Open Holly in CoWork",

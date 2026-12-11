@@ -28,6 +28,7 @@ Media: ai4_open_coco.mp4 | CoCo > New session, then paste the first prompt
 Expect: the Cortex Code screen with a **How can I help?** box
 
 ### Meet the research data
+Media: ib4_how_holly_is_built.html | How Holly is built in this lab: the Public Data, what is ready, what you build and where you ask. The routing table shows how she picks between prices, filings, calls, web search and charts
 ```prompt
 Describe the research data in BANKING_HOL.MARKETS: SP500_COMPANIES, STOCK_PRICES, FX_RATES, SEC_FILINGS, SEC_FILING_CHUNKS, CALL_TRANSCRIPTS and CALL_TRANSCRIPT_CHUNKS. Give row counts, the grain, the tickers and the date range of each. Then search the Cortex Search service BANKING_HOL.MARKETS.IB_FILINGS_SEARCH for "export controls on data centre chips sold to China", filtered to TICKER NVDA, and BANKING_HOL.MARKETS.IB_TRANSCRIPTS_SEARCH for "Azure capacity constraints and capex guidance", and show the top 3 of each with the start of the CHUNK. Don't ask me which tables to use.
 ```
@@ -43,6 +44,7 @@ Expect: the semantic view with nine verified queries, then a table of 12 rows: e
 Check: ib4_semantic_view
 
 ### Create Holly
+Media: ib4_holly_original_design.png | Colm Moynihan's original Holly design from the holly-labs repo: Snowflake Public Data (Paid) and the S&P 500 into HOLLY_DB, Cortex Analyst and Cortex Search behind the Holly agent, used from CoWork and mobile. This lab uses the free listing and BANKING_HOL.MARKETS
 Where: banking-hol-pack Workspace > **+ > Agent** > **Create with CoCo**, or keep going in the CoCo tab
 1. If you use the Workspace, rename the new agent file to `holly` straight away.
 2. Paste this brief into Cortex Code.
