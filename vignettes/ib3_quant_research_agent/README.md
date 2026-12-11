@@ -5,6 +5,7 @@
 | **Persona** | Portfolio manager or research lead (Investment Banking), low code |
 | **Time** | ~45 min |
 | **Prerequisites** | IB1 and IB2, or press **Fast-forward** on this page: it builds the sentiment table, search service, semantic view and momentum model for you in about 3 minutes |
+| **Based on** | [Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/) by Harry Yu, Serena Zou, Constantin Stanca and Dureti Shemsi |
 | **Reference** | [`ib3.sql`](ib3.sql) |
 
 ## Business question
@@ -79,4 +80,4 @@ Expect: the published dashboard in CoWork and under **Projects > Artifacts**. Ti
 The prediction tool and the agent exist. The dashboard is an artifact under **Projects > Artifacts**; Snowflake doesn't expose artifacts to SQL yet, so there's no automatic check for it.
 
 ## In your bank
-Research, signals and the desk's questions meet in one governed place: the agent answers from the same model version and sentiment scores the quant validated, and the dashboard shows the same numbers every morning. Based on the Snowflake quickstart [Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/), with a dashboard in place of its email tool.
+Research, signals and the desk's questions meet in one governed place: the agent answers from the same model version and sentiment scores the quant validated, and the dashboard shows the same numbers every morning. Based on the Snowflake quickstart [Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/) by Harry Yu, Serena Zou, Constantin Stanca and Dureti Shemsi, with a dashboard in place of its email tool.

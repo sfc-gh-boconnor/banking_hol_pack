@@ -6,7 +6,7 @@
 export const DEMO_STOPS = {
   retail: ["profit", "branches", "attrition", "models", "voice", "money", "case", "names", "data-request", "cases", "ask"],
   corporate: ["payments", "live", "clients", "whatif", "alerts", "feedback", "governed", "ai-audit", "ask", "avoid-fine", "do-nothing"],
-  ib: ["sentiment", "signal", "model", "picks"],
+  ib: ["sentiment", "signal", "model", "picks", "holly"],
 } as const
 
 export type DemoTour = keyof typeof DEMO_STOPS

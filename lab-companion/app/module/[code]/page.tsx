@@ -97,6 +97,11 @@ export default async function ModulePage({ params }: { params: Promise<{ code: s
                   <span className="font-semibold">Prerequisites: </span><InlineMd text={m.prerequisites} />
                 </div>
               )}
+              {m.basedOn && (
+                <p className="text-xs text-muted-foreground">
+                  <span className="font-semibold">Based on the Snowflake developer guide </span><InlineMd text={m.basedOn} />
+                </p>
+              )}
             </CardContent>
           </Card>
 

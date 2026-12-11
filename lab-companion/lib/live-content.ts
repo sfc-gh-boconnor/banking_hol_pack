@@ -42,7 +42,7 @@ export function cleanModule(raw: any, checkIds: Set<string>): Module | null {
   return {
     code: raw.code, title: raw.title, persona: text(raw.persona),
     minutes: typeof raw.minutes === "number" ? raw.minutes : null,
-    prerequisites: text(raw.prerequisites), optional: text(raw.optional), question: text(raw.question),
+    prerequisites: text(raw.prerequisites), optional: text(raw.optional), basedOn: text(raw.basedOn), question: text(raw.question),
     build: Array.isArray(raw.build) ? raw.build.filter((b: unknown) => typeof b === "string") : [],
     steps, check: text(raw.check), note: text(raw.note),
     kind: raw.kind === "core" ? "core" : "vignette", track: raw.track,

@@ -1,0 +1,103 @@
+<!doctype html>
+<!-- IB4 diagram: how Holly is built in this lab. Shown live in the Lab Companion (Media: line in
+     vignettes/ib4_holly_research_assistant/README.md), served from CONTENT.MEDIA_STAGE by /api/media.
+     No scripts, no network. Figures: read from the research data on 11 Dec 2026 (setup/24_ib_research_seed.sql);
+     refresh them if the seed changes. Edit this file directly. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="snowflake-source" content="cortex-agent-authored">
+<title>How Holly is built in this lab</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --blue: #29b5e8; --mid: light-dark(#11567f, #7fd3f2);
+    --ink: light-dark(#111, #e8eef0); --muted: light-dark(#4a5a60, #a9b8bd);
+    --bg: light-dark(#fff, #0e1b22); --card: light-dark(#fff, #16262e);
+    --line: light-dark(#c9d3d6, #2f4650); --pale: light-dark(#eaf7fc, #10303d); --grey: light-dark(#f4f6f7, #1a2a31);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  h2, h3, b, code, li { overflow-wrap: anywhere; }
+  body { background: var(--bg); color: var(--ink); font: 14px/1.4 "Lato", system-ui, sans-serif; padding: 4px 2px; }
+  h3 { font: 900 12px/1.2 "Texta", "Lato", system-ui, sans-serif; text-transform: uppercase; letter-spacing: .06em; color: var(--mid); margin-bottom: 8px; }
+  .flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
+  .lane { border: 1px solid var(--line); border-radius: 8px; background: var(--card); padding: 10px 12px; min-width: 0; position: relative; }
+  .lane.you { border-color: var(--blue); background: var(--pale); }
+  .lane + .lane::before { content: "\2192"; position: absolute; left: -10px; top: 50%; transform: translate(-50%, -50%); color: var(--mid); font-weight: 700; background: var(--bg); line-height: 1; }
+  .who { font-size: 11px; color: var(--muted); margin-bottom: 8px; }
+  ul { list-style: none; padding: 0; display: grid; gap: 6px; }
+  li { border: 1px solid var(--line); border-radius: 6px; background: var(--bg); padding: 5px 8px; font-size: 12.5px; }
+  li b { display: block; font-size: 12.5px; }
+  li span { color: var(--muted); font-size: 11.5px; }
+  .lane.you li { border-color: var(--blue); }
+  .route { margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--grey); }
+  .route table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .route th, .route td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .route th { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 400; }
+  .route tr:last-child td { border-bottom: 0; }
+  code { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; }
+  .note { margin-top: 8px; font-size: 11.5px; color: var(--muted); }
+  @media (max-width: 1000px) { .flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lane:nth-child(3)::before { display: none; } }
+  @media (max-width: 560px) {
+    .flow { grid-template-columns: 1fr; }
+    .lane + .lane::before { content: "\2193"; left: 50%; top: -9px; transform: translate(-50%, -50%); }
+    .lane:nth-child(3)::before { display: block; }
+  }
+</style>
+</head>
+<body>
+<div class="flow" id="holly-build-flow">
+  <section class="lane">
+    <h3>1. The data</h3>
+    <p class="who">Snowflake Public Data (Free), from the Marketplace</p>
+    <ul>
+      <li><b>Prices</b><span>S&amp;P 500 daily prices, split-adjusted</span></li>
+      <li><b>Exchange rates</b><span>7 currencies, daily</span></li>
+      <li><b>SEC filings</b><span>10-K, 10-Q and 8-K text</span></li>
+      <li><b>Call transcripts</b><span>earnings calls and conferences</span></li>
+    </ul>
+  </section>
+  <section class="lane">
+    <h3>2. Ready for you</h3>
+    <p class="who">Built once at provisioning, shared and read-only: <code>BANKING_HOL.MARKETS</code></p>
+    <ul>
+      <li><b>Tables</b><span>503 companies, 336,831 prices, 28,938 rates</span></li>
+      <li><b>Chunked text</b><span>369 filing items in 16,984 passages; 74 calls in 1,975 passages</span></li>
+      <li><b>Cortex Search</b><span><code>IB_FILINGS_SEARCH</code> and <code>IB_TRANSCRIPTS_SEARCH</code></span></li>
+    </ul>
+  </section>
+  <section class="lane you">
+    <h3>3. You build</h3>
+    <p class="who">In your own database, <code>LAB_&lt;YOU&gt;</code></p>
+    <ul>
+      <li><b>Semantic view</b><span><code>ANALYTICS.SV_IB_RESEARCH</code>: prices, rates, S&amp;P 500, filing counts and 9 verified queries</span></li>
+      <li><b>Holly</b><span><code>AGENTS.HOLLY</code>: 5 tools and her routing rules</span></li>
+    </ul>
+  </section>
+  <section class="lane">
+    <h3>4. You ask</h3>
+    <p class="who">With your own role, so your access rules apply</p>
+    <ul>
+      <li><b>Snowflake CoWork</b><span>Preview in Snowflake CoWork</span></li>
+      <li><b>Agent Studio</b><span>Preview, with the steps she took</span></li>
+      <li><b>Excel</b><span>the facilitator's demo</span></li>
+    </ul>
+  </section>
+</div>
+<div class="route" id="holly-routing">
+  <h3>How Holly picks a tool</h3>
+  <table>
+    <thead><tr><th>The question is about</th><th>Tool</th><th>What it uses</th></tr></thead>
+    <tbody>
+      <tr><td>prices, returns, top performers, S&amp;P 500 membership, exchange rates</td><td><code>ResearchAnalyst</code></td><td>Cortex Analyst on your semantic view</td></tr>
+      <tr><td>what a 10-K, 10-Q or 8-K says: risks, results, events</td><td><code>FilingsSearch</code></td><td>Cortex Search, filtered by ticker</td></tr>
+      <tr><td>what management or analysts said, guidance</td><td><code>TranscriptsSearch</code></td><td>Cortex Search, filtered by ticker</td></tr>
+      <tr><td>news and today's prices</td><td><code>WebSearch</code></td><td>web search, an account setting</td></tr>
+      <tr><td>a chart of any of the above</td><td><code>data_to_chart</code></td><td>a chart from the query result</td></tr>
+    </tbody>
+  </table>
+  <p class="note">Filings and calls cover NVIDIA, Microsoft, Amazon and Alphabet. Prices and rates run to September 2026. She never recommends buying or selling.</p>
+</div>
+</body>
+</html>

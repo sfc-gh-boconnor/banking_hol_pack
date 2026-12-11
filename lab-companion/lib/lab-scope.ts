@@ -86,6 +86,8 @@ export function scopeText(text: string, ns: LabNamespace): string {
   out = out.replace(/\bHOL_RESTRICTED\b/g, ns.role.replace(/^HOL_U_/, "HOL_R_"))
   // 7. the notebook pool: attendees past the first 100 have their own (NOTEBOOK_POOL_2, ...), the only one they can use
   if (ns.notebookPool && ns.notebookPool !== "NOTEBOOK_POOL") out = out.replace(/\bNOTEBOOK_POOL\b/g, ns.notebookPool)
+  // 8. agent events name the database and schema as separate strings: their own agent (IB4's HOLLY), not a shared one
+  out = out.replace(new RegExp(`(GET_AI_OBSERVABILITY_EVENTS\\(\\s*)'BANKING_HOL'(\\s*,\\s*'(?:${SCHEMA_ALT})')`, "gi"), `$1'${ns.db}'$2`)
   return out
 }
 

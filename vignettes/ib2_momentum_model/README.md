@@ -5,6 +5,7 @@
 | **Persona** | Quant data scientist (Investment Banking) |
 | **Time** | ~45 min |
 | **Prerequisites** | C1 only (IB1 recommended). Uses `BANKING_HOL.MARKETS.FSI_DATA`, Dow 30 prices and momentum features built at provisioning from Snowflake Public Data |
+| **Based on** | [Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/) by Harry Yu, Serena Zou, Constantin Stanca and Dureti Shemsi |
 | **Reference** | [`ib2.sql`](ib2.sql) |
 
 ## Business question
@@ -87,4 +88,4 @@ Expect: the backtest table and a cumulative return line that wanders around zero
 The model is in the registry with its versions, and the predictions table holds every Dow 30 stock for the latest date.
 
 ## In your bank
-Under model risk rules a trading signal needs the evidence this module leaves behind: every quarter's run in the experiment, the exact version that made each prediction in the registry, and an out-of-sample backtest. Based on the Snowflake quickstart [Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/) (LightGBM there, XGBoost here).
+Under model risk rules a trading signal needs the evidence this module leaves behind: every quarter's run in the experiment, the exact version that made each prediction in the registry, and an out-of-sample backtest. Based on the Snowflake quickstart [Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/) by Harry Yu, Serena Zou, Constantin Stanca and Dureti Shemsi (LightGBM there, XGBoost here).

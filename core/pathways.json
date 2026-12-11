@@ -88,13 +88,23 @@
     ]
   },
   "Quant Research": {
-    "blurb": "Investment banking research on real public data: score every Dow 30 earnings call's analyst sentiment with AI Functions, train and validate a momentum model walk-forward in the Model Registry, then put both behind a research agent and a dashboard the desk opens every morning.",
+    "blurb": "Investment banking research on real public data: score every Dow 30 earnings call's analyst sentiment with AI Functions, train and validate a momentum model walk-forward in the Model Registry, then put both behind a research agent and a dashboard the desk opens every morning, and research the S&P 500 with Holly in CoWork across prices, exchange rates, SEC filings, call transcripts and the news.",
     "modules": [
       "C0",
       "C1",
       "IB1",
       "IB2",
-      "IB3"
+      "IB3",
+      "IB4"
+    ]
+  },
+  "Holly Research": {
+    "blurb": "A research assistant for the equity desk, from the Holly quickstart by Colm Moynihan: one agent that answers across S&P 500 prices, exchange rates, SEC filings, earnings call transcripts and the news, citing its source. Build the semantic view and the agent, research in CoWork, then save a chart and schedule a weekly report. Everything the module needs is ready at provisioning.",
+    "modules": [
+      "C0",
+      "C1",
+      "IB4",
+      "OPS3"
     ]
   }
 }

@@ -112,7 +112,10 @@ The demo never reads lab objects at query time and must work before any attendee
   - Each step is a `### Title`, plus `Where:` and `Expect:` lines, and optionally `Check:`, `Paste:`, `Media:` and `Explainer:`.
   - At most one ```` ```prompt ```` block (the Cortex Code prompt; every module must be led by prompts) and one ```` ```sql ```` block per step.
   - Turn the quickstart's SQL into prompts that ask Cortex Code to build the thing, and keep the SQL as the fallback block.
-- **Credit:** link the quickstart in **In your bank** or a short "Based on" line.
+- **Credit (required):**
+  - Add a `| **Based on** | [<guide title>](<developer guide URL>) by <authors> |` row to the metadata table, after **Prerequisites**. The module page shows it as "Based on the Snowflake developer guide ..." (`basedOn` in `scripts/sync-content.mjs`).
+  - Name the authors from the guide's byline, and repeat the link with the authors in **In your bank**, saying what changed in the port.
+  - Add the credit to `pathways/README.md` where the pathway names its source.
 
 `vignettes/<prefix><n>_<slug>/<code>.sql`: the answer key, in standalone `BANKING_HOL` form, which runs top to bottom on a fresh account.
 
@@ -180,6 +183,21 @@ cd .. && python3 guide/build_guide.py
 - **Loader order:** a seed's `COPY INTO` can't read files the loader copies afterwards. Split it into a second script (`23b_*`) after the `COPY FILES` row.
 - **Multi-user test without real users:** create `LAB_<KEY>` and `HOL_U_<KEY>` as `ensure_lab` does, run `scope_for_user.ts <USER> --module <CODE>` output as that role, export checks with `--checks`, then drop both.
 - **JSON in the repo is hand-formatted** (`architecture.json`, `use-cases.json`). Make targeted text edits, not `json.dump`.
+
+### Second port: IB4 from Holly (Colm Moynihan)
+
+- **The paid listing isn't needed.** The free Snowflake Public Data listing the pack installs (`SNOWFLAKE_PUBLIC_DATA_FREE`) has SEC filing text (`SEC_CORPORATE_REPORT_ITEM_ATTRIBUTES` joined to `SEC_CORPORATE_REPORT_INDEX` on `ADSH`), transcripts and adjusted prices. Check the free listing before asking anyone to subscribe.
+- **Large search indexes are built once, at provisioning.** The Dow 30's filings since 2025 are about 300 million characters, and four stocks are about 30 million. Build the search services in `BANKING_HOL.MARKETS` (not a build schema), grant USAGE to `HOL_PARTICIPANT`, and have attendees build what's quick and theirs (semantic view, agent). IB1 already teaches building a search service.
+- **Chunk the text, and prefix every chunk** with company, form or event, and date (`SPLIT_TEXT_RECURSIVE_CHARACTER(text, 'none', 2000, 200)`). Whole filing items are too long to retrieve well.
+- **Public Data quirks:**
+  - Transcripts come in `RAW` and `SPEAKERS_ANNOTATED` versions: keep one per event.
+  - Alphabet is `GOOG` in transcripts but `GOOGL` elsewhere.
+  - Fiscal period and year can be the text `'None'`: use `NULLIF(TO_VARCHAR(x), 'None')`.
+  - Use the `*_adjusted` price variables for anything over time.
+- **Agents in CoWork.** Without a CoWork object (`SHOW SNOWFLAKE INTELLIGENCES` is empty), attendees see every agent they can use, including their own in `LAB_<USER>.AGENTS`. With one, only added agents show, so use **Preview in Snowflake CoWork** from **AI & ML > Agents**. Don't use the deprecated `SNOWFLAKE_INTELLIGENCE.AGENTS` schema for attendee agents.
+- **"Used the agent" checks:** `GET_AI_OBSERVABILITY_EVENTS('BANKING_HOL', 'AGENTS', '<NAME>', 'CORTEX AGENT')` with `byUser: true`. `scopeText` rewrites the database argument for build schemas (rule 8), so it reads the attendee's own agent.
+- **Verified queries in DDL:** `AI_VERIFIED_QUERIES (name AS (QUESTION '...' SQL '...'))` after `COMMENT`, with the SQL over the logical tables as `__<alias>`. Check them with `DESC SEMANTIC VIEW ... WHERE "object_kind" = 'AI_VERIFIED_QUERY'`.
+- **New files on a branch aren't on GitHub yet:** `PUT` a new `data/` file to the stage by hand before running its seed on a test account, and load content with the steps of `load_local_content.sh`. The test account's 05:00 refresh reverts the content to `main` the next morning.
 
 ## Stopping points
 

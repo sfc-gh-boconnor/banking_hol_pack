@@ -9,7 +9,7 @@ flowchart LR
     direction TB
     L1_1["<b>Corporate and retail data</b><br/>C0"]
     L1_2["<b>Snowflake Postgres</b><br/>DE3"]
-    L1_3["<b>Marketplace</b><br/>AI3, IB1, IB2, IB3"]
+    L1_3["<b>Marketplace</b><br/>AI3, IB1, IB2, IB3, IB4"]
     L1_4["<b>OpenRouteService</b><br/>DA3, DA4"]
   end
   subgraph L2["2. Open storage"]
@@ -31,15 +31,15 @@ flowchart LR
   end
   subgraph L5["5. Understand"]
     direction TB
-    L5_1["<b>Semantic views</b><br/>DA2, DA3, DA6, IB1"]
+    L5_1["<b>Semantic views</b><br/>DA2, DA3, DA6, IB1, IB4"]
     L5_2["<b>Cortex AI SQL</b><br/>DA1, AI4, IB1"]
     L5_3["<b>ML models</b><br/>DS1, DS2, DS3, DS4, IB2"]
-    L5_4["<b>Cortex Search</b><br/>AI5, APP2, IB1"]
+    L5_4["<b>Cortex Search</b><br/>AI5, APP2, IB1, IB4"]
   end
   subgraph L6["6. Act"]
     direction TB
-    L6_1["<b>Cortex Agents and MCP</b><br/>OPS1, OPS2, AI1, AI2, AI3, IB3"]
-    L6_2["<b>Snowflake CoWork</b><br/>OPS3, OPS4, IB3"]
+    L6_1["<b>Cortex Agents and MCP</b><br/>OPS1, OPS2, AI1, AI2, AI3, IB3, IB4"]
+    L6_2["<b>Snowflake CoWork</b><br/>OPS3, OPS4, IB3, IB4"]
     L6_3["<b>Apps and reports</b><br/>DA0, DA3, APP0, APP1, APP2"]
   end
   L1 --> L2 --> L3 --> L4 --> L5 --> L6

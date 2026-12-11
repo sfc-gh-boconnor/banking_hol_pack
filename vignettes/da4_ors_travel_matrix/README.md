@@ -5,6 +5,7 @@
 | **Persona** | Data Analyst (Retail Banking), advanced geospatial |
 | **Time** | ~45 min |
 | **Prerequisites** | DA3 recommended. Uses the drive-time matrix the lab ships in `BANKING_HOL.RETAIL`; nothing to install |
+| **Based on** | [Build Routing Solution in Snowflake with Snowflake CoCo](https://www.snowflake.com/en/developers/guides/oss-install-openrouteservice-native-app/) by Becky O'Connor, Piotr Paczewski and Oleksii Bielov |
 
 ## Business question
 > How do we answer "how far is each neighbourhood from a branch, and from the next one if it closes?" for every neighbourhood at once, from real roads, without customer locations leaving the bank?
