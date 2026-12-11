@@ -39,6 +39,7 @@ Use the HOL_COCO_ADMIN key, never a default connection. Changing a Barclays or o
 3. **`install` after the procedures change** (any account set up before ROOM_WARMTH existed). Existing tasks keep their times; they call `RUN_SCHEDULED`, which calls the new procedures.
 4. **No app deploy after the wake.** `snow app deploy` resets MIN/MAX_INSTANCES to `app.yml`. If you must deploy on the day, run `warm` again afterwards.
 5. **Access after the event.** If attendees keep the account afterwards (e.g. a week for the SE), set `SEATS_OPEN_UNTIL`, or the sleep task disables every seat once a room password is set: `INSERT INTO BANKING_HOL.LAB.SETUP_CONFIG (KEY, VALUE) VALUES ('SEATS_OPEN_UNTIL', '2026-12-22 17:00:00 +00:00')`. Disable the seats yourself when that date passes (`ROOM_PASSWORD('AFTER_EVENT', '')` once no session is left), because no task does it then.
+6. **Freeze the content once it's tested.** The 05:00 `REFRESH_LAB_CONTENT_TASK` replaces modules, steps and every check with GitHub `main`. A module pushed for another event would then show up for the whole room without its data or grants. Freeze with `INSERT INTO BANKING_HOL.LAB.SETUP_CONFIG (KEY, VALUE) VALUES ('CONTENT_REFRESH', 'FALSE')`, after deleting the old row. Only the 05:00 task reads the flag, so the facilitator's Reload lab content button still works. Set it back to `TRUE` after the event.
 
 ## On the morning
 
