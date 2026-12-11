@@ -2463,7 +2463,7 @@
     },
     {
      "title": "Optional: ask Holly from Excel",
-     "body": "This step needs Excel on your laptop and the **Snowflake CoCo for Excel** add-in, which your bank's IT may block. Skip it if you can't install add-ins.\n1. In Cortex Code, ask it to run `CALL BANKING_HOL.LAB.EXCEL_CONNECTION_INFO()` and show you the account and OAuth client ID, and the add-in's manifest address.\n2. Install the add-in from the manifest address (on a Mac, save the file into Excel's `wef` folder and restart Excel; on Windows or the web, add it as a custom add-in).\n3. Open the add-in and sign in with the account and client ID, using your own user and the role **HOL_PARTICIPANT** (or your own `HOL_U_` role).\n**Tip:** the add-in signs you in with OAuth under your own role, so Holly answers with your privileges, as in CoWork. It can't use an admin role. If it can't find Holly, ask it to query the semantic view `SV_IB_RESEARCH` directly.",
+     "body": "**Facilitator demo:** your facilitator shows this step on the projector from one laptop. You don't need to do anything.\n**Self-service:** only if your laptop lets you add Excel add-ins, which many work laptops block. Skip it if you can't.\n1. In Cortex Code, ask it to run `CALL BANKING_HOL.LAB.EXCEL_CONNECTION_INFO()` and show you the account, the OAuth client ID and the add-in's manifest address.\n2. Install the add-in from the manifest address.\n3. On a Mac, save the file into Excel's `wef` folder and restart Excel. On Windows or the web, add it as a custom add-in.\n4. Open the add-in and sign in with the account and client ID, using your own user and the role **HOL_PARTICIPANT** (or your own `HOL_U_` role).\n**Important:** the add-in refuses admin roles such as **ACCOUNTADMIN**. Pick a lab role before you sign in.\n**Tip:** the add-in signs you in with OAuth under your own role, so Holly answers with your privileges, as in CoWork. If it can't find Holly, ask it to query the semantic view `SV_IB_RESEARCH` directly.",
      "where": "**Excel** (Microsoft 365: Windows, Mac or the web) > **Home > Add-ins > Snowflake CoCo**",
      "prompt": "Ask the Cortex Agent BANKING_HOL.AGENTS.HOLLY (or the agent named HOLLY in your own database) these three questions in parallel and put each answer in its own new sheet named Prices, Sectors and Filings: the monthly average closing price of NVIDIA, Microsoft and Apple for the last 12 months; how many S&P 500 companies are in each sector, largest first; and the key risk factors in NVIDIA's most recent annual report.",
      "sql": "",
@@ -5175,7 +5175,7 @@
    "title": "Research a stock with one assistant",
    "business": "Investment Banking",
    "question": "Can a portfolio manager ask one assistant about a stock's price, exchange rates, its SEC filings, what management said on the calls and today's news, and get answers that cite the source?",
-   "outcome": "An agent in CoWork over S&P 500 prices and membership, exchange rates, 10-K, 10-Q and 8-K filings, call transcripts and web search, with verified queries for the desk's standard questions, an optional Excel front end and no investment advice.",
+   "outcome": "An agent in CoWork over S&P 500 prices and membership, exchange rates, 10-K, 10-Q and 8-K filings, call transcripts and web search, with verified queries for the desk's standard questions, an Excel front end the facilitator can demonstrate and no investment advice.",
    "roles": [
     "Portfolio manager",
     "Equity analyst"
@@ -5183,7 +5183,7 @@
    "steps": [
     {
      "code": "IB4",
-     "why": "Build one semantic view with verified queries, give it, two search services and web search to Holly, research in CoWork and optionally from Excel."
+     "why": "Build one semantic view with verified queries, give it, two search services and web search to Holly, research in CoWork, with Excel as a facilitator demo."
     },
     {
      "code": "OPS3",

@@ -68,7 +68,7 @@ Real public data: Dow 30 prices and earnings calls from Snowflake Public Data (F
 | A | [IB1 Analyst sentiment from earnings calls with AI Functions](../vignettes/ib1_earnings_call_sentiment/): score this quarter's calls, themes, Cortex Search and a semantic view | 45 |
 | B | [IB2 Momentum model with walk-forward validation](../vignettes/ib2_momentum_model/): a notebook, the Model Registry and a backtest | 45 |
 | B | [IB3 Quant research agent and dashboard](../vignettes/ib3_quant_research_agent/) (needs IB1 and IB2, or Fast-forward: `setup/catchup/ib_foundation.sql`) | 45 |
-| A or B | [IB4 Holly, a research assistant in Snowflake CoWork](../vignettes/ib4_holly_research_assistant/): S&P 500 prices, exchange rates, SEC filings and call transcripts for four AI stocks, web search, one semantic view and an agent in CoWork, with an optional Excel step. Standalone and low code, a good first module for a portfolio manager | 40 |
+| A or B | [IB4 Holly, a research assistant in Snowflake CoWork](../vignettes/ib4_holly_research_assistant/): S&P 500 prices, exchange rates, SEC filings and call transcripts for four AI stocks, web search, one semantic view and an agent in CoWork, with an Excel step the facilitator demonstrates and attendees can try if their laptop allows add-ins. Standalone and low code, a good first module for a portfolio manager | 40 |
 
 ### Holly Research (Investment Banking, low code)
 A research assistant for the equity desk, from the Snowflake quickstart [Holly - Financial Research Assistant with Snowflake CoWork](https://www.snowflake.com/en/developers/guides/holly-financial-research-assistant/) and his [holly-labs](https://github.com/sfc-gh-cmoynihan/holly-labs), by Colm Moynihan. Prices, exchange rates, SEC filings and call transcripts come from Snowflake Public Data (Free) and are ready at provisioning. The executive demo's Investment banking tour ends with Holly.
@@ -76,7 +76,7 @@ A research assistant for the equity desk, from the Snowflake quickstart [Holly -
 | Block | Vignette | Time |
 |---|---|---|
 | A | [C0](../core/C0_README.md) and [C1](../core/C1_README.md): the data estate and the Iceberg data product | 40 |
-| A | [IB4 Holly, a research assistant in Snowflake CoWork](../vignettes/ib4_holly_research_assistant/): the semantic view, the agent, research in CoWork and an optional Excel step | 40 |
+| A | [IB4 Holly, a research assistant in Snowflake CoWork](../vignettes/ib4_holly_research_assistant/): the semantic view, the agent, research in CoWork and an Excel step (facilitator demo, optional self-service) | 40 |
 | B | [OPS3 Payments operations in Snowflake CoWork](../vignettes/ops3_cowork_dashboards/): save a chart and schedule it as an automation. Do the same with Holly | 45 |
 
 ## Catch-up order (any vignette, any time)

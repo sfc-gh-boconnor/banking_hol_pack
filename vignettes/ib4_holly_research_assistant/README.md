@@ -81,16 +81,19 @@ Expect: a return table (Alphabet up about 41%, Microsoft slightly down), a bar c
 
 ### Optional: ask Holly from Excel
 Where: **Excel** (Microsoft 365: Windows, Mac or the web) > **Home > Add-ins > Snowflake CoCo**
-This step needs Excel on your laptop and the **Snowflake CoCo for Excel** add-in, which your bank's IT may block. Skip it if you can't install add-ins.
-1. In Cortex Code, ask it to run `CALL BANKING_HOL.LAB.EXCEL_CONNECTION_INFO()` and show you the account and OAuth client ID, and the add-in's manifest address.
-2. Install the add-in from the manifest address (on a Mac, save the file into Excel's `wef` folder and restart Excel; on Windows or the web, add it as a custom add-in).
-3. Open the add-in and sign in with the account and client ID, using your own user and the role **HOL_PARTICIPANT** (or your own `HOL_U_` role).
+**Facilitator demo:** your facilitator shows this step on the projector from one laptop. You don't need to do anything.
+**Self-service:** only if your laptop lets you add Excel add-ins, which many work laptops block. Skip it if you can't.
+1. In Cortex Code, ask it to run `CALL BANKING_HOL.LAB.EXCEL_CONNECTION_INFO()` and show you the account, the OAuth client ID and the add-in's manifest address.
+2. Install the add-in from the manifest address.
+3. On a Mac, save the file into Excel's `wef` folder and restart Excel. On Windows or the web, add it as a custom add-in.
+4. Open the add-in and sign in with the account and client ID, using your own user and the role **HOL_PARTICIPANT** (or your own `HOL_U_` role).
+**Important:** the add-in refuses admin roles such as **ACCOUNTADMIN**. Pick a lab role before you sign in.
 Paste: the add-in's chat box
 ```prompt
 Ask the Cortex Agent BANKING_HOL.AGENTS.HOLLY (or the agent named HOLLY in your own database) these three questions in parallel and put each answer in its own new sheet named Prices, Sectors and Filings: the monthly average closing price of NVIDIA, Microsoft and Apple for the last 12 months; how many S&P 500 companies are in each sector, largest first; and the key risk factors in NVIDIA's most recent annual report.
 ```
 Expect: three new sheets, a table of monthly prices, a sector count and a short list of NVIDIA's risks with the filing date. In a cell, try `=CORTEX.SENTIMENT(B2)` or `=CORTEX.CLASSIFY(B2, "Supply chain", "Regulatory", "Competition", "Macro")` on one of the risks.
-**Tip:** the add-in signs you in with OAuth under your own role, so Holly answers with your privileges, as in CoWork. It can't use an admin role. If it can't find Holly, ask it to query the semantic view `SV_IB_RESEARCH` directly.
+**Tip:** the add-in signs you in with OAuth under your own role, so Holly answers with your privileges, as in CoWork. If it can't find Holly, ask it to query the semantic view `SV_IB_RESEARCH` directly.
 
 ## Check your work
 The semantic view has verified queries, Holly exists, and you asked it a question in the last day. CoWork threads are not in SQL yet, so there's no automatic check of the research itself.
