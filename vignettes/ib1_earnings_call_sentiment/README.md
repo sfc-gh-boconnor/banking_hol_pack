@@ -5,6 +5,7 @@
 | **Persona** | Quant analyst (Investment Banking) |
 | **Time** | ~45 min |
 | **Prerequisites** | C1 only. Uses the Dow 30 earnings calls in `BANKING_HOL.MARKETS`, built at provisioning from Snowflake Public Data |
+| **Based on** | [Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/) by Harry Yu, Serena Zou, Constantin Stanca and Dureti Shemsi |
 | **Reference** | [`ib1.sql`](ib1.sql) |
 
 ## Business question
@@ -75,4 +76,4 @@ Check: ib1_semantic_view
 The sentiment table holds this quarter and the history, and the search service and semantic view exist.
 
 ## In your bank
-A research or quant team can score every call, broker note or filing the morning it lands, consistently and inside Snowflake, then feed the scores to a signal (IB2) or an agent (IB3). Based on the Snowflake quickstart [Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/), modernised for this lab.
+A research or quant team can score every call, broker note or filing the morning it lands, consistently and inside Snowflake, then feed the scores to a signal (IB2) or an agent (IB3). Based on the Snowflake quickstart [Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/) by Harry Yu, Serena Zou, Constantin Stanca and Dureti Shemsi, modernised for this lab.

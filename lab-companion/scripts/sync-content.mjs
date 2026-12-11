@@ -94,6 +94,8 @@ function parseReadme(md) {
     prerequisites: meta.prerequisites ?? "",
     // "| **Optional** | why |" marks a module attendees can skip (e.g. a feature not yet approved)
     optional: meta.optional ?? "",
+    // "| **Based on** | [guide](https://...) by Author |" credits the quickstart a module was ported from
+    basedOn: meta["based on"] ?? "",
     question: text("Business question"),
     build: list("What you'll build"),
     steps: parseSteps(sections.Steps ?? []),

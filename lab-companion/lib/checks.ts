@@ -226,6 +226,33 @@ export const CHECKS: Record<string, Check[]> = {
       hint: "Run the Create the agent prompt and deploy it as BANKING_HOL.AGENTS.QUANT_RESEARCH_AGENT.",
     },
   ],
+  IB4: [
+    {
+      id: "ib4_semantic_view",
+      label: "Semantic view SV_IB_RESEARCH exists, with verified queries",
+      sql: `DESC SEMANTIC VIEW BANKING_HOL.ANALYTICS.SV_IB_RESEARCH ->> SELECT COUNT(DISTINCT "object_name") >= 2 AS OK,
+              COUNT(DISTINCT "object_name") || ' verified queries' AS DETAIL FROM $1 WHERE "object_kind" = 'AI_VERIFIED_QUERY'`,
+      hint: "Run the Teach Holly the numbers prompt. The view must be BANKING_HOL.ANALYTICS.SV_IB_RESEARCH, with at least two verified queries.",
+    },
+    {
+      id: "ib4_agent",
+      label: "Agent HOLLY exists",
+      sql: attendeeAgent("HOLLY"),
+      hint: "Run the Create Holly prompt and deploy the agent as BANKING_HOL.AGENTS.HOLLY.",
+    },
+    {
+      id: "ib4_holly_used",
+      label: "You asked Holly a question in the last 24 hours",
+      // their own agent (LAB_<USER>.AGENTS in a multi-user account); CoWork and Agent Studio both count
+      sql: `SELECT COUNT(*) >= 1 AS OK, COUNT(*) || ' questions to Holly' AS DETAIL
+            FROM TABLE(SNOWFLAKE.LOCAL.GET_AI_OBSERVABILITY_EVENTS('BANKING_HOL', 'AGENTS', 'HOLLY', 'CORTEX AGENT'))
+            WHERE timestamp >= DATEADD('day', -1, CURRENT_TIMESTAMP())
+              AND record:"name"::STRING = 'CORTEX_AGENT_REQUEST'
+              AND record_attributes:"snow.ai.observability.user.name"::STRING = ?`,
+      hint: "Open Holly in CoWork and ask the first research question. Check your role is HOL_PARTICIPANT.",
+      byUser: true,
+    },
+  ],
   AI4: [
     {
       id: "ai4_call_insights",
@@ -932,6 +959,12 @@ const pre = {
     sql: rows("BANKING_HOL.ML.IB_PREDICTIONS", 25),
     hint: "Do IB1 and IB2, or press Fast-forward on this page: it builds the sentiment table, search service, semantic view and momentum model in about 3 minutes.",
   },
+  ibResearch: {
+    id: "pre_ib_research",
+    label: "Filings, calls and prices ready (BANKING_HOL.MARKETS, from Snowflake Public Data)",
+    sql: showExact("CORTEX SEARCH SERVICES", "BANKING_HOL.MARKETS", "IB_TRANSCRIPTS_SEARCH"),
+    hint: "Built at provisioning by setup/24_ib_research_seed.sql from Snowflake Public Data (Free). Ask your facilitator to run LOAD_LAB_DATA.",
+  },
   retailGeo: {
     id: "pre_retail_geo",
     label: "Retail branch network and travel times ready (BANKING_HOL.RETAIL)",
@@ -1057,6 +1090,7 @@ export const PREREQS: Record<string, Check[]> = {
   IB1: [pre.markets],
   IB2: [pre.markets],
   IB3: [pre.markets, pre.ibFoundation],
+  IB4: [pre.ibResearch],
   AI1: [pre.staging, pre.svClient360],
   AI2: [pre.svClient360, pre.agent360, pre.lookup, pre.cke],
   AI3: [pre.cke, pre.svClient360],

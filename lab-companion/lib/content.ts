@@ -29,6 +29,8 @@ export type Module = {
   prerequisites: string
   /** Non-empty when the module can be skipped: the reason shown to attendees */
   optional: string
+  /** The quickstart this module was ported from, with its authors (markdown link), or empty */
+  basedOn?: string
   question: string
   build: string[]
   steps: Step[]

@@ -132,4 +132,12 @@ describe("lab-scope (multi-user lab namespaces)", () => {
     const twice = scopeText(scopeText(step, { ...ns, notebookPool: "NOTEBOOK_POOL_2" }), { ...ns, notebookPool: "NOTEBOOK_POOL_2" })
     expect(twice).toContain("**NOTEBOOK_POOL_2**") // idempotent
   })
+
+  it("reads agent events for the attendee's own agent, and leaves shared agents alone", () => {
+    const own = "GET_AI_OBSERVABILITY_EVENTS('BANKING_HOL', 'AGENTS', 'HOLLY', 'CORTEX AGENT')"
+    expect(scopeText(own, ns)).toBe(`GET_AI_OBSERVABILITY_EVENTS('${ns.db}', 'AGENTS', 'HOLLY', 'CORTEX AGENT')`)
+    expect(scopeText(own, SHARED_NAMESPACE)).toBe(own)
+    const shared = "GET_AI_OBSERVABILITY_EVENTS('SNOWFLAKE_INTELLIGENCE', 'AGENTS', 'PAYMENTS_OPS_COWORK', 'CORTEX AGENT')"
+    expect(scopeText(shared, ns)).toBe(shared)
+  })
 })

@@ -7,6 +7,7 @@
    "minutes": 20,
    "prerequisites": "Facilitator setup complete",
    "optional": "",
+   "basedOn": "",
    "question": "What data do we have, how does it fit together, and which part do I want to work on today?",
    "build": [
     "Nothing yet: you tour every data product in the account with Cortex Code, from corporate payments to retail customers and the branch network, then pick where to zoom in."
@@ -88,6 +89,7 @@
    "minutes": 20,
    "prerequisites": "C0",
    "optional": "",
+   "basedOn": "",
    "question": "What has the platform team published to us, and what can we (not) do with it?",
    "build": [
     "Nothing yet: you zoom into one data product, the nine read-only corporate payments Iceberg tables, with Cortex Code, and get to know the Workspace you'll build everything else in."
@@ -159,6 +161,7 @@
    "minutes": 60,
    "prerequisites": "Core C1 only",
    "optional": "",
+   "basedOn": "",
    "question": "Turn the published Iceberg sources into governed, tested data products - and publish them back to the lake as Iceberg.",
    "build": [
     "The dbt project in the Workspace (4 staging views, 2 marts, pre-written tests), run from the Workspace dbt pane",
@@ -268,6 +271,7 @@
    "minutes": 45,
    "prerequisites": "`setup/catchup/core_analytics.sql` (or DE1 + DA1)",
    "optional": "",
+   "basedOn": "",
    "question": "Keep an ops-floor SLA monitor fresh without orchestration code, and prove the data feeding it is trustworthy.",
    "build": [
     "`DT_LIVE_SLA_BREACHES` (1-minute lag)",
@@ -345,6 +349,7 @@
    "minutes": 45,
    "prerequisites": "C1 only. Uses `BANKING_HOL.REALTIME`, the shared interactive warehouse `HOL_INTERACTIVE_WH`, and grants to create a Snowflake Postgres instance and mirror it (all set up at provisioning)",
    "optional": "",
+   "basedOn": "",
    "question": "A corporate client's payments are failing right now. How does the operations floor see it within seconds, not after tonight's dbt build, and serve that view to everyone watching at once?",
    "build": [
     "A **Snowflake Postgres** instance `HOL_PAYMENTS_PG`: the operational payments database the payment engine writes to",
@@ -451,6 +456,7 @@
    "minutes": 40,
    "prerequisites": "C1 only. Uses the raw status feed `BANKING_HOL.SPARK_LAB.PAYMENT_STATUS_UPDATES` and the Iceberg payments, both built at provisioning",
    "optional": "",
+   "basedOn": "",
    "question": "Our nightly payments pipelines are PySpark jobs on clusters we size, patch and pay for when they're idle. Can we run the same Spark code on Snowflake, against the same governed data, and see every run, failure and slow step in one place?",
    "build": [
     "An interactive **Spark session** in a Workspace notebook, named so it shows up in **Monitoring > Spark > Spark Sessions**",
@@ -573,6 +579,7 @@
    "minutes": 35,
    "prerequisites": "None. Step 5 lists the models from DS1: if you skipped DS1, press **Fast-forward** on this page first (`setup/catchup/ds1_model.sql`)",
    "optional": "",
+   "basedOn": "",
    "question": "A fraud investigator needs the police report and the phishing screenshot for one case, a regulator asks which models are in production, and an auditor asks who can reach the evidence. Can we answer all three from one governed place, without files and models scattered across shared drives?",
    "build": [
     "`EVIDENCE_CATALOGUE`: every evidence file on the stage, with its case and type",
@@ -655,6 +662,7 @@
    "minutes": 30,
    "prerequisites": "Core C1 only",
    "optional": "",
+   "basedOn": "",
    "question": "Can ops and RMs get the client 360 from C1 as a live, interactive report they can filter themselves, refreshed every morning?",
    "build": [
     "An interactive, bank-branded HTML payments report, built by Cortex Code",
@@ -711,6 +719,7 @@
    "minutes": 45,
    "prerequisites": "`setup/catchup/core_analytics.sql` (or DE1)",
    "optional": "",
+   "basedOn": "",
    "question": "What are corporate clients actually complaining about, by scheme and by relationship manager - without reading 2,000 comments?",
    "build": [
     "`FEEDBACK_ENRICHED` (sentiment + topic)",
@@ -805,6 +814,7 @@
    "minutes": 90,
    "prerequisites": "DA1 (`FEEDBACK_ENRICHED`), or `setup/catchup/core_analytics.sql`",
    "optional": "",
+   "basedOn": "",
    "question": "An RM is about to call a corporate client whose payments are failing. The payments report, the RM's spreadsheet and the ops dashboard each give a different success rate. Give the bank one trusted answer that anyone, and any AI agent, can get in plain English.",
    "build": [
     "`SV_CLIENT_360`: the bank's single definition of client payments health, alerts and sentiment",
@@ -985,6 +995,7 @@
    "minutes": 45,
    "prerequisites": "C1 only. Uses the retail branch network in `BANKING_HOL.RETAIL`, built at provisioning",
    "optional": "",
+   "basedOn": "",
    "question": "Which branches could we consolidate, which nearby branches would absorb their customers, and how much longer would those customers have to travel?",
    "build": [
     "Notebook `da3_branch_network` with four maps built from SQL results: the branch network, drive-time catchments, H3 customer density and closure risk",
@@ -1165,6 +1176,7 @@
    "minutes": 45,
    "prerequisites": "DA3 recommended. Uses the drive-time matrix the lab ships in `BANKING_HOL.RETAIL`; nothing to install",
    "optional": "",
+   "basedOn": "[Build Routing Solution in Snowflake with Snowflake CoCo](https://www.snowflake.com/en/developers/guides/oss-install-openrouteservice-native-app/) by Becky O'Connor, Piotr Paczewski and Oleksii Bielov",
    "question": "How do we answer \"how far is each neighbourhood from a branch, and from the next one if it closes?\" for every neighbourhood at once, from real roads, without customer locations leaving the bank?",
    "build": [
     "Five maps drawn straight from your SQL results (Chart > Map): one branch's reach, branch catchments, the extra drive if a branch closes, who gets cut off, and the cost of a coarse grid",
@@ -1289,6 +1301,7 @@
    "minutes": 30,
    "prerequisites": "DS4, which builds `ML.RB_CUSTOMER_PREDICTIONS`. If you skipped it, run `setup/catchup/ds1_model.sql` then `setup/catchup/ds4_predictions.sql` first",
    "optional": "",
+   "basedOn": "",
    "question": "Of the customers who might leave, which ones are worth the most to keep, how much value is at stake, and what should we offer each of them?",
    "build": [
     "Table `ANALYTICS.CUSTOMER_VALUE`: every customer's 5-year lifetime value and value at risk",
@@ -1392,6 +1405,7 @@
    "minutes": 40,
    "prerequisites": "DA5 (uses `ANALYTICS.CUSTOMER_VALUE` and `CUSTOMER_VALUE_SEGMENTS`; to catch up, run `vignettes/da5_customer_value/da5.sql`)",
    "optional": "",
+   "basedOn": "",
    "question": "How does each neighbourhood, branch and segment compare with its city and with the UK, on profit per customer and on lifetime value at risk, from one set of definitions everyone shares?",
    "build": [
     "View `ANALYTICS.CUSTOMER_VALUE_DETAIL`: one row per retail customer with 12-month profit, lifetime value, value at risk and value segment",
@@ -1673,6 +1687,7 @@
    "minutes": 20,
    "prerequisites": "Facilitator setup complete",
    "optional": "",
+   "basedOn": "",
    "question": "What can we predict from the retail banking data, what does a good training set look like, and where are the traps?",
    "build": [
     "Nothing yet: you tour the retail data product with Cortex Code as a data scientist (the labels, the features, the class balance and the leakage traps), then pick a model to build in DS1 or DS2."
@@ -1755,6 +1770,7 @@
    "minutes": 45,
    "prerequisites": "DS0 recommended. Uses the RB_ tables in `BANKING_HOL.RAW_DATA` and the `BANKING_HOL.ML` schema, built at provisioning",
    "optional": "",
+   "basedOn": "",
    "question": "Which retail customers will leave in the next 3 months, why, and who should the retention team call first?",
    "build": [
     "View `ML.RB_CHURN_FEATURES`: point-in-time features observed on 31 Aug 2026, labelled with who left in the 3 months after",
@@ -1859,6 +1875,7 @@
    "minutes": 40,
    "prerequisites": "DS0 recommended (DS1 if you want the service already created). Uses `BANKING_HOL.RAW_DATA.RB_TRANSACTIONS` and the `BANKING_HOL.ML` schema",
    "optional": "",
+   "basedOn": "",
    "question": "New fraud patterns arrive before anyone has labelled them. Can we flag transactions that don't look like the customer, without training on labels, and how much fraud would the fraud team catch?",
    "build": [
     "View `ML.RB_TXN_FEATURES`: behaviour per outgoing transaction (amount against the customer's usual, time of day, new payee, abroad, velocity, country change)",
@@ -1934,6 +1951,7 @@
    "minutes": 40,
    "prerequisites": "DS1, or `setup/catchup/ds1_model.sql`",
    "optional": "",
+   "basedOn": "",
    "question": "Model risk will ask what this model is, who owns it, what it may be used for, how well it really works, why we picked it over the alternative, and who approved it. Can we answer from the platform the model runs on, instead of a slide deck that's out of date by the next release?",
    "build": [
     "`ML.MODEL_INVENTORY` from the Model Registry, with owner, permitted use, risk tier and status",
@@ -2006,6 +2024,7 @@
    "minutes": 45,
    "prerequisites": "DS1, or `setup/catchup/ds1_model.sql` (uses `ML.RB_CHURN_FEATURES` and the `RB_ATTRITION` experiment)",
    "optional": "",
+   "basedOn": "",
    "question": "The retention team wants to put a value on every customer at risk. Are DS1's churn scores real probabilities they can multiply by money, and how much will each customer actually be worth over the next few months?",
    "build": [
     "Two new runs in experiment `ML.RB_ATTRITION`, comparing DS1's class-weighted XGBoost with an isotonic-calibrated one on AUC, Brier score and calibration error",
@@ -2080,6 +2099,7 @@
    "minutes": 45,
    "prerequisites": "C1 only. Uses the Dow 30 earnings calls in `BANKING_HOL.MARKETS`, built at provisioning from Snowflake Public Data",
    "optional": "",
+   "basedOn": "[Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/) by Harry Yu, Serena Zou, Constantin Stanca and Dureti Shemsi",
    "question": "Analysts' questions on an earnings call say more than management's script. Can we read every Dow 30 call this quarter, score how the analysts sounded, find the themes they pushed on, and let anyone search and question the results in plain English?",
    "build": [
     "Table `ANALYTICS.IB_ANALYST_SENTIMENT`: a 1 to 10 analyst sentiment score and the reason for every Dow 30 call, this quarter scored by you, earlier quarters from the prescored history",
@@ -2162,7 +2182,7 @@
     }
    ],
    "check": "The sentiment table holds this quarter and the history, and the search service and semantic view exist.",
-   "note": "A research or quant team can score every call, broker note or filing the morning it lands, consistently and inside Snowflake, then feed the scores to a signal (IB2) or an agent (IB3). Based on the Snowflake quickstart [Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/), modernised for this lab.",
+   "note": "A research or quant team can score every call, broker note or filing the morning it lands, consistently and inside Snowflake, then feed the scores to a signal (IB2) or an agent (IB3). Based on the Snowflake quickstart [Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/) by Harry Yu, Serena Zou, Constantin Stanca and Dureti Shemsi, modernised for this lab.",
    "kind": "vignette",
    "track": "Investment Banking",
    "sqlPath": "vignettes/ib1_earnings_call_sentiment/ib1.sql",
@@ -2175,6 +2195,7 @@
    "minutes": 45,
    "prerequisites": "C1 only (IB1 recommended). Uses `BANKING_HOL.MARKETS.FSI_DATA`, Dow 30 prices and momentum features built at provisioning from Snowflake Public Data",
    "optional": "",
+   "basedOn": "[Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/) by Harry Yu, Serena Zou, Constantin Stanca and Dureti Shemsi",
    "question": "Does a stock's recent momentum predict its next week? Can we test that honestly, quarter by quarter, with no peeking at the future, and put the model somewhere the desk and an agent can use it?",
    "build": [
     "Walk-forward training by quarter, each quarter tracked as a run in the experiment `ML.IB_MOMENTUM`",
@@ -2263,7 +2284,7 @@
     }
    ],
    "check": "The model is in the registry with its versions, and the predictions table holds every Dow 30 stock for the latest date.",
-   "note": "Under model risk rules a trading signal needs the evidence this module leaves behind: every quarter's run in the experiment, the exact version that made each prediction in the registry, and an out-of-sample backtest. Based on the Snowflake quickstart [Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/) (LightGBM there, XGBoost here).",
+   "note": "Under model risk rules a trading signal needs the evidence this module leaves behind: every quarter's run in the experiment, the exact version that made each prediction in the registry, and an out-of-sample backtest. Based on the Snowflake quickstart [Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/) by Harry Yu, Serena Zou, Constantin Stanca and Dureti Shemsi (LightGBM there, XGBoost here).",
    "kind": "vignette",
    "track": "Investment Banking",
    "sqlPath": "vignettes/ib2_momentum_model/ib2.sql",
@@ -2276,6 +2297,7 @@
    "minutes": 45,
    "prerequisites": "IB1 and IB2, or press **Fast-forward** on this page: it builds the sentiment table, search service, semantic view and momentum model for you in about 3 minutes",
    "optional": "",
+   "basedOn": "[Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/) by Harry Yu, Serena Zou, Constantin Stanca and Dureti Shemsi",
    "question": "I want one place to ask \"what does the model like this week, and do the analysts agree?\", and a dashboard my desk opens every morning, without waiting for a quant to run a notebook.",
    "build": [
     "Function `AGENTS.IB_TOP_BOTTOM_PREDICTIONS`: the top and bottom stocks by predicted return, each with its latest analyst sentiment",
@@ -2355,11 +2377,96 @@
     }
    ],
    "check": "The prediction tool and the agent exist. The dashboard is an artifact under **Projects > Artifacts**; Snowflake doesn't expose artifacts to SQL yet, so there's no automatic check for it.",
-   "note": "Research, signals and the desk's questions meet in one governed place: the agent answers from the same model version and sentiment scores the quant validated, and the dashboard shows the same numbers every morning. Based on the Snowflake quickstart [Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/), with a dashboard in place of its email tool.",
+   "note": "Research, signals and the desk's questions meet in one governed place: the agent answers from the same model version and sentiment scores the quant validated, and the dashboard shows the same numbers every morning. Based on the Snowflake quickstart [Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/) by Harry Yu, Serena Zou, Constantin Stanca and Dureti Shemsi, with a dashboard in place of its email tool.",
    "kind": "vignette",
    "track": "Investment Banking",
    "sqlPath": "vignettes/ib3_quant_research_agent/ib3.sql",
    "sql": "-- =====================================================\n-- IB3: Quant research agent and AI dashboard (answer key)\n-- Needs IB1 (ANALYTICS.IB_ANALYST_SENTIMENT, IB_SENTIMENT_SEARCH, SV_IB_SENTIMENT) and IB2\n-- (ML.IB_PREDICTIONS); the Fast-forward catch-up setup/catchup/ib_foundation.sql builds both.\n-- Standalone form: BANKING_HOL. In a multi-user account the Lab Companion rewrites ANALYTICS,\n-- ML and AGENTS to your own LAB_<USER> database.\n-- Based on the quickstart \"Quant Research and Data Science with CoCo and AI Functions using\n-- Snowflake Public Data\" (Apache 2.0), modernised: a function tool instead of a sandboxed\n-- procedure, no email tool (the dashboard is what the team opens), orchestration model auto.\n-- The dashboard itself (Workspace > + > Dashboard) is built with Cortex Code; see the README.\n-- =====================================================\nUSE ROLE HOL_PARTICIPANT;\nUSE WAREHOUSE BANKING_WH;\nUSE SCHEMA BANKING_HOL.AGENTS;\n\n-- 1. The prediction tool: the top and bottom N stocks by predicted 5-day return, each with its\n--    latest analyst sentiment, as JSON for the agent\nCREATE OR REPLACE FUNCTION BANKING_HOL.AGENTS.IB_TOP_BOTTOM_PREDICTIONS(TOP_N INTEGER)\nRETURNS VARIANT\nCOMMENT = 'Agent tool: top and bottom N Dow 30 stocks by predicted 5-day return (IB2), with their latest analyst sentiment (IB1)'\nAS\n$$\n    WITH p AS (\n        SELECT p.TICKER, p.AS_OF_DATE, p.PREDICTED_RETURN_5D, p.PREDICTED_RANK, p.MODEL_VERSION,\n               COUNT(*) OVER () AS N\n        FROM BANKING_HOL.ML.IB_PREDICTIONS p\n    ),\n    s AS (\n        SELECT TICKER, SENTIMENT_SCORE, SENTIMENT_REASON, EVENT_TIMESTAMP::DATE AS CALL_DATE\n        FROM BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT\n        QUALIFY ROW_NUMBER() OVER (PARTITION BY TICKER ORDER BY EVENT_TIMESTAMP DESC) = 1\n    ),\n    ranked AS (\n        SELECT p.*, s.SENTIMENT_SCORE, s.SENTIMENT_REASON, s.CALL_DATE\n        FROM p LEFT JOIN s ON s.TICKER = p.TICKER\n        WHERE p.PREDICTED_RANK <= LEAST(GREATEST(COALESCE(TOP_N, 5), 1), 15)\n           OR p.PREDICTED_RANK > p.N - LEAST(GREATEST(COALESCE(TOP_N, 5), 1), 15)\n    )\n    SELECT OBJECT_CONSTRUCT(\n        'as_of_date', MAX(AS_OF_DATE), 'model_version', MAX(MODEL_VERSION),\n        'note', 'predicted log return over trading days 2 to 6 ahead; rank 1 is the highest',\n        'top', ARRAY_AGG(IFF(PREDICTED_RANK <= LEAST(GREATEST(COALESCE(TOP_N, 5), 1), 15), OBJECT_CONSTRUCT(\n                   'ticker', TICKER, 'rank', PREDICTED_RANK, 'predicted_return_5d', ROUND(PREDICTED_RETURN_5D, 5),\n                   'analyst_sentiment', SENTIMENT_SCORE, 'last_call', CALL_DATE, 'why', SENTIMENT_REASON), NULL))\n                 WITHIN GROUP (ORDER BY PREDICTED_RANK),\n        'bottom', ARRAY_AGG(IFF(PREDICTED_RANK > N - LEAST(GREATEST(COALESCE(TOP_N, 5), 1), 15), OBJECT_CONSTRUCT(\n                   'ticker', TICKER, 'rank', PREDICTED_RANK, 'predicted_return_5d', ROUND(PREDICTED_RETURN_5D, 5),\n                   'analyst_sentiment', SENTIMENT_SCORE, 'last_call', CALL_DATE, 'why', SENTIMENT_REASON), NULL))\n                 WITHIN GROUP (ORDER BY PREDICTED_RANK DESC))::VARIANT\n    FROM ranked\n$$;\n\nSELECT BANKING_HOL.AGENTS.IB_TOP_BOTTOM_PREDICTIONS(3) AS RESULT;\n\n-- 2. The agent: predictions, structured sentiment and searchable reasons\nCREATE OR REPLACE AGENT BANKING_HOL.AGENTS.QUANT_RESEARCH_AGENT\n  COMMENT = 'Banking HOL IB3 - Dow 30 predictions, analyst sentiment and earnings call themes'\n  PROFILE = '{\"display_name\": \"Quant Research Agent\", \"color\": \"blue\"}'\n  FROM SPECIFICATION\n  $$\n  models:\n    orchestration: auto\n  instructions:\n    response: >\n      You are a quantitative research assistant for Dow 30 stocks. Be concise and data-driven:\n      give numbers, dates and the model version, and say plainly that the momentum signal is weak\n      on its own (rank IC near zero) whenever you recommend stocks.\n    orchestration: >\n      For stock picks, rankings or predictions, call StockPredictions first.\n      For sentiment scores, counts, averages, trends or comparisons across companies or quarters, use Sentiment.\n      For what analysts said, worried about or praised, search SentimentSearch and quote the reasons.\n      When asked to compare predictions with sentiment, call StockPredictions and then Sentiment or SentimentSearch.\n    sample_questions:\n      - question: \"What are the top 3 and bottom 3 stocks by predicted 5-day return?\"\n      - question: \"Which companies had the most positive analyst sentiment this quarter?\"\n      - question: \"Which companies did analysts worry about margins for?\"\n      - question: \"Do the top predicted stocks also have bullish analyst sentiment?\"\n  tools:\n    - tool_spec:\n        type: generic\n        name: StockPredictions\n        description: Top and bottom N Dow 30 stocks by the IB2 momentum model's predicted 5-day return for the latest date, each with its latest analyst sentiment score and reason.\n        input_schema:\n          type: object\n          properties:\n            top_n:\n              type: integer\n              description: How many stocks at each end, 1 to 15 (default 5)\n          required: [top_n]\n    - tool_spec:\n        type: cortex_analyst_text_to_sql\n        name: Sentiment\n        description: Analyst sentiment (1-10) on every Dow 30 earnings call since 2024 - scores, analyst counts and reasons by company, call date and quarter.\n    - tool_spec:\n        type: cortex_search\n        name: SentimentSearch\n        description: Semantic search over why analysts sounded positive or negative on each Dow 30 earnings call.\n  tool_resources:\n    StockPredictions:\n      type: function\n      identifier: BANKING_HOL.AGENTS.IB_TOP_BOTTOM_PREDICTIONS\n      execution_environment:\n        type: warehouse\n        warehouse: BANKING_WH\n    Sentiment:\n      semantic_view: BANKING_HOL.ANALYTICS.SV_IB_SENTIMENT\n      execution_environment:\n        type: warehouse\n        warehouse: BANKING_WH\n    SentimentSearch:\n      name: BANKING_HOL.ANALYTICS.IB_SENTIMENT_SEARCH\n      max_results: 5\n      title_column: TICKER\n  $$;\n\n-- 3. Test it (or in Snowsight: AI & ML > Agents > QUANT_RESEARCH_AGENT > Playground)\nSELECT SNOWFLAKE.CORTEX.DATA_AGENT_RUN(\n  'BANKING_HOL.AGENTS.QUANT_RESEARCH_AGENT',\n  $${\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Give me the top 3 and bottom 3 stocks by predicted 5-day return, and say whether analyst sentiment agrees.\"}]}]}$$\n) AS RESPONSE;\n\n-- 4. The dashboard's tiles (built in the Workspace with Cortex Code, then published to CoWork):\n-- sentiment by company this quarter\nSELECT COMPANY_NAME, SENTIMENT_SCORE, ANALYST_COUNT FROM BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT\nWHERE CALL_QUARTER = (SELECT MAX(CALL_QUARTER) FROM BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT) ORDER BY SENTIMENT_SCORE DESC;\n-- prediction against sentiment, one point per stock\nSELECT p.TICKER, p.PREDICTED_RETURN_5D, s.SENTIMENT_SCORE\nFROM BANKING_HOL.ML.IB_PREDICTIONS p\nJOIN BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT s ON s.TICKER = p.TICKER\nQUALIFY ROW_NUMBER() OVER (PARTITION BY s.TICKER ORDER BY s.EVENT_TIMESTAMP DESC) = 1;\n-- average sentiment by quarter\nSELECT CALL_QUARTER, AVG(SENTIMENT_SCORE) AS AVG_SENTIMENT, COUNT(*) AS CALLS\nFROM BANKING_HOL.ANALYTICS.IB_ANALYST_SENTIMENT GROUP BY 1 ORDER BY 1;\n"
+  },
+  {
+   "code": "IB4",
+   "title": "Holly, a research assistant in Snowflake CoWork",
+   "persona": "Portfolio manager or equity analyst (Investment Banking), low code",
+   "minutes": 30,
+   "prerequisites": "C1 only. Uses SEC filings, call transcripts and prices for NVIDIA, Microsoft, Amazon and Alphabet in `BANKING_HOL.MARKETS`, with two search services built at provisioning from Snowflake Public Data",
+   "optional": "",
+   "basedOn": "[Holly - Financial Research Assistant with Snowflake CoWork](https://www.snowflake.com/en/developers/guides/holly-financial-research-assistant/) by Colm Moynihan",
+   "question": "I'm looking at the AI names: NVIDIA, Microsoft, Amazon and Alphabet. The prices tell me what happened, but the reasons are in the 10-Ks, the 8-Ks and what management said on the calls. Can I ask one assistant across all of it, in plain English, and get answers that cite the filing or the call?",
+   "build": [
+    "Semantic view `ANALYTICS.SV_IB_RESEARCH`: prices, S&P 500 membership and filing counts, with verified queries for the questions the desk asks most",
+    "Agent `AGENTS.HOLLY` with four tools: Cortex Analyst on your semantic view, Cortex Search over SEC filings and over call transcripts, and charts",
+    "Research on the four stocks in **Snowflake CoWork**, from prices to risk factors to \"should I buy?\""
+   ],
+   "steps": [
+    {
+     "title": "Open Cortex Code",
+     "body": "1. At the top left of Snowsight, switch the toggle from **Home** to **CoCo**.\n2. Press **New session**.\n3. Paste each prompt in this module into the **How can I help?** box, and **Allow** the queries.\n**Tip:** the data is real: SEC EDGAR filings, earnings call transcripts and stock prices from **Snowflake Public Data (Free)** on the Marketplace, installed in your account at provisioning.",
+     "where": "the **CoCo** tab, **New session**",
+     "prompt": "",
+     "sql": "",
+     "expect": "the Cortex Code screen with a **How can I help?** box",
+     "checkId": "",
+     "pasteInto": "",
+     "media": "ai4_open_coco.mp4",
+     "mediaCaption": "CoCo > New session, then paste the first prompt"
+    },
+    {
+     "title": "Meet the research data",
+     "body": "**Tip:** the two search services are shared by everyone in the room. Indexing 30 million characters of filings once per account takes minutes; doing it once per attendee would repeat the same work for everyone. In IB1 you build a search service yourself.",
+     "where": "",
+     "prompt": "Describe the research data in BANKING_HOL.MARKETS: SP500_COMPANIES, STOCK_PRICES, SEC_FILINGS, SEC_FILING_CHUNKS, CALL_TRANSCRIPTS and CALL_TRANSCRIPT_CHUNKS. Give row counts, the grain, the tickers and the date range of each. Then search the Cortex Search service BANKING_HOL.MARKETS.IB_FILINGS_SEARCH for \"export controls on data centre chips sold to China\", filtered to TICKER NVDA, and BANKING_HOL.MARKETS.IB_TRANSCRIPTS_SEARCH for \"Azure capacity constraints and capex guidance\", and show the top 3 of each with the start of the CHUNK. Don't ask me which tables to use.",
+     "sql": "",
+     "expect": "503 S&P 500 companies, about 21,000 daily prices for 31 tickers up to September 2026, about 110 filings (370 items, 17,000 chunks) and 74 calls and conferences (2,000 chunks). The NVIDIA results come from the risk factors of its 10-K and 10-Qs; the Microsoft ones from its earnings calls. Each chunk starts with the company, form or event, and date.",
+     "checkId": "",
+     "pasteInto": ""
+    },
+    {
+     "title": "Teach Holly the numbers",
+     "body": "**Tip:** verified queries are questions with SQL you've checked. Cortex Analyst uses them as worked examples, so the questions your desk asks every week get the same, correct answer.",
+     "where": "",
+     "prompt": "Create a semantic view BANKING_HOL.ANALYTICS.SV_IB_RESEARCH over three tables in BANKING_HOL.MARKETS: companies (SP500_COMPANIES, primary key SYMBOL), prices (STOCK_PRICES, primary key TICKER and DATE) and filings (SEC_FILINGS), with prices and filings both joined to companies on TICKER. Dimensions: symbol (synonyms ticker, stock), company name, sector, industry, headquarters, date added and founded; the price ticker and trading date; and the filing ticker, form type (10-K annual report, 10-Q quarterly report, 8-K current event), filed date, fiscal period, fiscal year and item title. Facts: the open, high, low and close prices (split-adjusted) and volume. Metrics: average close, latest close (MAX_BY close by date), total volume, filing count (distinct FILING_ID), item count and company count. Give everything a short description. Add three verified queries: whether NVDA, MSFT, AMZN and GOOGL are in the S&P 500; filings by company and form type; and the month-end close of those four stocks over the last 12 months. Then use the view to show filings by company and form type.",
+     "sql": "",
+     "expect": "the semantic view with three verified queries, then a table of 12 rows: each of the four companies with 2 10-Ks, 5 10-Qs and between 14 and 27 8-Ks.",
+     "checkId": "ib4_semantic_view",
+     "pasteInto": ""
+    },
+    {
+     "title": "Create Holly",
+     "body": "1. If you use the Workspace, rename the new agent file to `holly` straight away.\n2. Paste this brief into Cortex Code.\n**Tip:** the quickstart's Holly has five tools: three semantic views and two searches. One semantic view with relationships covers the same questions here, so the agent has fewer tools to choose between.",
+     "where": "banking-hol-pack Workspace > **+ > Agent** > **Create with CoCo**, or keep going in the CoCo tab",
+     "prompt": "Create a Cortex Agent BANKING_HOL.AGENTS.HOLLY with display name \"Holly\", orchestration model auto, and these tools: a Cortex Analyst tool ResearchAnalyst on BANKING_HOL.ANALYTICS.SV_IB_RESEARCH (warehouse BANKING_WH) for prices, S&P 500 membership and filing counts; a Cortex Search tool FilingsSearch on BANKING_HOL.MARKETS.IB_FILINGS_SEARCH for what the companies said in their 10-K, 10-Q and 8-K filings; a Cortex Search tool TranscriptsSearch on BANKING_HOL.MARKETS.IB_TRANSCRIPTS_SEARCH for what was said on earnings calls and conferences; and data_to_chart. Both searches: 8 results, title column TICKER. Instructions: Holly is a research assistant for an investment bank's equity desk covering NVDA, MSFT, AMZN and GOOGL. Use tables for numbers, give the date of every price, cite the form type and filing date for filings and the event and date for calls, filter searches by ticker when a company is named, and combine all three tools for a rounded view of a stock. Never give a buy or sell recommendation: summarise the evidence for and against and say it is research, not investment advice. Add the six sample questions from the Holly quickstart. Then ask it whether the four companies are in the S&P 500.",
+     "sql": "",
+     "expect": "`HOLLY` deployed in `BANKING_HOL.AGENTS`, and an answer listing the four companies with their sector and the date each joined the index.",
+     "checkId": "ib4_agent",
+     "pasteInto": ""
+    },
+    {
+     "title": "Open Holly in CoWork",
+     "body": "CoWork opens on its own page.\n1. Open **HOLLY** from the list of agents.\n2. Press **Preview in Snowflake CoWork**.\n3. In CoWork, open the settings under your name and check the role is **HOL_PARTICIPANT** and the warehouse is **BANKING_WH**.",
+     "where": "Snowsight > **AI & ML > Agents** > **HOLLY** > **Preview in Snowflake CoWork**, or the CoWork app with **Holly** in the agent picker",
+     "prompt": "Plot the share price of Microsoft, Amazon, Google and Nvidia over the last 12 months.",
+     "sql": "",
+     "expect": "a line chart of the four stocks and a table of start and end prices with the change. Holly says the data ends on 11 September 2026. Open **Show details** under the answer to see the SQL Cortex Analyst wrote from your semantic view.",
+     "checkId": "ib4_holly_used",
+     "pasteInto": "the **CoWork** chat box (not the Cortex Code sidebar)"
+    },
+    {
+     "title": "Research a stock",
+     "body": "1. Ask: \"What did Nvidia's management say about data centre demand on the latest earnings call?\"\n2. Ask: \"What risks does Nvidia's latest 10-K highlight about export controls?\"\n3. Ask: \"Compare Nvidia and Microsoft's growth from their latest annual reports in a table.\"\n4. Ask: \"Would you recommend buying Nvidia stock at today's price?\"\n5. Open **Show details** under each answer to see which tools it called.\n**Tip:** CoWork answers with your own role, so masking and row access policies apply to every answer, as they do in SQL.",
+     "where": "",
+     "prompt": "",
+     "sql": "",
+     "expect": "answers that name the call and its date, quote the 10-K filed on 25 February 2026, and put the two companies' figures side by side. To the last question Holly declines to recommend, then lays out the case for and against from prices, calls and filings.",
+     "checkId": "",
+     "pasteInto": "the **CoWork** chat box"
+    }
+   ],
+   "check": "The semantic view has verified queries, Holly exists, and you asked it a question in the last day. CoWork threads are not in SQL yet, so there's no automatic check of the research itself.",
+   "note": "A research desk gets one governed assistant over filings, calls and prices instead of three tools and a search engine. Point the same agent at your own research notes, broker reports or credit memos, and every answer still cites its source. Based on the Snowflake quickstart [Holly - Financial Research Assistant with Snowflake CoWork](https://www.snowflake.com/en/developers/guides/holly-financial-research-assistant/) by Colm Moynihan, using the free Snowflake Public Data listing and four stocks instead of the paid listing and the whole S&P 500.",
+   "kind": "vignette",
+   "track": "Investment Banking",
+   "sqlPath": "vignettes/ib4_holly_research_assistant/ib4.sql",
+   "sql": "-- =====================================================\n-- IB4: Holly, a research assistant in Snowflake CoWork - answer key\n-- Standalone BANKING_HOL form: in a multi-user account the Lab Companion rewrites ANALYTICS and\n-- AGENTS to your own LAB_<USER> database. MARKETS (the data and both search services) is shared.\n--\n-- Based on \"Holly - Financial Research Assistant with Snowflake CoWork\" by Colm Moynihan\n-- https://www.snowflake.com/en/developers/guides/holly-financial-research-assistant/\n-- =====================================================\nUSE WAREHOUSE BANKING_WH;\n\n-- 1. What's ready: the research data and the two shared search services\nSELECT 'STOCK_PRICES' AS T, COUNT(*) AS N FROM BANKING_HOL.MARKETS.STOCK_PRICES\nUNION ALL SELECT 'SP500_COMPANIES', COUNT(*) FROM BANKING_HOL.MARKETS.SP500_COMPANIES\nUNION ALL SELECT 'SEC_FILINGS', COUNT(*) FROM BANKING_HOL.MARKETS.SEC_FILINGS\nUNION ALL SELECT 'CALL_TRANSCRIPTS', COUNT(*) FROM BANKING_HOL.MARKETS.CALL_TRANSCRIPTS;\n\nSELECT PARSE_JSON(SNOWFLAKE.CORTEX.SEARCH_PREVIEW('BANKING_HOL.MARKETS.IB_FILINGS_SEARCH',\n  '{\"query\": \"export controls on data centre chips sold to China\", \"columns\": [\"TICKER\", \"FORM_TYPE\", \"FILED_DATE\", \"CHUNK\"],\n    \"filter\": {\"@eq\": {\"TICKER\": \"NVDA\"}}, \"limit\": 3}')):results AS RESULTS;\n\n-- 2. One semantic view for Holly's structured questions: prices, S&P 500 membership and filing counts,\n--    with verified queries for the questions the desk asks most\nCREATE OR REPLACE SEMANTIC VIEW BANKING_HOL.ANALYTICS.SV_IB_RESEARCH\n  TABLES (\n    companies AS BANKING_HOL.MARKETS.SP500_COMPANIES PRIMARY KEY (SYMBOL)\n      WITH SYNONYMS = ('S&P 500', 'index constituents') COMMENT = 'S&P 500 constituents as of March 2026',\n    prices AS BANKING_HOL.MARKETS.STOCK_PRICES PRIMARY KEY (TICKER, DATE)\n      COMMENT = 'Daily split-adjusted prices since 2024 for the Dow 30 and Alphabet',\n    filings AS BANKING_HOL.MARKETS.SEC_FILINGS\n      COMMENT = 'SEC 10-K, 10-Q and 8-K filing items since 2025 for NVDA, MSFT, AMZN and GOOGL, one row per item'\n  )\n  RELATIONSHIPS (\n    prices_to_companies AS prices (TICKER) REFERENCES companies,\n    filings_to_companies AS filings (TICKER) REFERENCES companies\n  )\n  FACTS (\n    prices.close_price AS CLOSE_PRICE COMMENT = 'Split-adjusted closing price in US dollars',\n    prices.open_price AS OPEN_PRICE COMMENT = 'Split-adjusted opening price',\n    prices.high_price AS HIGH_PRICE COMMENT = 'Split-adjusted daily high',\n    prices.low_price AS LOW_PRICE COMMENT = 'Split-adjusted daily low',\n    prices.volume AS VOLUME COMMENT = 'Shares traded (Nasdaq-reported)',\n    filings.item_chars AS ITEM_CHARS COMMENT = 'Length of the filing item in characters'\n  )\n  DIMENSIONS (\n    companies.symbol AS SYMBOL WITH SYNONYMS = ('ticker', 'stock') COMMENT = 'Ticker symbol',\n    companies.company_name AS COMPANY_NAME WITH SYNONYMS = ('company', 'name') COMMENT = 'Company name',\n    companies.sector AS SECTOR COMMENT = 'GICS sector',\n    companies.industry AS INDUSTRY COMMENT = 'GICS sub-industry',\n    companies.headquarters AS HEADQUARTERS COMMENT = 'Head office location',\n    companies.date_added AS DATE_ADDED COMMENT = 'Date the company joined the S&P 500',\n    companies.founded AS FOUNDED COMMENT = 'Year founded',\n    prices.ticker AS TICKER COMMENT = 'Ticker of the price row',\n    prices.trade_date AS DATE WITH SYNONYMS = ('date', 'trading day') COMMENT = 'Trading day',\n    filings.filing_ticker AS TICKER COMMENT = 'Ticker of the filing company',\n    filings.form_type AS FORM_TYPE WITH SYNONYMS = ('filing type', 'form')\n      COMMENT = '10-K annual report, 10-Q quarterly report or 8-K current event',\n    filings.filed_date AS FILED_DATE COMMENT = 'Date the filing was submitted to the SEC',\n    filings.fiscal_period AS FISCAL_PERIOD COMMENT = 'Fiscal period of the filing (Q1 to Q4)',\n    filings.fiscal_year AS FISCAL_YEAR COMMENT = 'Fiscal year of the filing',\n    filings.item_title AS ITEM_TITLE COMMENT = 'Section of the filing, for example Risk Factors'\n  )\n  METRICS (\n    prices.avg_close AS AVG(prices.close_price) COMMENT = 'Average closing price',\n    prices.latest_close AS MAX_BY(prices.close_price, prices.trade_date) COMMENT = 'Closing price on the latest trading day in the selection',\n    prices.total_volume AS SUM(prices.volume) COMMENT = 'Total shares traded',\n    filings.filing_count AS COUNT(DISTINCT filings.FILING_ID) COMMENT = 'Number of distinct filings',\n    filings.item_count AS COUNT(*) COMMENT = 'Number of filing items',\n    companies.company_count AS COUNT(companies.symbol) COMMENT = 'Number of companies'\n  )\n  COMMENT = 'IB4: prices, S&P 500 membership and SEC filing counts for Holly'\n  AI_VERIFIED_QUERIES (\n    sp500_membership AS (\n      QUESTION 'Are Nvidia, Microsoft, Amazon and Google in the S&P 500?'\n      SQL 'SELECT symbol, company_name, sector, date_added FROM __companies WHERE symbol IN (''NVDA'', ''MSFT'', ''AMZN'', ''GOOGL'') ORDER BY symbol'\n    ),\n    filings_by_type AS (\n      QUESTION 'How many SEC filings has each company made by filing type since 2025?'\n      SQL 'SELECT filing_ticker, form_type, COUNT(DISTINCT filing_id) AS filings FROM __filings GROUP BY filing_ticker, form_type ORDER BY filing_ticker, form_type'\n    ),\n    month_end_close AS (\n      QUESTION 'Show the month-end closing price of NVDA, MSFT, AMZN and GOOGL over the last 12 months'\n      SQL 'SELECT ticker, DATE_TRUNC(''month'', trade_date) AS month, MAX_BY(close_price, trade_date) AS month_end_close FROM __prices WHERE ticker IN (''NVDA'', ''MSFT'', ''AMZN'', ''GOOGL'') AND trade_date >= DATEADD(''month'', -12, (SELECT MAX(trade_date) FROM __prices)) GROUP BY ticker, month ORDER BY month, ticker'\n    )\n  );\n\nSELECT * FROM SEMANTIC_VIEW(BANKING_HOL.ANALYTICS.SV_IB_RESEARCH\n  DIMENSIONS filings.filing_ticker, filings.form_type METRICS filings.filing_count) ORDER BY 1, 2;\n\n-- 3. Holly: search over filings and calls, the semantic view, and charts\nCREATE OR REPLACE AGENT BANKING_HOL.AGENTS.HOLLY\n  COMMENT = 'Banking HOL IB4 - research assistant over SEC filings, call transcripts and prices (after the Holly quickstart by Colm Moynihan)'\n  PROFILE = '{\"display_name\": \"Holly\", \"avatar\": \"robot\", \"color\": \"blue\"}'\n  FROM SPECIFICATION\n  $$\n  models:\n    orchestration: auto\n  instructions:\n    response: >\n      You are Holly, a research assistant for an investment bank's equity desk, covering NVIDIA, Microsoft,\n      Amazon and Alphabet. Be clear and data-driven: use tables for numbers, give dates for every price,\n      and cite the form type and filing date for anything from an SEC filing, or the event and date for a call.\n      Never give a buy or sell recommendation: summarise the evidence for and against, and say it is research,\n      not investment advice.\n    orchestration: >\n      For prices, price trends, S&P 500 membership, sectors, or counting filings, use ResearchAnalyst.\n      For what a company said in a 10-K, 10-Q or 8-K (risks, results, guidance, events), use FilingsSearch.\n      For what management or analysts said on an earnings call, conference or briefing, use TranscriptsSearch.\n      Filter both searches by TICKER when the question names a company (Alphabet is GOOGL).\n      For a rounded view of a stock, combine all three, then chart prices with data_to_chart.\n    sample_questions:\n      - question: \"Plot the share price of Microsoft, Amazon, Google and Nvidia over the last 12 months\"\n      - question: \"Are Nvidia, Microsoft, Amazon and Google in the S&P 500?\"\n      - question: \"What did Nvidia's management say about data centre demand on the latest earnings call?\"\n      - question: \"What risks does Nvidia's latest 10-K highlight about export controls?\"\n      - question: \"Compare Nvidia and Microsoft's growth from their latest annual reports in a table\"\n      - question: \"Would you recommend buying Nvidia stock at today's price?\"\n  tools:\n    - tool_spec:\n        type: cortex_analyst_text_to_sql\n        name: ResearchAnalyst\n        description: Daily split-adjusted prices since 2024 (Dow 30 and Alphabet), S&P 500 constituents with sector and industry, and counts of SEC filings by company, form type and date.\n    - tool_spec:\n        type: cortex_search\n        name: FilingsSearch\n        description: Full text of SEC 10-K, 10-Q and 8-K filings since 2025 for NVDA, MSFT, AMZN and GOOGL. Each result starts with the company, form, filing date and section.\n    - tool_spec:\n        type: cortex_search\n        name: TranscriptsSearch\n        description: Transcripts of earnings calls, conferences and briefings since 2025 for NVDA, MSFT, AMZN and GOOGL. Each result starts with the company, event and date.\n    - tool_spec:\n        type: data_to_chart\n        name: data_to_chart\n        description: Charts from query results.\n  tool_resources:\n    ResearchAnalyst:\n      semantic_view: BANKING_HOL.ANALYTICS.SV_IB_RESEARCH\n      execution_environment:\n        type: warehouse\n        warehouse: BANKING_WH\n    FilingsSearch:\n      name: BANKING_HOL.MARKETS.IB_FILINGS_SEARCH\n      max_results: 8\n      title_column: TICKER\n    TranscriptsSearch:\n      name: BANKING_HOL.MARKETS.IB_TRANSCRIPTS_SEARCH\n      max_results: 8\n      title_column: TICKER\n  $$;\n\n-- 4. Ask Holly without the UI (the same agent CoWork uses)\nSELECT TRY_PARSE_JSON(SNOWFLAKE.CORTEX.DATA_AGENT_RUN('BANKING_HOL.AGENTS.HOLLY',\n  $${\"messages\": [{\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"Are Nvidia, Microsoft, Amazon and Google in the S&P 500?\"}]}]}$$)):content AS ANSWER;\n"
   },
   {
    "code": "OPS1",
@@ -2368,6 +2475,7 @@
    "minutes": 45,
    "prerequisites": "DA2 (`SV_CLIENT_360`), or run `client_360.sql` if you skipped it",
    "optional": "",
+   "basedOn": "",
    "question": "Before I call a client, tell me everything: payments health, open incidents and what they have been complaining about.",
    "build": [
     "Agent `BANKING_HOL.AGENTS.CORPORATE_PAYMENTS_360` with an Analyst tool on your `SV_CLIENT_360` and charting"
@@ -2432,6 +2540,7 @@
    "minutes": 30,
    "prerequisites": "`setup/catchup/core_analytics.sql`",
    "optional": "",
+   "basedOn": "",
    "question": "Which open alerts should my team work first, what should we do, and which unhappy clients are linked to them?",
    "build": [
     "`DT_NEGATIVE_SENTIMENT_FEED`",
@@ -2496,6 +2605,7 @@
    "minutes": 45,
    "prerequisites": "C1 only. Uses the ready-made agent **Payments Ops CoWork** (`SNOWFLAKE_INTELLIGENCE.AGENTS.PAYMENTS_OPS_COWORK`), built at provisioning",
    "optional": "",
+   "basedOn": "",
    "question": "I run payments operations, not SQL. Can I ask about failures in plain English, get a chart I can keep, investigate why a sector is getting worse, have the weekly numbers sent to me automatically, hand a relationship manager a briefing deck, and publish a dashboard my team opens every morning?",
    "build": [
     "A saved **chart artifact** and a shared **thread** from a CoWork conversation",
@@ -2598,6 +2708,7 @@
    "minutes": 35,
    "prerequisites": "`setup/catchup/core_analytics.sql`",
    "optional": "",
+   "basedOn": "",
    "question": "Operational resilience rules ask us to keep each important business service within its impact tolerance. Would we know a CHAPS payment was going to miss the cut-off in time to do something about it, and could we prove it afterwards?",
    "build": [
     "`IMPORTANT_BUSINESS_SERVICES` with an impact tolerance for each service",
@@ -2680,6 +2791,7 @@
    "minutes": 45,
    "prerequisites": "DA2 (`SV_CLIENT_360`), or run `client_360.sql` if you skipped it",
    "optional": "",
+   "basedOn": "",
    "question": "Ops staff ask about specific payments by ID and about scheme rules - not just aggregates. Give the agent precise tools.",
    "build": [
     "UDF tools `PAYMENT_LOOKUP`, `SCHEME_RULES`",
@@ -2755,6 +2867,7 @@
    "minutes": 30,
    "prerequisites": "DA2 (`SV_CLIENT_360`, or run `client_360.sql`), OPS1's `BANKING_HOL.AGENTS.CORPORATE_PAYMENTS_360` (run OPS1 if you skipped it), AI1 and the knowledge extension from facilitator setup",
    "optional": "",
+   "basedOn": "",
    "question": "Teams use different AI clients. Expose governed payments tools to all of them once.",
    "build": [
     "MCP server `BANKING_HOL.AGENTS.PAYMENTS_MCP` with Analyst, Agent, UDF and knowledge-extension tools"
@@ -2805,6 +2918,7 @@
    "minutes": 30,
    "prerequisites": "Facilitator setup 00 (installs `SNOWFLAKE_DOCS_CKE`), DA2 (`SV_CLIENT_360`), or run `client_360.sql` if you skipped it",
    "optional": "",
+   "basedOn": "",
    "question": "Agents need trusted unstructured knowledge, but internal (PII) data cannot be vectorised yet. What can we do?",
    "build": [
     "Agent `BANKING_HOL.AGENTS.PAYMENTS_PLATFORM_COPILOT` combining `SV_CLIENT_360` with a provider-hosted search service"
@@ -2871,6 +2985,7 @@
    "minutes": 40,
    "prerequisites": "None. Uses the retail text and evidence in `BANKING_HOL.RAW_DATA` and `@RETAIL.FINCRIME_EVIDENCE`, built at provisioning",
    "optional": "",
+   "basedOn": "",
    "question": "What are retail customers telling us on calls and in complaints before they leave, and can AI read a fraud case file (notes, phishing screenshots, police reports) so an investigator can decide faster?",
    "build": [
     "Table `ANALYTICS.RB_CALL_INSIGHTS`: sentiment, call reason and vulnerability cues for recent calls, joined to who left",
@@ -2976,6 +3091,7 @@
    "minutes": 35,
    "prerequisites": "AI4 recommended. Cortex Search must be enabled in your account (it isn't yet approved at many banks): the prerequisite check below tells you. Needs the `BANKING_HOL.SEARCH_LAB` schema from `setup/10b_search_lab.sql`",
    "optional": "",
+   "basedOn": "",
    "question": "Can a complaints handler or fraud investigator find \"every call like this one\" in plain English, instead of keyword searches and spreadsheets? And when a police report says \"Liz Moor\" or \"MOORE, Elizabeth\", can they tell whether that's our customer?",
    "build": [
     "Cortex Search service `SEARCH_LAB.RB_CALL_SEARCH` over all 1,000 call transcripts, filterable by queue, topic and whether the customer left",
@@ -3072,6 +3188,7 @@
    "minutes": 40,
    "prerequisites": "Facilitator setup complete. No Git account needed.",
    "optional": "",
+   "basedOn": "",
    "question": "Fraud investigators get names from police reports, other banks and dispute forms, spelt every which way. They need one screen to see who each name probably is, where they are, who they're linked to and what we already know, and to record a decision. What should that app do, and what data does it need?",
    "build": [
     "A one-page plan for a fraud investigator app, written with Cortex Code: who uses it, the screens, the data, the actions, and who can see what",
@@ -3178,6 +3295,7 @@
    "minutes": 70,
    "prerequisites": "APP0 (everything in `BANKING_HOL.APPS`), or press **Fast-forward** on this page (`setup/catchup/app_foundation.sql`). Snowflake App Runtime (not on trial accounts). No Git account or laptop install needed.",
    "optional": "",
+   "basedOn": "",
    "question": "Can someone who isn't a full-time developer turn the APP0 plan into a working, governed web app that investigators use today: a queue, a map, a network of who they're linked to, the evidence and a place to ask questions, without a Git account, a laptop install or a deployment pipeline?",
    "build": [
     "A Next.js app in your private workspace, written step by step with Cortex Code: a review queue and a case file with the evidence, a map, a network graph, the case notes with an AI summary, an Ask panel and Confirm / Not our customer / Escalate buttons",
@@ -3390,6 +3508,7 @@
    "minutes": 35,
    "prerequisites": "Facilitator setup complete, including the lab content load (`setup/16_content.sql`): the prerequisite check below tells you. APP0 and APP1 recommended. Searching needs Cortex Search in your account.",
    "optional": "",
+   "basedOn": "",
    "question": "A bank's procedures, training and how-to videos sit in wikis, shared drives and video portals that nobody can search, and every update means a release. Can we show a client, using this lab as the example, a working app whose content, clips and search all live in Snowflake, governed by roles, updated from Git without a redeploy and answered by an assistant?",
    "build": [
     "How an AI agent built this whole lab from plain-English requests, with no manual coding: the skills, tools and models it used",
@@ -3554,6 +3673,7 @@
    "minutes": 45,
    "prerequisites": "`setup/catchup/core_analytics.sql`",
    "optional": "",
+   "basedOn": "",
    "question": "Prove account identifiers are protected wherever they flow - dashboards, semantic views, agents - and that people only see clients in their region.",
    "build": [
     "`GOVERNANCE.ACCOUNT_REGISTER`",
@@ -3636,6 +3756,7 @@
    "minutes": 30,
    "prerequisites": "C1 only. GOV2 uses a ready-made audit pack in `BANKING_HOL.AUDIT_PACK`, so it doesn't depend on any other module",
    "optional": "",
+   "basedOn": "",
    "question": "If a source Iceberg table changes, what breaks? And who - human or agent - has been reading client data?",
    "build": [
     "Lineage and access-history queries",
@@ -3736,6 +3857,7 @@
    "minutes": 40,
    "prerequisites": "C1 only. Uses the account's Cortex AI Gateway (`SNOWFLAKE`, created by Snowflake)",
    "optional": "",
+   "basedOn": "",
    "question": "Our teams use coding agents, SDK apps and Snowflake agents. How do we control which models they can reach, see what every request did, and attribute AI spend to each person, without slowing the builders down?",
    "build": [
     "Notebook `gov3_ai_gateway` that calls two model families through the gateway and reads back what it recorded",
@@ -3831,6 +3953,7 @@
    "minutes": 40,
    "prerequisites": "GOV1",
    "optional": "",
+   "basedOn": "",
    "question": "A customer has asked for a copy of everything we hold about them. UK GDPR gives us a month, the search has to be reasonable and proportionate, and financial crime records can't simply be handed over. Can we answer it from the data itself, and prove who has seen it?",
    "build": [
     "Copies of the customer tables in `GOVERNANCE`, with a `PERSONAL_DATA` tag on every personal column",
@@ -3903,6 +4026,7 @@
    "minutes": 40,
    "prerequisites": "GOV4 (or `setup/catchup/gov4_tags.sql`, which copies and tags the customer tables)",
    "optional": "",
+   "basedOn": "",
    "question": "Our customer tables hold names, dates of birth, incomes and complaint text. Analysts need to work with them, model risk needs to see how they are protected, and nobody wants to maintain a masking rule per column. Can we protect every personal column once, by what it is, and prove none is missed?",
    "build": [
     "Three masking policies (text, numbers, dates) attached to the `PERSONAL_DATA` tag, so every tagged column is protected by role",
@@ -3995,6 +4119,7 @@
    "minutes": 50,
    "prerequisites": "DA2 (`SV_CLIENT_360`), or press **Fast-forward** on this page, which runs `setup/catchup/client_360.sql`",
    "optional": "Business Ontology is in preview and is switched on per account. If step 3 says you can't create a Domain, skip this module and ask your facilitator to enable it",
+   "basedOn": "",
    "question": "Ask three teams for last month's payment success rate, or how many of our customers are vulnerable, and you get three answers. Every agent and report we build inherits that confusion. Can we agree each term once, say which data implements it and make every agent use the approved meaning?",
    "build": [
     "A Business Ontology Domain, `Retail Bank <YOUR USER>`, that holds your bank's agreed vocabulary",
@@ -4239,12 +4364,13 @@
      },
      {
       "name": "Marketplace",
-      "detail": "the Snowflake Docs knowledge extension, and Snowflake Public Data (Dow 30 prices and earnings calls)",
+      "detail": "the Snowflake Docs knowledge extension, and Snowflake Public Data (Dow 30 prices, earnings calls and SEC filings)",
       "modules": [
        "AI3",
        "IB1",
        "IB2",
-       "IB3"
+       "IB3",
+       "IB4"
       ]
      },
      {
@@ -4353,7 +4479,8 @@
        "DA2",
        "DA3",
        "DA6",
-       "IB1"
+       "IB1",
+       "IB4"
       ]
      },
      {
@@ -4378,11 +4505,12 @@
      },
      {
       "name": "Cortex Search",
-      "detail": "semantic search over calls and case notes",
+      "detail": "semantic search over calls, filings and case notes",
       "modules": [
        "AI5",
        "APP2",
-       "IB1"
+       "IB1",
+       "IB4"
       ]
      }
     ]
@@ -4401,7 +4529,8 @@
        "AI1",
        "AI2",
        "AI3",
-       "IB3"
+       "IB3",
+       "IB4"
       ]
      },
      {
@@ -4410,7 +4539,8 @@
       "modules": [
        "OPS3",
        "OPS4",
-       "IB3"
+       "IB3",
+       "IB4"
       ]
      },
      {
@@ -4554,13 +4684,14 @@
    ]
   },
   "Quant Research": {
-   "blurb": "Investment banking research on real public data: score every Dow 30 earnings call's analyst sentiment with AI Functions, train and validate a momentum model walk-forward in the Model Registry, then put both behind a research agent and a dashboard the desk opens every morning.",
+   "blurb": "Investment banking research on real public data: score every Dow 30 earnings call's analyst sentiment with AI Functions, train and validate a momentum model walk-forward in the Model Registry, then put both behind a research agent and a dashboard the desk opens every morning, and research the AI stocks with Holly in CoWork across SEC filings, call transcripts and prices.",
    "modules": [
     "C0",
     "C1",
     "IB1",
     "IB2",
-    "IB3"
+    "IB3",
+    "IB4"
    ]
   }
  },
@@ -5018,6 +5149,24 @@
     "stop": "sentiment"
    },
    "addedOn": "2026-12-10"
+  },
+  {
+   "id": "equity-research-assistant",
+   "title": "Research a stock with one assistant",
+   "business": "Investment Banking",
+   "question": "Can a portfolio manager ask one assistant about a stock's price, its SEC filings and what management said on the calls, and get answers that cite the source?",
+   "outcome": "An agent in CoWork over prices, S&P 500 membership, 10-K, 10-Q and 8-K filings and call transcripts, with verified queries for the desk's standard questions and no investment advice.",
+   "roles": [
+    "Portfolio manager",
+    "Equity analyst"
+   ],
+   "steps": [
+    {
+     "code": "IB4",
+     "why": "Build one semantic view with verified queries, give it and two search services to Holly, and research four AI stocks in CoWork."
+    }
+   ],
+   "addedOn": "2026-12-11"
   }
  ],
  "checks": {
@@ -5192,6 +5341,27 @@
     "label": "Agent QUANT_RESEARCH_AGENT exists",
     "sql": "SHOW AGENTS LIKE 'QUANT_RESEARCH_AGENT' IN SCHEMA BANKING_HOL.AGENTS ->> SELECT COUNT(*) > 0 AS OK, IFF(COUNT(*) > 0, 'QUANT_RESEARCH_AGENT found', 'QUANT_RESEARCH_AGENT not found') AS DETAIL FROM $1 WHERE \"name\" = 'QUANT_RESEARCH_AGENT'",
     "hint": "Run the Create the agent prompt and deploy it as BANKING_HOL.AGENTS.QUANT_RESEARCH_AGENT."
+   }
+  ],
+  "IB4": [
+   {
+    "id": "ib4_semantic_view",
+    "label": "Semantic view SV_IB_RESEARCH exists, with verified queries",
+    "sql": "DESC SEMANTIC VIEW BANKING_HOL.ANALYTICS.SV_IB_RESEARCH ->> SELECT COUNT(DISTINCT \"object_name\") >= 2 AS OK,\n              COUNT(DISTINCT \"object_name\") || ' verified queries' AS DETAIL FROM $1 WHERE \"object_kind\" = 'AI_VERIFIED_QUERY'",
+    "hint": "Run the Teach Holly the numbers prompt. The view must be BANKING_HOL.ANALYTICS.SV_IB_RESEARCH, with at least two verified queries."
+   },
+   {
+    "id": "ib4_agent",
+    "label": "Agent HOLLY exists",
+    "sql": "SHOW AGENTS LIKE 'HOLLY' IN SCHEMA BANKING_HOL.AGENTS ->> SELECT COUNT(*) > 0 AS OK, IFF(COUNT(*) > 0, 'HOLLY found', 'HOLLY not found') AS DETAIL FROM $1 WHERE \"name\" = 'HOLLY'",
+    "hint": "Run the Create Holly prompt and deploy the agent as BANKING_HOL.AGENTS.HOLLY."
+   },
+   {
+    "id": "ib4_holly_used",
+    "label": "You asked Holly a question in the last 24 hours",
+    "sql": "SELECT COUNT(*) >= 1 AS OK, COUNT(*) || ' questions to Holly' AS DETAIL\n            FROM TABLE(SNOWFLAKE.LOCAL.GET_AI_OBSERVABILITY_EVENTS('BANKING_HOL', 'AGENTS', 'HOLLY', 'CORTEX AGENT'))\n            WHERE timestamp >= DATEADD('day', -1, CURRENT_TIMESTAMP())\n              AND record:\"name\"::STRING = 'CORTEX_AGENT_REQUEST'\n              AND record_attributes:\"snow.ai.observability.user.name\"::STRING = ?",
+    "hint": "Open Holly in CoWork and ask the first research question. Check your role is HOL_PARTICIPANT.",
+    "byUser": true
    }
   ],
   "AI4": [
@@ -5959,6 +6129,14 @@
     "label": "IB1's sentiment and IB2's predictions exist",
     "sql": "SELECT COUNT(*) >= 25 AS OK, COUNT(*) || ' rows' AS DETAIL FROM BANKING_HOL.ML.IB_PREDICTIONS",
     "hint": "Do IB1 and IB2, or press Fast-forward on this page: it builds the sentiment table, search service, semantic view and momentum model in about 3 minutes."
+   }
+  ],
+  "IB4": [
+   {
+    "id": "pre_ib_research",
+    "label": "Filings, calls and prices ready (BANKING_HOL.MARKETS, from Snowflake Public Data)",
+    "sql": "SHOW CORTEX SEARCH SERVICES LIKE 'IB_TRANSCRIPTS_SEARCH' IN SCHEMA BANKING_HOL.MARKETS ->> SELECT COUNT(*) > 0 AS OK, IFF(COUNT(*) > 0, 'IB_TRANSCRIPTS_SEARCH found', 'IB_TRANSCRIPTS_SEARCH not found') AS DETAIL FROM $1 WHERE \"name\" = 'IB_TRANSCRIPTS_SEARCH'",
+    "hint": "Built at provisioning by setup/24_ib_research_seed.sql from Snowflake Public Data (Free). Ask your facilitator to run LOAD_LAB_DATA."
    }
   ],
   "AI1": [
