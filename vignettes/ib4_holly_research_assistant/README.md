@@ -57,6 +57,7 @@ Check: ib4_agent
 
 ### Open Holly in CoWork
 Where: Snowsight > **AI & ML > Agents** > **HOLLY** > **Preview in Snowflake CoWork**, or the CoWork app with **Holly** in the agent picker
+Media: ib4_holly_face.png | Holly, the face Colm Moynihan gives the research assistant. He is the ship's computer from Red Dwarf, so if you can see him, you are in the right place
 CoWork opens on its own page.
 1. Open **HOLLY** from the list of agents.
 2. Press **Preview in Snowflake CoWork**.

@@ -2453,7 +2453,9 @@
      "sql": "",
      "expect": "a line chart of the four stocks and a table of start and end prices with the change. Holly says the data ends on 11 September 2026. Open **Show details** under the answer to see the SQL Cortex Analyst wrote from your semantic view.",
      "checkId": "ib4_holly_used",
-     "pasteInto": "the **CoWork** chat box (not the Cortex Code sidebar)"
+     "pasteInto": "the **CoWork** chat box (not the Cortex Code sidebar)",
+     "media": "ib4_holly_face.png",
+     "mediaCaption": "Holly, the face Colm Moynihan gives the research assistant. He is the ship's computer from Red Dwarf, so if you can see him, you are in the right place"
     },
     {
      "title": "Research a stock",

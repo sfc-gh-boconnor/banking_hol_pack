@@ -1719,6 +1719,10 @@ function IbHolly() {
           </div>
         </div>
       )}</StopBody>
+      <div className="flex items-center gap-3 rounded-lg border p-3">
+        <img src="/holly.png" alt="Holly, the research assistant, as a face on a black screen" width={56} height={54} className="h-14 w-14 rounded-full object-cover" />
+        <p className="text-sm"><span className="font-medium">Holly</span> <span className="text-muted-foreground">the face of Colm Moynihan's research assistant, after the ship's computer in Red Dwarf</span></p>
+      </div>
       <AssistantChat agent="holly" suggestions={HOLLY_QUESTIONS}
         intro="Ask Holly about prices, exchange rates, what a company said in its filings, or what management said on a call. She picks the tool, shows which she used and the SQL she ran, and never recommends buying or selling."
         placeholder="Ask Holly about NVIDIA, Microsoft, Amazon or Alphabet…" />
