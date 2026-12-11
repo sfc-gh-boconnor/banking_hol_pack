@@ -249,7 +249,7 @@ export const CHECKS: Record<string, Check[]> = {
             WHERE timestamp >= DATEADD('day', -1, CURRENT_TIMESTAMP())
               AND record:"name"::STRING = 'CORTEX_AGENT_REQUEST'
               AND record_attributes:"snow.ai.observability.user.name"::STRING = ?`,
-      hint: "Open Holly in CoWork and ask the first research question. Check your role is HOL_PARTICIPANT.",
+      hint: "Open Holly in CoWork and ask the first research question. Check your role is HOL_PARTICIPANT. A question takes 2 to 3 minutes to show here.",
       byUser: true,
     },
   ],

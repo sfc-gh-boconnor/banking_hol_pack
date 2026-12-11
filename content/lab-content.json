@@ -5360,7 +5360,7 @@
     "id": "ib4_holly_used",
     "label": "You asked Holly a question in the last 24 hours",
     "sql": "SELECT COUNT(*) >= 1 AS OK, COUNT(*) || ' questions to Holly' AS DETAIL\n            FROM TABLE(SNOWFLAKE.LOCAL.GET_AI_OBSERVABILITY_EVENTS('BANKING_HOL', 'AGENTS', 'HOLLY', 'CORTEX AGENT'))\n            WHERE timestamp >= DATEADD('day', -1, CURRENT_TIMESTAMP())\n              AND record:\"name\"::STRING = 'CORTEX_AGENT_REQUEST'\n              AND record_attributes:\"snow.ai.observability.user.name\"::STRING = ?",
-    "hint": "Open Holly in CoWork and ask the first research question. Check your role is HOL_PARTICIPANT.",
+    "hint": "Open Holly in CoWork and ask the first research question. Check your role is HOL_PARTICIPANT. A question takes 2 to 3 minutes to show here.",
     "byUser": true
    }
   ],
