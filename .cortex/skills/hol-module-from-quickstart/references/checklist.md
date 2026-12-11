@@ -24,6 +24,11 @@
 | Catch-up | `setup/catchup/<name>.sql`, `setup/catchup/catchups.json`, `setup/11b_catchup_runner.sql` | Script, entry, allow-list |
 | Architecture | `core/architecture.json`, `core/C2_data_product_tour.md` | Lane and talking points |
 | Media | `media/clips/`, `lab-companion/components/lab/explainers.tsx` | Only if steps use `Media:` or `Explainer:` |
+| Demo tour (optional) | `setup/12<x>_demo_<area>.sql`, `setup/11_lab_data_loader.sql` | The demo's own copy of the data and model in `BANKING_DEMO`; loader row `DEMO,DEMO_PROVISION` before `12d` |
+| Demo tour | `setup/12d_demo_semantic_agent.sql`, `setup/12e_demo_search.sql` | Semantic view tool, routing line and sample questions on `DEMO_EXEC_ASSISTANT`, in both files |
+| Demo tour | `lab-companion/lib/demo.ts`, `components/demo/tour.tsx` | `STOP_QUERIES` per stop; stop components, a `Stop[]`, `TOURS` entry, footer if the data isn't synthetic |
+| Demo tour | `lab-companion/lib/demo-stops.ts`, `lib/content.ts`, `lib/regulations.ts`, `lib/use-cases.json` | `DEMO_STOPS`, the `demo.tour` unions, the use case's `demo` link |
+| Demo tour | `lab-companion/__tests__/lib/demo.test.ts`, `__tests__/api/demo.test.ts` | Stops, links, one query set per instance |
 
 Validators:
 - `node lab-companion/scripts/sync-content.mjs`;

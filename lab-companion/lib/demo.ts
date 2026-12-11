@@ -3,9 +3,14 @@
 // so the demo never touches lab objects or lands in an attendee's query history.
 // The shared reads are cached per app instance (lib/server-cache.ts): a room of 150 on one stop
 // makes one set of queries per instance every 30 s, not 150.
+import { createHash } from "node:crypto"
+import { promisify } from "node:util"
+import { gzip } from "node:zlib"
 import { querySnowflake } from "@/lib/snowflake"
 import { cached } from "@/lib/server-cache"
 import { askGate } from "@/lib/ask-guard"
+
+const gzipAsync = promisify(gzip)
 
 const I = "BANKING_DEMO.INSIGHTS"
 const E = "BANKING_DEMO.EXEC"
@@ -13,6 +18,10 @@ const E = "BANKING_DEMO.EXEC"
 /** How long a stop's data is shared before it is read again: the live stop's breach chart moves, the rest don't. */
 export const STOP_TTL_MS: Record<string, number> = { "corporate-live": 10_000 }
 const DEFAULT_STOP_TTL_MS = 30_000
+// Past its TTL a stop is still served at once while one reload runs. The demo data changes only on a
+// Rebuild, so a day-old copy is fine for a moment: nobody waits for a cold stop after the first visit.
+const STOP_STALE_MS: Record<string, number> = { "corporate-live": 60_000 }
+const DEFAULT_STOP_STALE_MS = 24 * 3_600_000
 
 /** Fixed SQL per tour stop. Keys are the only thing a request can choose. */
 export const STOP_QUERIES: Record<string, Record<string, string>> = {
@@ -226,8 +235,32 @@ export const STOP_QUERIES: Record<string, Record<string, string>> = {
 }
 
 export async function stopData(stop: string): Promise<Record<string, Record<string, unknown>[]> | null> {
+  return (await stopPayload(stop))?.data ?? null
+}
+
+/** A stop's data, plus its JSON and gzipped JSON made once per refresh: the branch map is about 4 MB of
+ *  GeoJSON, and serialising and compressing it per request for a room of 150 blocks the instance. */
+export type StopPayload = { data: Record<string, Record<string, unknown>[]>; json: Buffer; gzip: Buffer; etag: string }
+
+export async function stopPayload(stop: string): Promise<StopPayload | null> {
   if (stop !== "corporate-ai-audit" && !STOP_QUERIES[stop]) return null
-  return cached(`stop:${stop}`, STOP_TTL_MS[stop] ?? DEFAULT_STOP_TTL_MS, () => loadStop(stop))
+  return cached(`stop:${stop}`, STOP_TTL_MS[stop] ?? DEFAULT_STOP_TTL_MS, async () => {
+    const data = await loadStop(stop)
+    const json = Buffer.from(JSON.stringify(data))
+    const gzip = await gzipAsync(json)
+    return { data, json, gzip, etag: `"${createHash("sha1").update(json).digest("base64url")}"` }
+  }, Date.now, STOP_STALE_MS[stop] ?? DEFAULT_STOP_STALE_MS)
+}
+
+/** Every stop once, one after another, so the first people in the room don't wait for cold queries
+ *  (the AI audit reads ACCOUNT_USAGE: about 18 s cold). Called when an instance starts (instrumentation.ts). */
+export async function warmDemo() {
+  const t0 = Date.now()
+  let ok = 0
+  for (const stop of [...Object.keys(STOP_QUERIES), "corporate-ai-audit"]) {
+    try { await stopData(stop); ok++ } catch (e) { console.error(new Date().toISOString(), "[demo] warm-up failed", stop, e instanceof Error ? e.message : e) }
+  }
+  console.log(new Date().toISOString(), `[demo] warmed ${ok} stops in ${Date.now() - t0} ms`)
 }
 
 async function loadStop(stop: string): Promise<Record<string, Record<string, unknown>[]>> {

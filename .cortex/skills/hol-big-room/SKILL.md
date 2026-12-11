@@ -60,6 +60,33 @@ SELECT QUERY_TEXT, EXECUTION_STATUS, START_TIME FROM TABLE(BANKING_HOL.INFORMATI
 
 - `node setup/tools/multi_user_load_test.mjs <conn> --users 3 --catchup <name> --cleanup`: scripted attendees run a Fast-forward at once; reports run time, queueing and anything built outside each attendee's database.
 - `loadtest/login_load_test.py` (local only, gitignored): signs every seat in with a temporary `RSA_PUBLIC_KEY_2`, restores everything afterwards (`--cleanup-only` if interrupted). It creates load and spends credits: confirm first.
+- `node setup/tools/demo_load_test.mjs --account <ACCOUNT> --key <HOL_COCO_ADMIN pem> --users 50`: the executive demo with the room (below). Same temporary-key method; `--cleanup-only` if interrupted. Confirm first.
+
+## The executive demo with the whole room
+
+Everyone opens the same stops and presses the same buttons at the same moment. What holds it up:
+
+- **One live payment for the room.** "Send the payment" calls `DEMO_SEND_LIVE_PAYMENT` (12f). A send within 5 minutes of the last one, before its email has arrived, joins it, and the screen says "Joined the payment sent 40 s ago". `DEMO_LIVE_SEND` holds the payment in flight; a conditional UPDATE means only one of many racing senders inserts. Result: one payment, one AI call, one email per window. Older apps call `DEMO_SEND_LATE_PAYMENT`, which now returns the shared id too.
+- **The alert can't strand a payment.** `DEMO_RAISE_PAYMENT_ALERT` suspends the alert only when `DEMO_V_PAYMENTS_WAITING` is empty. The alert also fires when nothing is waiting, so it suspends itself and costs nothing idle. The AI call is capped at 150 tokens, and after 30 s in a run the fixed words are used.
+- **Shared reads per instance** (`lib/server-cache.ts`):
+  - every stop 30 s (the live stop 10 s), the inbox 10 s, What-if 60 s per position;
+  - one in-flight load per key, and failures are never cached;
+  - a facilitator's Rebuild shows within 30 s.
+- **Polling:** the live stop's journey every 5 s by payment id (shared for 3 s), its charts every 10 s, the inbox every 15 s and only while visible.
+- **The assistant:**
+  - at most 6 agent calls at once per instance (`lib/ask-guard.ts`);
+  - a seventh waits up to 20 s, then gets a polite 429 shown in the chat;
+  - a suggested question is answered once and shared for 10 minutes, so typed questions are what use the 6 places.
+- **Connections:** 25 per instance (`lib/sar-sdk/index.ts`).
+- **Sizing for 150, the day before:** app `MAX_INSTANCES` 6, `BANKING_WH` up to 8 clusters, `LAB.SET_POOL_WARMTH('WARM', 0.6)`.
+- **Clean up after a rehearsal:** `setup/tools/demo_clear_live.sql` as HOL_ADMIN removes every LIVE- payment, its alert and email (a Rebuild does too, in about 10 minutes).
+- **Pass criteria for the load test:**
+  - every live screen sees the email within 3 minutes;
+  - 1 payment and 1 email per window;
+  - stop p95 under 3 s;
+  - no 5xx;
+  - 429s on Ask at most 10%;
+  - the investment banking stops all render.
 
 ## On the day
 

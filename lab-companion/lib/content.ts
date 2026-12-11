@@ -97,7 +97,7 @@ export type UseCase = {
   roles: string[]
   steps: UseCaseStep[]
   /** The finished result in the executive demo; none for a business the demo has no tour for */
-  demo?: { tour: "retail" | "corporate"; stop: string }
+  demo?: { tour: "retail" | "corporate" | "ib"; stop: string }
   /** ISO date the use case was added: recent ones show a New badge */
   addedOn: string
   /** Sourced reasons it matters now, from the hol-banking-usecases research */

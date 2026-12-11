@@ -56,6 +56,21 @@ describe("demo stops are shared per instance", () => {
     expect(await rs[49].json()).toEqual({ top: [{ X: 1 }], bottom: [{ X: 1 }] })
   })
 
+  it("serves a stop gzipped once, with an ETag a browser can revalidate", async () => {
+    vi.mocked(querySnowflake).mockResolvedValue([{ GEOJSON: "x".repeat(10_000) }])
+    const ctx = () => ({ params: Promise.resolve({ stop: "ib-model" }) })
+    const zipped = await stopGET(new Request("http://app/api/demo/ib-model", { headers: { "Accept-Encoding": "gzip, br" } }), ctx())
+    expect(zipped.headers.get("content-encoding")).toBe("gzip")
+    const body = Buffer.from(await zipped.arrayBuffer())
+    expect(body.length).toBeLessThan(1000)
+    const { gunzipSync } = await import("node:zlib")
+    expect(Object.keys(JSON.parse(gunzipSync(body).toString()))).toEqual(["backtest", "versions", "kpis"])
+    const etag = zipped.headers.get("etag")!
+    const again = await stopGET(new Request("http://app/api/demo/ib-model", { headers: { "If-None-Match": etag } }), ctx())
+    expect(again.status).toBe(304)
+    expect(querySnowflake).toHaveBeenCalledTimes(3)  // one load for both requests
+  })
+
   it("an unknown stop is a 404 and queries nothing", async () => {
     const r = await stopGET(req("/api/demo/nope"), { params: Promise.resolve({ stop: "nope" }) })
     expect(r.status).toBe(404)

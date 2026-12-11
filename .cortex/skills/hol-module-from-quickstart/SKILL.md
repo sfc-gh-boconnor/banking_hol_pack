@@ -87,6 +87,21 @@ Add it everywhere the closed set of business types is defined:
 
 Then search the app for the existing type names to catch hard-coded lists: `grep -rn "\"Corporate\"" lab-companion/lib lab-companion/components lab-companion/app`.
 
+### 3c. An executive demo tour for the new business (optional, first done for IB: `ib`)
+
+The demo never reads lab objects at query time and must work before any attendee has run the module.
+
+- **Build its own data:** a `setup/12<x>_demo_<area>.sql` that copies the module's source data into `BANKING_DEMO.<SCHEMA>`, precomputes what each stop shows into `BANKING_DEMO.INSIGHTS.DEMO_*`, and trains any model into `BANKING_DEMO.ML` (reuse the module's caller's-rights training procedure; grant it to `HOL_ADMIN`). Use precomputed AI results, not live AI calls, at build time.
+- **Rebuild-safe:** `12a` drops `BANKING_DEMO` on every **Rebuild**, so the script creates every schema and object it uses, and grants SELECT and USAGE to `HOL_PARTICIPANT` itself.
+- **Loader row:** `DEMO,DEMO_PROVISION`, before `12d` if the assistant gets a tool on its semantic view. (`CREATE AGENT` doesn't check that a semantic view exists, so an older loader running the new 12d does no harm: the tool just fails.)
+- **The assistant:** add the semantic view and a `<Area>Analyst` tool, a routing line and sample questions in **both** `12d` and `12e` (12e re-creates the agent where search is on).
+- **Stops:** a query set per stop in `lib/demo.ts` `STOP_QUERIES` (keys are free strings, for example `ib-sentiment`), a component per stop and a `Stop[]` in `components/demo/tour.tsx`, then add it to `TOURS`. The tour switcher, the start tour and the end-of-tour button read `TOURS`.
+- **Closed lists to widen:** `lib/demo-stops.ts` (`DEMO_STOPS`), the `demo.tour` union in `lib/content.ts` and `lib/regulations.ts`, and the use case's `demo` link in `lib/use-cases.json`.
+- **Footer:** the demo footer says the data is synthetic. A tour on real data (for example Snowflake Public Data) needs its own footer naming the source.
+- **Real data traps:** check prices for stock splits before computing returns (Snowflake Public Data's closes are not split-adjusted: NVDA's 10-for-1 looks like -90% in a day), and let the tour's words come from the numbers, not from what you hoped the signal would show.
+- **Older apps:** an app built before the new tour skips a use case whose `demo` link names an unknown tour until it is redeployed, so push content and redeploy together.
+- **Tests:** `__tests__/lib/demo.test.ts` (stops and use-case links) and `__tests__/api/demo.test.ts` (one query set per instance for a room).
+
 ### 4. Write the module
 
 `vignettes/<prefix><n>_<slug>/README.md`:

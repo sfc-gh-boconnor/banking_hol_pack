@@ -160,11 +160,14 @@ const app = sql("SHOW APPLICATION SERVICES LIKE 'LAB_COMPANION' IN SCHEMA BANKIN
 const appUrl = String(app?.url ?? "").trim()
 if (!appUrl || /provisioning/i.test(appUrl)) throw new Error("The Lab Companion has no endpoint yet")
 const host = appUrl.replace(/^https?:\/\//, "").replace(/\/.*$/, "")
-const users = sql(`SELECT USER_NAME FROM BANKING_HOL.LAB.ATTENDEES WHERE USER_NAME LIKE '${SEATS}' ORDER BY 1 LIMIT ${N}`).map((r) => r.USER_NAME)
-if (users.length < N) throw new Error(`only ${users.length} seats match ${SEATS}`)
+const seats = sql(`SELECT USER_NAME FROM BANKING_HOL.LAB.ATTENDEES WHERE USER_NAME LIKE '${SEATS}' ORDER BY 1 LIMIT ${N}`).map((r) => r.USER_NAME)
+if (!seats.length) throw new Error(`no seats match ${SEATS}`)
+// more sessions than seats: some seats get two browsers, as in a real room
+const users = seats
+const sessionUsers = Array.from({ length: N }, (_, i) => seats[i % seats.length])
 const mustChange = new Set(sql(`SHOW USERS LIKE '${SEATS}'; SELECT "name" FROM TABLE(RESULT_SCAN(LAST_QUERY_ID())) WHERE "must_change_password" = 'true'`).map((r) => r.name))
 const flagged = users.filter((u) => mustChange.has(u))
-console.log(`${now()} ${ACCOUNT}: ${N} sessions on https://${host}, ${STOPS.length} stops (${IB_STOPS.length} investment banking), ${MINUTES} min to follow the payment`)
+console.log(`${now()} ${ACCOUNT}: ${N} sessions on ${users.length} seats, https://${host}, ${STOPS.length} stops (${IB_STOPS.length} investment banking), ${MINUTES} min to follow the payment`)
 
 mkdirSync(dirname(STATE), { recursive: true })
 writeFileSync(STATE, JSON.stringify({ account: ACCOUNT, users, flagged, at: new Date().toISOString() }, null, 1))
@@ -175,7 +178,7 @@ try {
   const before = counts()
   const sessions = []
   const tokenFails = []
-  await Promise.all(users.map(async (u) => {
+  await Promise.all(sessionUsers.map(async (u) => {
     try { sessions.push({ user: u, base: `https://${host}`, token: await token(u, host) }) } catch (e) { tokenFails.push(`${u}: ${e.message}`) }
   }))
   console.log(`${now()} ${sessions.length} signed in${tokenFails.length ? `, ${tokenFails.length} failed: ${tokenFails[0]}` : ""}`)

@@ -12,7 +12,7 @@ describe("server cache", () => {
     expect(load).toHaveBeenCalledTimes(1)
   })
 
-  it("serves the value until it expires, then loads again", async () => {
+  it("serves the value while fresh, then the stale value while one reload runs", async () => {
     let t = 0
     const now = () => t
     const load = vi.fn(async () => t)
@@ -20,8 +20,31 @@ describe("server cache", () => {
     t = 999
     expect(await cached("k", 1000, load, now)).toBe(0)
     t = 1001
-    expect(await cached("k", 1000, load, now)).toBe(1001)
+    // expired: served stale at once, and one reload starts (not one per caller)
+    expect(await Promise.all([cached("k", 1000, load, now), cached("k", 1000, load, now)])).toEqual([0, 0])
     expect(load).toHaveBeenCalledTimes(2)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(await cached("k", 1000, load, now)).toBe(1001)
+  })
+
+  it("waits for a fresh value once the stale one is more than 10 TTLs old", async () => {
+    let t = 0
+    const load = vi.fn(async () => t)
+    await cached("k", 1000, load, () => t)
+    t = 10_001
+    expect(await cached("k", 1000, load, () => t)).toBe(10_001)
+  })
+
+  it("keeps the stale value when a background reload fails", async () => {
+    let t = 0
+    const load = vi.fn().mockResolvedValueOnce("good").mockRejectedValueOnce(new Error("blip")).mockResolvedValueOnce("better")
+    expect(await cached("k", 1000, load, () => t)).toBe("good")
+    t = 1500
+    expect(await cached("k", 1000, load, () => t)).toBe("good")
+    await new Promise((r) => setTimeout(r, 0))
+    expect(await cached("k", 1000, load, () => t)).toBe("good")  // the failed reload left it; this call reloads again
+    await new Promise((r) => setTimeout(r, 0))
+    expect(await cached("k", 1000, load, () => t)).toBe("better")
   })
 
   it("never caches a failure", async () => {

@@ -13,7 +13,7 @@ export type Regulation = {
   source: { label: string; url: string }
   verifiedOn: string
   controls: string[]                       // what Snowflake does, in business words
-  demo: { tour: "retail" | "corporate"; stop: string; label: string }[]
+  demo: { tour: "retail" | "corporate" | "ib"; stop: string; label: string }[]
   modules: string[]                        // lab modules that build the controls
 }
 
@@ -94,7 +94,7 @@ export const REGULATIONS: Regulation[] = [
       "Validation by customer segment and over time, from the scores and real outcomes",
       "Model card and approval recorded next to the model before it goes live",
     ],
-    demo: [{ tour: "retail", stop: "models", label: "Every model on the record" }, { tour: "retail", stop: "attrition", label: "Who's about to leave" }],
+    demo: [{ tour: "retail", stop: "models", label: "Every model on the record" }, { tour: "retail", stop: "attrition", label: "Who's about to leave" }, { tour: "ib", stop: "model", label: "Momentum model, tested honestly" }],
     modules: ["DS1", "DS2", "DS3", "DE5", "IB2"],
   },
   {

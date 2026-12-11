@@ -5,6 +5,7 @@
 // BANKING_WH, and whether each attendee's objects landed in their own LAB_ database only.
 //
 //   node setup/tools/multi_user_load_test.mjs <connection> [--users 10] [--catchup core_analytics] [--cleanup]
+//   node setup/tools/multi_user_load_test.mjs - --account <ACCOUNT> --key <hol_coco_admin.pem> [...]   (no saved connection)
 //   node setup/tools/multi_user_load_test.mjs <connection> --cleanup-only
 //
 // The connection must be able to USE ROLE HOL_ADMIN (ACCOUNTADMIN works). The test users are
@@ -20,13 +21,18 @@ if (!conn || conn.startsWith("--")) {
   process.exit(2)
 }
 const opt = (name, dflt) => { const i = args.indexOf(`--${name}`); return i > 0 ? args[i + 1] : dflt }
+// a saved connection, or "-" with --account and --key: a temporary HOL_COCO_ADMIN key-pair connection
+const CONN = conn === "-"
+  ? ["-x", "--account", opt("account"), "--user", "HOL_COCO_ADMIN", "--authenticator", "SNOWFLAKE_JWT", "--private-key-file", opt("key"), "--warehouse", "BANKING_WH"]
+  : ["-c", conn]
+if (conn === "-" && (!opt("account") || !opt("key"))) throw new Error("connection - needs --account and --key")
 const N = Math.max(1, Math.min(50, Number(opt("users", 10))))
 const CATCHUP = opt("catchup", "core_analytics")
 if (!/^[a-z0-9_]+$/.test(CATCHUP)) throw new Error("bad catch-up name")
 const users = Array.from({ length: N }, (_, i) => `LOADTEST_${String(i + 1).padStart(2, "0")}`)
 
 function sql(q) {
-  const out = execFileSync("snow", ["sql", "-c", conn, "--format", "json", "--enable-templating", "NONE", "-q", `USE ROLE HOL_ADMIN; USE WAREHOUSE BANKING_WH; ${q}`], { encoding: "utf8", maxBuffer: 64 << 20 })
+  const out = execFileSync("snow", ["sql", ...CONN, "--format", "json", "--enable-templating", "NONE", "-q", `USE ROLE HOL_ADMIN; USE WAREHOUSE BANKING_WH; ${q}`], { encoding: "utf8", maxBuffer: 64 << 20 })
   const parsed = JSON.parse(out)
   return Array.isArray(parsed[0]) ? parsed.at(-1) : parsed
 }
@@ -35,7 +41,7 @@ const now = () => new Date().toISOString().slice(11, 19)
 function cleanup() {
   console.log(`${now()} cleanup: dropping ${users.length} test users, their roles and databases`)
   for (const u of users) {
-    execFileSync("snow", ["sql", "-c", conn, "--enable-templating", "NONE", "-q",
+    execFileSync("snow", ["sql", ...CONN, "--enable-templating", "NONE", "-q",
       `USE ROLE ACCOUNTADMIN; DROP DATABASE IF EXISTS LAB_${u}; DROP ROLE IF EXISTS HOL_U_${u}; DROP USER IF EXISTS ${u};
        DELETE FROM BANKING_HOL.LAB.ATTENDEES WHERE USER_NAME = '${u}'; DELETE FROM BANKING_HOL.LAB.CATCHUP_LOG WHERE USER_NAME = '${u}';
        DELETE FROM BANKING_HOL.LAB.CATCHUP_OBJECTS WHERE USER_NAME = '${u}';`], { stdio: "ignore" })
