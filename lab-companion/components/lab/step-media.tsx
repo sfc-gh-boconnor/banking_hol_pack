@@ -52,10 +52,11 @@ export function StepMedia({ file, caption, src }: { file: string; caption?: stri
   }
 
   if (!isClip(file)) {
+    const small = /_face\.\w+$/i.test(file) // a character portrait, framed in Snowflake blue and kept small
     return (
-      <figure className="max-w-2xl space-y-1">
+      <figure className={small ? "w-52 space-y-1" : "max-w-2xl space-y-1"}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={url} alt={caption || "Diagram for this step"} loading="lazy" className="w-full rounded-md border bg-muted" />
+        <img src={url} alt={caption || "Diagram for this step"} loading="lazy" className={small ? "w-full rounded-md" : "w-full rounded-md border bg-muted"} />
         <figcaption className="flex items-center gap-1 text-xs text-muted-foreground">
           <ImageIcon className="h-3 w-3" />
           {caption || "Diagram"}
