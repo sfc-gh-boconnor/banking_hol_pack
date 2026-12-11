@@ -92,6 +92,8 @@ def main():
     a = argparse.ArgumentParser()
     a.add_argument("--app-url", required=True)
     a.add_argument("--users", required=True, help="comma-separated attendee names")
+    a.add_argument("--wave-size", type=int, default=0, help="browsers at once (0 = all users at once); the next wave starts when the last has finished")
+    a.add_argument("--stagger", type=float, default=2, help="seconds between browsers starting within a wave")
     a = a.parse_args()
     pw = os.environ.get("ROOM_PASSWORD")
     if not pw:
@@ -101,12 +103,16 @@ def main():
     results, stop = [], threading.Event()
     threading.Thread(target=watch, args=(stop,), daemon=True).start()
     t0 = time.time()
-    threads = [threading.Thread(target=run_user, args=(a.app_url, u, pw, results)) for u in users]
-    for th in threads:
-        th.start()
-        time.sleep(2)
-    for th in threads:
-        th.join()
+    size = a.wave_size or len(users)
+    waves = [users[i:i + size] for i in range(0, len(users), size)]
+    for n, wave in enumerate(waves, 1):
+        threads = [threading.Thread(target=run_user, args=(a.app_url, u, pw, results)) for u in wave]
+        for th in threads:
+            th.start()
+            time.sleep(a.stagger)
+        for th in threads:
+            th.join()
+        print(f"wave {n}/{len(waves)} done: {sum(r['ok'] for r in results)}/{len(results)} ok, peak {peak['mb']} MB", file=sys.stderr, flush=True)
     stop.set()
     summary = {"users": len(users), "ok": sum(r["ok"] for r in results), "minutes": round((time.time() - t0) / 60, 1),
                "peak_memory_mb_all_browsers": peak["mb"], "results": sorted(results, key=lambda r: r["user"])}
