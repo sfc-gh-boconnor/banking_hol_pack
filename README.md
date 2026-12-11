@@ -21,7 +21,7 @@ The corporate payments data model, dbt project, semantic view and dashboard star
 ```
 setup/          facilitator: provisioning, synthetic data, Iceberg publish, catch-up scripts
 core/           shared core for all attendees (C0 data estate tour, C1 Iceberg data product)
-vignettes/      28 self-contained modules, each with README.md + .sql
+vignettes/      39 self-contained modules, each with README.md + .sql
 pathways/       persona agendas, half-day template, shorter formats
 dbt/            dbt project (runs as a dbt Project on Snowflake)
 payments-dashboard/  Streamlit dashboard
@@ -70,6 +70,10 @@ docs/           data model, ERD and column dictionary
 | [APP0](vignettes/app0_plan_an_app/) | Plan an app with Cortex Code and build its data: queue, map locations, fraud network, protected evidence, semantic view | App Builder | 40 |
 | [APP1](vignettes/app1_fraud_investigator_app/) | Build, deploy and share a fraud investigator Next.js app on Snowflake App Runtime: map, network, Ask panel, evidence, no Git | App Builder | 70 |
 | [APP2](vignettes/app2_how_this_lab_is_built/) | See how this lab was built on Snowflake: content, clips and search in tables, clips described by AI from the video, your own search service and a lab assistant agent | App Builder | 35 |
+| [IB1](vignettes/ib1_earnings_call_sentiment/) | Analyst sentiment from Dow 30 earnings calls with AI Functions, Cortex Search and a semantic view | Investment Banking | 45 |
+| [IB2](vignettes/ib2_momentum_model/) | Momentum model with walk-forward validation, experiments and the Model Registry | Investment Banking | 45 |
+| [IB3](vignettes/ib3_quant_research_agent/) | Quant research agent and an AI dashboard over the predictions and sentiment | Investment Banking | 45 |
+| [IB4](vignettes/ib4_holly_research_assistant/) | Holly, a research assistant in Snowflake CoWork over SEC filings, call transcripts and prices | Investment Banking | 30 |
 
 ### Themes
 | Theme | Where it shows up |
