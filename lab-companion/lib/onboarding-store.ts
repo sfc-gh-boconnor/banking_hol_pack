@@ -8,7 +8,7 @@ const LAB = "BANKING_HOL.LAB"
 
 export async function loadFacts(user: string): Promise<OnboardingFacts> {
   const u = user.toUpperCase()
-  const [mode, own, config, counts, job, snow] = await Promise.all([
+  const [mode, own, config, counts, job, snow, room] = await Promise.all([
     getLabMode(),
     querySnowflake(`SELECT LAB_DB FROM ${LAB}.FACILITATOR_LABS WHERE USER_NAME = ?`, { binds: [u] }).catch(() => []),
     querySnowflake(`SELECT MAX(VALUE) AS V FROM ${LAB}.SETUP_CONFIG WHERE KEY = 'SHORT_URL'`).catch(() => []),
@@ -20,6 +20,8 @@ export async function loadFacts(user: string): Promise<OnboardingFacts> {
       `SELECT MAX(CASE STATUS WHEN 'PUBLISHED' THEN 3 WHEN 'TESTING' THEN 2 WHEN 'DRAFT' THEN 1 ELSE 0 END) AS S
          FROM (SELECT STATUS FROM BANKING_HOL.CONTENT.SNOWDAYS QUALIFY ROW_NUMBER() OVER (PARTITION BY SNOWDAY_ID ORDER BY VERSION DESC) = 1)`,
     ).catch(() => []),
+    // the room password: only whether it is on, never the password
+    callVariant("CALL BANKING_HOL.LAB.ROOM_PASSWORD('STATUS', '')", []).catch(() => null),
   ])
   return {
     user: u,
@@ -29,6 +31,7 @@ export async function loadFacts(user: string): Promise<OnboardingFacts> {
     shortUrl: config[0]?.V ? String(config[0].V) : null,
     attendees: Number(counts[0]?.A ?? 0),
     helpers: Number(counts[0]?.H ?? 0),
+    roomPassword: room?.enabled === true,
     openJob: job && (job.failed || job.pending) ? job : null,
     snowday: (([null, "DRAFT", "TESTING", "PUBLISHED"] as const)[Number(snow[0]?.S ?? 0)] ?? null),
   }

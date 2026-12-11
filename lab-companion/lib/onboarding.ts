@@ -31,6 +31,8 @@ export type OnboardingFacts = {
   shortUrl: string | null
   attendees: number
   helpers: number
+  /** a room password is on: every seat shares it, so the cards can be printed at any time */
+  roomPassword?: boolean
   /** the furthest any Snowday has got (setup/22): attendees see it once PUBLISHED */
   snowday?: "DRAFT" | "TESTING" | "PUBLISHED" | null
   /** the latest provisioning job, if any batch is not done */
@@ -58,6 +60,8 @@ export function deriveSteps(facts: OnboardingFacts, stored: Partial<Record<StepI
       ? { status: "SKIPPED", note: "Standalone: no attendee cards" }
       : rec("cards") === "DONE"
       ? { status: "DONE", note: "Saved" }
+      : facts.roomPassword && facts.attendees > 0
+      ? { status: "DONE", note: "Room password is on: print the cards for every seat at any time" }
       : { status: "NOT_STARTED", note: facts.attendees ? "Not saved yet: re-issue passwords to print them" : "" },
     mfa: mfaStatus(stored.mfa, single, now),
     helpers: facts.helpers

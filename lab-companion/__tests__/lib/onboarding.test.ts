@@ -55,6 +55,15 @@ describe("onboarding: returning facilitator", () => {
     expect(s.note).toContain("re-issue")
   })
 
+  it("counts the cards as done when a room password is on: they can be printed at any time", () => {
+    const withPw = deriveSteps({ ...base, attendees: 150, roomPassword: true }, {}).find((x) => x.id === "cards")!
+    expect(withPw.status).toBe("DONE")
+    expect(withPw.note).toContain("Room password")
+    // no seats yet, or no room password: still to do
+    expect(deriveSteps({ ...base, attendees: 0, roomPassword: true }, {}).find((x) => x.id === "cards")!.status).toBe("NOT_STARTED")
+    expect(deriveSteps({ ...base, attendees: 150, roomPassword: false }, {}).find((x) => x.id === "cards")!.status).toBe("NOT_STARTED")
+  })
+
   it("treats an MFA bypass that has run out as expired, not done", () => {
     const stored = { mfa: { status: "DONE", detail: { until: "2026-12-09T10:00:00Z" } } }
     expect(status(base, stored, Date.parse("2026-12-09T09:00:00Z")).mfa).toBe("DONE")
