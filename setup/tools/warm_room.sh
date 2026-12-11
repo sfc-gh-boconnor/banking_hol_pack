@@ -42,6 +42,6 @@ case "$MODE" in
     say "$(sql HOL_ADMIN "CALL BANKING_HOL.LAB.ROOM_WARMTH('SLEEP')" | last)" ;;
   schedule)
     LEAD=$(sql HOL_ADMIN "SELECT COALESCE(MAX(TRY_TO_NUMBER(VALUE)), 60) FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY = 'WAKE_LEAD_MINUTES'" | last)
-    say "$(sql HOL_ADMIN "CALL BANKING_HOL.LAB.SCHEDULE_SESSIONS($LEAD)" | last | cut -c1-400)" ;;
+    say "$(sql HOL_ADMIN "CALL BANKING_HOL.LAB.SCHEDULE_SESSIONS($LEAD)" | tail -n +2 | tr -s ' \n' ' ' | cut -c1-400)" ;;
   *) echo "mode: install | warm | status | cool | schedule"; exit 2 ;;
 esac

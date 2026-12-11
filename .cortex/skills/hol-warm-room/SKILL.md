@@ -15,7 +15,7 @@ Each session in `BANKING_HOL.LAB.LAB_SESSIONS` gets three one-shot serverless ta
 |---|---|---|
 | `LAB_WAKE_TASK_<date>` | start − lead | `WAKE_LAB`: app resumed, auto-suspend off, notebook pools warmed, then `ROOM_WARMTH('WARM')`: app MIN = MAX instances (from `SETUP_CONFIG APP_INSTANCES`, e.g. `2,6` → 6), `BANKING_WH` MIN_CLUSTER_COUNT = `ROOM_WH_CLUSTERS` (default 1 per 50 of `CAPACITY_ATTENDEES`, at most 8) |
 | `LAB_SETTLE_TASK_<date>` | start + 60 min | pools to 1 node; `ROOM_WARMTH('SETTLE')`: warehouse back to 1..max (the app keeps all its instances) |
-| `LAB_SLEEP_TASK_<date>` | end + 30 min | `SLEEP_LAB`: auto-suspend back on, `ROOM_WARMTH('SLEEP')` (app back to its range), attendee apps suspended, **room password retired after the last session** |
+| `LAB_SLEEP_TASK_<date>` | end + 30 min | `SLEEP_LAB`: auto-suspend back on, `ROOM_WARMTH('SLEEP')` (app back to its range), attendee apps suspended, **room password retired and attendee seats disabled after the last session**, unless `SETUP_CONFIG SEATS_OPEN_UNTIL` is still in the future |
 
 Measured on UXGBAM (11 Dec 2026): after WARM, 4 of 4 instances were running within 1 minute, both new instances logged `warmed 20 stops` within 35 s, and 3 clusters were running. Raising the minimum doesn't restart the running instances: only the new ones logged a warm-up.
 
@@ -38,6 +38,7 @@ Use the HOL_COCO_ADMIN key, never a default connection. Changing a Barclays or o
 2. **The lead covers the arrival.** Set `WAKE_LEAD_MINUTES` to 60 for a big room (`INSERT INTO BANKING_HOL.LAB.SETUP_CONFIG (KEY, VALUE) VALUES ('WAKE_LEAD_MINUTES', '60')`, after deleting the old row), then run `schedule`. The cost is the extra instances and clusters for that hour.
 3. **`install` after the procedures change** (any account set up before ROOM_WARMTH existed). Existing tasks keep their times; they call `RUN_SCHEDULED`, which calls the new procedures.
 4. **No app deploy after the wake.** `snow app deploy` resets MIN/MAX_INSTANCES to `app.yml`. If you must deploy on the day, run `warm` again afterwards.
+5. **Access after the event.** If attendees keep the account afterwards (e.g. a week for the SE), set `SEATS_OPEN_UNTIL`, or the sleep task disables every seat once a room password is set: `INSERT INTO BANKING_HOL.LAB.SETUP_CONFIG (KEY, VALUE) VALUES ('SEATS_OPEN_UNTIL', '2026-12-22 17:00:00 +00:00')`. Disable the seats yourself when that date passes (`ROOM_PASSWORD('AFTER_EVENT', '')` once no session is left), because no task does it then.
 
 ## On the morning
 
@@ -48,7 +49,7 @@ Use the HOL_COCO_ADMIN key, never a default connection. Changing a Barclays or o
 
 ## Traps
 
-- `cool` vs `SLEEP_LAB`: never call `SLEEP_LAB` by hand before the event. It retires the room password and suspends attendee apps. `cool` only resizes.
+- `cool` vs `SLEEP_LAB`: never call `SLEEP_LAB` by hand before the event. It suspends attendee apps and, without `SEATS_OPEN_UNTIL`, retires the room password and disables seats. `cool` only resizes.
 - WARM sets the warehouse's *minimum*: clusters run (and bill) only while the warehouse runs. Its 60 s auto-suspend still applies when the room is idle.
 - `ROOM_WARMTH` never fails the step that calls it: problems come back as `room not changed: <error>` in the task's return value (`TASK_HISTORY`).
 - Related: sizing ceilings and pools → `hol-big-room`; deploying and instances per account → `hol-update-accounts`.

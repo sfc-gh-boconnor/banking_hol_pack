@@ -155,6 +155,7 @@ DECLARE
     apps STRING DEFAULT 'attendee apps not checked';
     room VARIANT;
     sized STRING;
+    open_until TIMESTAMP_TZ;
 BEGIN
     ALTER APPLICATION SERVICE IF EXISTS BANKING_HOL.LAB.LAB_COMPANION SET AUTO_SUSPEND_SECS = :IDLE_SECS;
     CALL BANKING_HOL.LAB.POOL_WARMTH('SETTLE', 0) INTO :pools;
@@ -166,9 +167,15 @@ BEGIN
     EXCEPTION
         WHEN OTHER THEN apps := 'attendee apps not suspended: ' || LEFT(SQLERRM, 100);
     END;
-    -- a room password (setup/17) must not outlive the event: after the last session, attendee seats are disabled
+    -- a room password (setup/17) must not outlive the event: after the last session, attendee seats are disabled,
+    -- unless SETUP_CONFIG SEATS_OPEN_UNTIL keeps them open (e.g. a week of access after the event)
     BEGIN
-        CALL BANKING_HOL.LAB.ROOM_PASSWORD('AFTER_EVENT', '') INTO :room;
+        SELECT MAX(TRY_TO_TIMESTAMP_TZ(VALUE)) INTO :open_until FROM BANKING_HOL.LAB.SETUP_CONFIG WHERE KEY = 'SEATS_OPEN_UNTIL';
+        IF (:open_until > CURRENT_TIMESTAMP()) THEN
+            room := TO_VARIANT('seats kept open until ' || :open_until::STRING);
+        ELSE
+            CALL BANKING_HOL.LAB.ROOM_PASSWORD('AFTER_EVENT', '') INTO :room;
+        END IF;
     EXCEPTION
         WHEN OTHER THEN room := 'room password not checked';
     END;
