@@ -61,14 +61,14 @@ Every attendee does the **shared core**, then follows one pathway. Vignettes are
 | B | [AI3](../vignettes/ai3_knowledge_extension/) discussion: why a knowledge extension is acceptable where Cortex Search is not | 15 |
 
 ### Quant Research (Investment Banking)
-Real public data: Dow 30 prices and earnings calls from Snowflake Public Data (Free) on the Marketplace, installed at provisioning into `BANKING_HOL.MARKETS`. IB1 to IB3 are based on the Snowflake quickstart [Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/) by Harry Yu, Serena Zou, Constantin Stanca and Dureti Shemsi; IB4 on [Holly - Financial Research Assistant with Snowflake CoWork](https://www.snowflake.com/en/developers/guides/holly-financial-research-assistant/) by Colm Moynihan.
+Real public data: Dow 30 prices and earnings calls from Snowflake Public Data (Free) on the Marketplace, installed at provisioning into `BANKING_HOL.MARKETS`. IB1 to IB3 are based on the Snowflake quickstart [Quant Research and Data Science with CoCo and AI Functions using Snowflake Public Data](https://www.snowflake.com/en/developers/guides/quantitative-research-with-ai-functions-and-coco/) by Harry Yu, Serena Zou, Constantin Stanca and Dureti Shemsi; IB4 on [Holly - Financial Research Assistant with Snowflake CoWork](https://www.snowflake.com/en/developers/guides/holly-financial-research-assistant/) and his [holly-labs](https://github.com/sfc-gh-cmoynihan/holly-labs), by Colm Moynihan.
 
 | Block | Vignette | Time |
 |---|---|---|
 | A | [IB1 Analyst sentiment from earnings calls with AI Functions](../vignettes/ib1_earnings_call_sentiment/): score this quarter's calls, themes, Cortex Search and a semantic view | 45 |
 | B | [IB2 Momentum model with walk-forward validation](../vignettes/ib2_momentum_model/): a notebook, the Model Registry and a backtest | 45 |
 | B | [IB3 Quant research agent and dashboard](../vignettes/ib3_quant_research_agent/) (needs IB1 and IB2, or Fast-forward: `setup/catchup/ib_foundation.sql`) | 45 |
-| A or B | [IB4 Holly, a research assistant in Snowflake CoWork](../vignettes/ib4_holly_research_assistant/): SEC filings, call transcripts and prices for four AI stocks, one semantic view and an agent in CoWork. Standalone and low code, a good first module for a portfolio manager | 30 |
+| A or B | [IB4 Holly, a research assistant in Snowflake CoWork](../vignettes/ib4_holly_research_assistant/): S&P 500 prices, exchange rates, SEC filings and call transcripts for four AI stocks, web search, one semantic view and an agent in CoWork, with an optional Excel step. Standalone and low code, a good first module for a portfolio manager | 40 |
 
 ## Catch-up order (any vignette, any time)
 

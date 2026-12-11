@@ -457,8 +457,8 @@
     "id": "equity-research-assistant",
     "title": "Research a stock with one assistant",
     "business": "Investment Banking",
-    "question": "Can a portfolio manager ask one assistant about a stock's price, its SEC filings and what management said on the calls, and get answers that cite the source?",
-    "outcome": "An agent in CoWork over prices, S&P 500 membership, 10-K, 10-Q and 8-K filings and call transcripts, with verified queries for the desk's standard questions and no investment advice.",
+    "question": "Can a portfolio manager ask one assistant about a stock's price, exchange rates, its SEC filings, what management said on the calls and today's news, and get answers that cite the source?",
+    "outcome": "An agent in CoWork over S&P 500 prices and membership, exchange rates, 10-K, 10-Q and 8-K filings, call transcripts and web search, with verified queries for the desk's standard questions, an optional Excel front end and no investment advice.",
     "roles": [
       "Portfolio manager",
       "Equity analyst"
@@ -466,7 +466,7 @@
     "steps": [
       {
         "code": "IB4",
-        "why": "Build one semantic view with verified queries, give it and two search services to Holly, and research four AI stocks in CoWork."
+        "why": "Build one semantic view with verified queries, give it, two search services and web search to Holly, research in CoWork and optionally from Excel."
       }
     ],
     "addedOn": "2026-12-11"

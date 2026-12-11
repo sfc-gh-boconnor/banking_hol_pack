@@ -35,7 +35,7 @@ describe("lab content", () => {
   it("credits the quickstart a module was ported from, with its authors", () => {
     for (const code of ["IB1", "IB2", "IB3", "IB4", "DA4"]) {
       const m = MODULES.find((x) => x.code === code)!
-      expect(m.basedOn, code).toMatch(/^\[[^\]]+\]\(https:\/\/www\.snowflake\.com\/en\/developers\/guides\/[^)]+\) by \S/)
+      expect(m.basedOn, code).toMatch(/^\[[^\]]+\]\(https:\/\/www\.snowflake\.com\/en\/developers\/guides\/[^)]+\)(?: and his \[[^\]]+\]\(https:\/\/github\.com\/[^)]+\)(?:,)?)? by \S/)
       expect(cleanModule(m, new Set())?.basedOn, code).toBe(m.basedOn) // survives the live content load
     }
     expect(MODULES.find((x) => x.code === "IB4")!.basedOn).toContain("Colm Moynihan")

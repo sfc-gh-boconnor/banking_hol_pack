@@ -383,6 +383,19 @@ CREATE DATABASE IF NOT EXISTS SNOWFLAKE_PUBLIC_DATA_FREE FROM LISTING 'GZTSZ290B
 GRANT IMPORTED PRIVILEGES ON DATABASE SNOWFLAKE_PUBLIC_DATA_FREE TO ROLE HOL_ADMIN;
 GRANT IMPORTED PRIVILEGES ON DATABASE SNOWFLAKE_PUBLIC_DATA_FREE TO ROLE HOL_PARTICIPANT;
 
+-- IB4's agent (Holly) has a web search tool for news and today's prices. Cortex web search is an
+-- account-wide setting: any agent in the account can then search the web.
+ALTER ACCOUNT SET ENABLE_CORTEX_WEBSEARCH = TRUE;
+
+-- IB4's optional last step asks Holly from Excel (Snowflake CoCo for Excel). The add-in signs in with
+-- this public OAuth client; setup/25_ib_excel.sql reads its client ID for the attendees.
+CREATE SECURITY INTEGRATION IF NOT EXISTS COCO_EXCEL_OAUTH
+  TYPE = OAUTH ENABLED = TRUE OAUTH_CLIENT = CUSTOM OAUTH_CLIENT_TYPE = 'PUBLIC'
+  OAUTH_REDIRECT_URI = 'https://ai.snowflake.com/static/excel/oauth/callback.html'
+  OAUTH_ENFORCE_PKCE = TRUE OAUTH_ISSUE_REFRESH_TOKENS = TRUE OAUTH_REFRESH_TOKEN_VALIDITY = 86400
+  COMMENT = 'Snowflake CoCo for Excel (IB4 optional step): public OAuth client';
+GRANT OWNERSHIP ON INTEGRATION COCO_EXCEL_OAUTH TO ROLE HOL_ADMIN COPY CURRENT GRANTS;
+
 -- -----------------------------------------------------
 -- 0.6 DataOps passwordless events (single sign-on through DataOps.live)
 -- The SSO login creates its own user when the attendee registers, after this setup

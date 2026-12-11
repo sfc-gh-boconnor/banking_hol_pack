@@ -232,7 +232,7 @@ export const CHECKS: Record<string, Check[]> = {
       label: "Semantic view SV_IB_RESEARCH exists, with verified queries",
       sql: `DESC SEMANTIC VIEW BANKING_HOL.ANALYTICS.SV_IB_RESEARCH ->> SELECT COUNT(DISTINCT "object_name") >= 2 AS OK,
               COUNT(DISTINCT "object_name") || ' verified queries' AS DETAIL FROM $1 WHERE "object_kind" = 'AI_VERIFIED_QUERY'`,
-      hint: "Run the Teach Holly the numbers prompt. The view must be BANKING_HOL.ANALYTICS.SV_IB_RESEARCH, with at least two verified queries.",
+      hint: "Run the Teach Holly the numbers prompt. The view must be BANKING_HOL.ANALYTICS.SV_IB_RESEARCH, with its verified queries.",
     },
     {
       id: "ib4_agent",

@@ -13,7 +13,8 @@
 --
 --   SP500_COMPANIES        503 constituents (March 2026, from the quickstart), from data/ib/
 --   STOCK_PRICES           daily split-adjusted open, high, low, close and volume since 2024,
---                          for the Dow 30 and Alphabet
+--                          for every S&P 500 stock
+--   FX_RATES               daily rates among 7 currencies (USD, EUR, GBP, JPY, CHF, CAD, AUD)
 --   SEC_FILINGS            every 10-K, 10-Q and 8-K item the four stocks filed since 2025
 --   SEC_FILING_CHUNKS      the filing text in about 2,000-character chunks, each starting with
 --                          the company, form, date and item so a result says where it came from
@@ -42,7 +43,7 @@ COPY INTO SP500_COMPANIES FROM @IB_SEED/sp500_companies.csv
   ON_ERROR = ABORT_STATEMENT;
 
 CREATE OR REPLACE TABLE STOCK_PRICES
-  COMMENT = 'Daily split-adjusted prices since 2024 for the Dow 30 and Alphabet (Snowflake Public Data). Volume is Nasdaq-reported'
+  COMMENT = 'Daily split-adjusted prices since 2024 for every S&P 500 stock (Snowflake Public Data). Volume is Nasdaq-reported'
 AS
 SELECT TICKER, DATE,
        MAX(IFF(VARIABLE = 'pre-market_open_adjusted', VALUE, NULL))   AS OPEN_PRICE,
@@ -51,11 +52,20 @@ SELECT TICKER, DATE,
        MAX(IFF(VARIABLE = 'post-market_close_adjusted', VALUE, NULL)) AS CLOSE_PRICE,
        MAX(IFF(VARIABLE = 'nasdaq_volume', VALUE, NULL))              AS VOLUME
 FROM SNOWFLAKE_PUBLIC_DATA_FREE.PUBLIC_DATA_FREE.STOCK_PRICE_TIMESERIES
-WHERE TICKER IN (SELECT TICKER FROM DOW30 UNION SELECT TICKER FROM RESEARCH_STOCKS)
+WHERE TICKER IN (SELECT SYMBOL FROM SP500_COMPANIES)
   AND DATE >= '2024-01-01'
   AND VARIABLE IN ('pre-market_open_adjusted', 'all-day_high_adjusted', 'all-day_low_adjusted', 'post-market_close_adjusted', 'nasdaq_volume')
 GROUP BY TICKER, DATE
 HAVING CLOSE_PRICE IS NOT NULL;
+
+CREATE OR REPLACE TABLE FX_RATES
+  COMMENT = 'Daily exchange rates since 2024 among USD, EUR, GBP, JPY, CHF, CAD and AUD (Snowflake Public Data); VALUE is units of the quote currency per unit of the base'
+AS
+SELECT BASE_CURRENCY_ID, QUOTE_CURRENCY_ID, BASE_CURRENCY_NAME, QUOTE_CURRENCY_NAME, DATE, VALUE
+FROM SNOWFLAKE_PUBLIC_DATA_FREE.PUBLIC_DATA_FREE.FX_RATES_TIMESERIES
+WHERE BASE_CURRENCY_ID IN ('USD', 'EUR', 'GBP', 'JPY', 'CHF', 'CAD', 'AUD')
+  AND QUOTE_CURRENCY_ID IN ('USD', 'EUR', 'GBP', 'JPY', 'CHF', 'CAD', 'AUD')
+  AND BASE_CURRENCY_ID <> QUOTE_CURRENCY_ID AND DATE >= '2024-01-01' AND VALUE IS NOT NULL;
 
 CREATE OR REPLACE TABLE SEC_FILINGS
   COMMENT = 'Every 10-K, 10-Q and 8-K item filed by NVDA, MSFT, AMZN and GOOGL since 2025 (SEC EDGAR via Snowflake Public Data)'
